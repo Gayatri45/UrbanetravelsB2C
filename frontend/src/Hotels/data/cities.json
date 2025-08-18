@@ -1,0 +1,22 @@
+[
+  {"name": "New Delhi, India", "latitude": 28.6139, "longitude": 77.2090},
+  {"name": "Mumbai, India", "latitude": 19.0760, "longitude": 72.8777},
+  {"name": "New York City, NY, USA", "latitude": 40.7128, "longitude": -74.0060},
+  {"name": "Miami, FL, USA", "latitude": 25.7617, "longitude": -80.1918},
+  {"name": "London, UK", "latitude": 51.5074, "longitude": -0.1278},
+  {"name": "Tokyo, Japan", "latitude": 35.6762, "longitude": 139.6503},
+  {"name": "Sydney, Australia", "latitude": -33.8688, "longitude": 151.2093},
+  {"name": "Paris, France", "latitude": 48.8566, "longitude": 2.3522},
+  {"name": "Cape Town, South Africa", "latitude": -33.9249, "longitude": 18.4241},
+  {"name": "Rio de Janeiro, Brazil", "latitude": -22.9068, "longitude": -43.1729},
+  {"name": "Dubai, UAE", "latitude": 25.2048, "longitude": 55.2708},
+  {"name": "Singapore, Singapore", "latitude": 1.3521, "longitude": 103.8198},
+  {"name": "Bangkok, Thailand", "latitude": 13.7563, "longitude": 100.5018},
+  {"name": "Moscow, Russia", "latitude": 55.7558, "longitude": 37.6173},
+  {"name": "Toronto, Canada", "latitude": 43.6532, "longitude": -79.3832},
+  {"name": "Stockholm, Sweden", "latitude": 59.3293, "longitude": 18.0686},
+  {"name": "Kolkata, India", "latitude": 22.5726, "longitude": 88.3639},
+  {"name": "Cairo, Egypt", "latitude": 30.0444, "longitude": 31.2357},
+  {"name": "Mexico City, Mexico", "latitude": 19.4326, "longitude": -99.1332},
+  {"name": "Amsterdam, Netherlands", "latitude": 52.3676, "longitude": 4.9041}
+]

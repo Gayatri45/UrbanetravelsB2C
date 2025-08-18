@@ -1,0 +1,319 @@
+const { sequelize, b2bsequelize } = require('../config/db');
+const { Cooperate, B2BCooperate, CooperateProduction, B2BCooperateProduction, CooperateProject, B2BCooperateProject, CooperateProductionStaffs, B2BCooperateProductionStaffs } = require('../models/index');
+const { decryptPassword } = require('../utils/Utils');
+const jwt = require('jsonwebtoken');
+
+const JWT_SECRET = process.env.JWT_SECRET || 'urbane_travels_jwt_secret_2025';
+
+const login = async (req, res) => {
+  const { username, password } = req.body;
+  try {
+    if (!username || !password) {
+      return res.status(400).json({ 
+        error: 'Username and password are required',
+        redirect: 'http://localhost:5248/agents/cooperate' 
+      });
+    }
+
+    const [cooperate, b2bCooperate] = await Promise.all([
+      Cooperate.findOne({ where: { username } }),
+      B2BCooperate.findOne({ where: { username } })
+    ]);
+
+    if (!cooperate && !b2bCooperate) {
+      return res.status(401).json({ 
+        error: 'Invalid username or password',
+        redirect: 'http://localhost:5248/agents/cooperate' 
+      });
+    }
+
+    const decryptedPassword = decryptPassword(cooperate?.password || b2bCooperate?.password);
+    if (password !== decryptedPassword) {
+      return res.status(401).json({ 
+        error: 'Invalid username or password',
+        redirect: 'http://localhost:5248/agents/cooperate' 
+      });
+    }
+
+    if (cooperate && b2bCooperate && cooperate.id !== b2bCooperate.id) {
+      console.warn(`Cooperate ID mismatch: adminurbane=${cooperate.id}, agenturbane=${b2bCooperate.id}`);
+      return res.status(500).json({ error: 'Data inconsistency detected' });
+    }
+
+    const user = cooperate || b2bCooperate;
+    const accessToken = jwt.sign({ id: user.id, role: 'cooperate' }, JWT_SECRET, { expiresIn: '1h' });
+
+    res.cookie('accessToken', accessToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'none',
+      maxAge: 60 * 60 * 1000, // 1 hour
+      path: '/',
+    });
+
+    console.log('Cookie set: accessToken=', accessToken);
+
+    return res.status(200).json({
+      message: 'Login successful',
+      cooperate: { id: user.id, cooperateId: user.cooperateId, name: user.name, email: user.email, role: 'cooperate' }
+    });
+  } catch (error) {
+    console.error('Login error:', error);
+    return res.status(500).json({ 
+      error: 'Internal server error',
+      redirect: 'http://localhost:5248/agents/cooperate' 
+    });
+  }
+};
+
+const getProductionsByCooperate = async (req, res) => {
+  try {
+    if (!req.cooperate || !req.cooperate.id) {
+      console.error('Authentication failed: req.cooperate is undefined or missing id');
+      return res.status(401).json({ 
+        error: 'Authentication required',
+        redirect: 'http://localhost:5248/agents/cooperate' 
+      });
+    }
+
+    const cooperateId = req.cooperate.id;
+    console.log(`Fetching productions for cooperateId: ${cooperateId}`);
+
+    const [cooperateProductionStaffs, b2bCooperateProductionStaffs] = await Promise.all([
+      CooperateProductionStaffs.findAll({ where: { cooperateId } }),
+      B2BCooperateProductionStaffs.findAll({ where: { cooperateId } })
+    ]);
+
+    const productionIds = cooperateProductionStaffs.map(ps => ps.productionId);
+    const b2bProductionIds = b2bCooperateProductionStaffs.map(ps => ps.productionId);
+
+    console.log(`Production IDs: ${productionIds}, B2B Production IDs: ${b2bProductionIds}`);
+
+    if (productionIds.length === 0 || b2bProductionIds.length === 0) {
+      return res.status(200).json([]);
+    }
+
+    if (productionIds.sort().join() !== b2bProductionIds.sort().join()) {
+      console.warn('Production IDs mismatch between adminurbane and agenturbane');
+    }
+
+    const productions = await CooperateProduction.findAll({
+      where: { id: productionIds },
+      include: [
+        {
+          model: Cooperate,
+          as: 'CooperateMembers',
+          through: { attributes: [] },
+          attributes: ['id', 'cooperateId', 'name', 'email', 'phone'],
+        },
+        {
+          model: CooperateProject,
+          as: 'Projects',
+          attributes: ['id', 'name', 'imageUrl'],
+        },
+      ],
+    });
+
+    const formattedProductions = productions.map(prod => ({
+      id: prod.id,
+      productionName: prod.productionName,
+      gstNo: prod.gstNo,
+      phone: prod.phone,
+      email: prod.email,
+      ownerName: prod.ownerName,
+      cooperateMembers: prod.CooperateMembers.map(c => c.name),
+      cooperateIds: prod.CooperateMembers.map(c => c.id),
+      CooperateMembers: prod.CooperateMembers,
+      Projects: prod.Projects,
+    }));
+
+    return res.status(200).json(formattedProductions);
+  } catch (error) {
+    console.error('Get productions error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+const createProjectByCooperate = async (req, res) => {
+  const { name, imageUrl, productionId } = req.body;
+  try {
+    if (!name || !productionId) {
+      return res.status(400).json({ error: 'Name and productionId are required' });
+    }
+    if (name.length < 3) {
+      return res.status(400).json({ error: 'Project name must be at least 3 characters' });
+    }
+    if (imageUrl && !imageUrl.match(/^https?:\/\/[^\s$.?#].[^\s]*$/)) {
+      return res.status(400).json({ error: 'Invalid image URL format' });
+    }
+
+    if (!req.cooperate || !req.cooperate.id) {
+      return res.status(401).json({ 
+        error: 'Authentication required',
+        redirect: 'http://localhost:5248/agents/cooperate' 
+      });
+    }
+
+    const cooperateId = req.cooperate.id;
+
+    const [production, b2bProduction] = await Promise.all([
+      CooperateProduction.findByPk(productionId),
+      B2BCooperateProduction.findByPk(productionId)
+    ]);
+
+    if (!production || !b2bProduction) {
+      return res.status(404).json({ error: 'Production not found' });
+    }
+
+    const [cooperateProductionStaff, b2bCooperateProductionStaff] = await Promise.all([
+      CooperateProductionStaffs.findOne({ where: { productionId, cooperateId } }),
+      B2BCooperateProductionStaffs.findOne({ where: { productionId, cooperateId } })
+    ]);
+
+    if (!cooperateProductionStaff || !b2bCooperateProductionStaff) {
+      return res.status(403).json({ error: 'Not authorized to add projects to this production' });
+    }
+
+    let project, b2bProject;
+    await sequelize.transaction(async (t1) => {
+      await b2bsequelize.transaction(async (t2) => {
+        project = await CooperateProject.create({ name, imageUrl, productionId }, { transaction: t1 });
+        b2bProject = await B2BCooperateProject.create({ id: project.id, name, imageUrl, productionId }, { transaction: t2 });
+      });
+    });
+
+    return res.status(201).json({ message: 'Project created successfully', project });
+  } catch (error) {
+    console.error('Create project error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+const updateProjectByCooperate = async (req, res) => {
+  const { id } = req.params;
+  const { name, imageUrl, productionId } = req.body;
+  try {
+    if (!name || !productionId) {
+      return res.status(400).json({ error: 'Name and productionId are required' });
+    }
+    if (name.length < 3) {
+      return res.status(400).json({ error: 'Project name must be at least 3 characters' });
+    }
+    if (imageUrl && !imageUrl.match(/^https?:\/\/[^\s$.?#].[^\s]*$/)) {
+      return res.status(400).json({ error: 'Invalid image URL format' });
+    }
+
+    if (!req.cooperate || !req.cooperate.id) {
+      return res.status(401).json({ 
+        error: 'Authentication required',
+        redirect: 'http://localhost:5248/agents/cooperate' 
+      });
+    }
+
+    const cooperateId = req.cooperate.id;
+
+    const [project, b2bProject] = await Promise.all([
+      CooperateProject.findByPk(id),
+      B2BCooperateProject.findByPk(id)
+    ]);
+
+    if (!project || !b2bProject) {
+      return res.status(404).json({ error: 'Project not found' });
+    }
+
+    const [cooperateProductionStaff, b2bCooperateProductionStaff] = await Promise.all([
+      CooperateProductionStaffs.findOne({ where: { productionId: project.productionId, cooperateId } }),
+      B2BCooperateProductionStaffs.findOne({ where: { productionId: b2bProject.productionId, cooperateId } })
+    ]);
+
+    if (!cooperateProductionStaff || !b2bCooperateProductionStaff) {
+      return res.status(403).json({ error: 'Not authorized to update this project' });
+    }
+
+    await sequelize.transaction(async (t1) => {
+      await b2bsequelize.transaction(async (t2) => {
+        await project.update({ name, imageUrl, productionId }, { transaction: t1 });
+        await b2bProject.update({ name, imageUrl, productionId }, { transaction: t2 });
+      });
+    });
+
+    return res.status(200).json({ message: 'Project updated successfully', project });
+  } catch (error) {
+    console.error('Update project error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+const getProjects = async (req, res) => {
+  try {
+    const { productionId } = req.query;
+    if (!productionId) {
+      return res.status(400).json({ error: 'productionId is required' });
+    }
+
+    if (!req.cooperate || !req.cooperate.id) {
+      return res.status(401).json({ 
+        error: 'Authentication required',
+        redirect: 'http://localhost:5248/agents/cooperate' 
+      });
+    }
+
+    const cooperateId = req.cooperate.id;
+
+    const [production, b2bProduction] = await Promise.all([
+      CooperateProduction.findByPk(productionId, {
+        attributes: ['id', 'productionName'],
+        include: [
+          {
+            model: CooperateProject,
+            as: 'Projects',
+            attributes: ['id', 'name', 'imageUrl', 'createdAt', 'updatedAt'],
+          },
+        ],
+      }),
+      B2BCooperateProduction.findByPk(productionId, {
+        attributes: ['id', 'productionName'],
+        include: [
+          {
+            model: B2BCooperateProject,
+            as: 'Projects',
+            attributes: ['id', 'name', 'imageUrl', 'createdAt', 'updatedAt'],
+          },
+        ],
+      })
+    ]);
+
+    if (!production || !b2bProduction) {
+      return res.status(404).json({ error: 'Production not found' });
+    }
+
+    const [cooperateProductionStaff, b2bCooperateProductionStaff] = await Promise.all([
+      CooperateProductionStaffs.findOne({ where: { productionId, cooperateId } }),
+      B2BCooperateProductionStaffs.findOne({ where: { productionId, cooperateId } })
+    ]);
+
+    if (!cooperateProductionStaff || !b2bCooperateProductionStaff) {
+      return res.status(403).json({ error: 'Not authorized to view projects for this production' });
+    }
+
+    if (production.Projects.length !== b2bProduction.Projects.length) {
+      console.warn('Projects count mismatch between adminurbane and agenturbane');
+    }
+
+    return res.status(200).json({
+      productionName: production.productionName,
+      Projects: production.Projects,
+    });
+  } catch (error) {
+    console.error('Get projects error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+module.exports = {
+  login,
+  getProductionsByCooperate,
+  createProjectByCooperate,
+  updateProjectByCooperate,
+  getProjects
+};
