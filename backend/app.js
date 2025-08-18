@@ -91,7 +91,7 @@ app.use('/api/cooperate', CooperateRoutes);
 app.use('/api', galieoapiroutes);  
 app.use('/api', FlightBookingRoute);
 app.use('/api', hotelRoutes); // Hotel routes
-app.use('/api', visaRoutes); // Visa routes (includes /visa, /applications, /razorpay)
+app.use('/api', visaRoutes); 
 
 // Health check
 app.get('/health', (req, res) => res.status(200).json({ status: 'OK' }));
