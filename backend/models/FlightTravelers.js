@@ -95,6 +95,4 @@ const FlightTravelers = agentsequelize.define('FlightTravelers', {
 FlightBooking.hasMany(FlightTravelers, { foreignKey: 'flightBookingId' });
 FlightTravelers.belongsTo(FlightBooking, { foreignKey: 'flightBookingId' });
 
-module.exports = {
-  FlightTravelers
-};
+module.exports = { FlightTravelers};

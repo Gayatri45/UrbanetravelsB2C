@@ -925,7 +925,6 @@ function TravelerDetails({
     return value.replace(/[^a-zA-Z0-9\s]/g, ""); // allows letters, numbers, spaces
   };
 
-
   return (
     <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       {showSuccessMessage && (

@@ -1,7 +1,7 @@
 // models/SectorDetails.js
 const { DataTypes } = require('sequelize');
 const { agentsequelize } = require('../config/agentdb');
-const SearchRequest = require('./SearchRequest');
+const { SearchRequest } = require('./SearchRequest');
 
 const SectorDetails = agentsequelize.define('SectorDetails', {
   sectorDetailsId: {

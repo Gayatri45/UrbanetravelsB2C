@@ -1,9 +1,9 @@
 const PDFDocument = require('pdfkit');
 const path = require('path');
-const { b2bsequelize, HotelsBookings, Bookings, Agents } = require('../../config/db');
+const { agentsequelize, HotelsBookings, Bookings, Agents } = require('../../models/index');
 
 const generateBookingPDF = async (req, res) => {
-  await b2bsequelize.transaction(async (t) => {
+  await agentsequelize.transaction(async (t) => {
     try {
       const bookingDetails = req.body;
       const agentId = req.agent?.id;

@@ -1,4 +1,4 @@
-const { b2bsequelize, HotelsBookings, Bookings, Agents, HotelsUsers } = require('../../config/db');
+const { agentsequelize, HotelsBookings, Bookings, Agents } = require('../../models/index');
 const axios = require('axios');
 const crypto = require('crypto');
 
@@ -39,11 +39,9 @@ const makeHotelbedsRequest = async (method, url, config) => {
 const fetchReconfirmationNumbers = async (bookingId) => {
   try {
     const { signature } = generateSignature();
-
     const from = 1;
     const to = 2;
     const references = bookingId;
-
     const url = `${HOTELBEDS_API_URL}/reconfirmations?from=${from}&to=${to}&references=${references}`;
     console.log(`Fetching reconfirmation numbers from: ${url}`);
 
@@ -57,15 +55,15 @@ const fetchReconfirmationNumbers = async (bookingId) => {
 
     const reconfirmationData = response.data.bookings?.[0] || {};
     if (!reconfirmationData.reconfirmationNumber) {
-      console.log(`No reconfirmation number found for booking ${bookingId}`);
+      console.log(`No reconconfirmation number found for booking ${bookingId}`);
       return null;
     }
 
     return {
-      bookingId: reconconfirmationData.reference,
-      reconfirmationNumber: reconconfirmationData.reconfirmationNumber,
-      supplierReconfirmationNumber: reconconfirmationData.supplierReconfirmationNumber || null,
-      receivedAt: reconconfirmationData.receivedDate || new Date().toISOString(),
+      bookingId: reconfirmationData.reference,
+      reconfirmationNumber: reconfirmationData.reconfirmationNumber,
+      supplierReconfirmationNumber: reconfirmationData.supplierReconfirmationNumber || null,
+      receivedAt: reconfirmationData.receivedDate || new Date().toISOString(),
     };
   } catch (err) {
     console.error(`Error fetching reconfirmation numbers for booking ${bookingId}:`, {
@@ -87,10 +85,10 @@ const retryFetchReconfirmation = async (bookingId, checkIn, checkOut, retriesLef
   const reconfirmationData = await fetchReconfirmationNumbers(bookingId);
   if (reconfirmationData) {
     await updateReconfirmationNumbers(
-      reconconfirmationData.bookingId,
-      reconconfirmationData.reconfirmationNumber,
-      reconconfirmationData.supplierReconfirmationNumber,
-      reconconfirmationData.receivedAt
+      reconfirmationData.bookingId,
+      reconfirmationData.reconfirmationNumber,
+      reconfirmationData.supplierReconfirmationNumber,
+      reconfirmationData.receivedAt
     );
     console.log(`Successfully processed reconfirmation for booking ${bookingId}`);
   } else {
@@ -101,26 +99,31 @@ const retryFetchReconfirmation = async (bookingId, checkIn, checkOut, retriesLef
   }
 };
 
-// Internal Trigger for Reconfirmation (Called after booking creation)
+// Internal Trigger for Reconfirmation
 const triggerReconfirmation = async (bookingId, clientReference, agentId) => {
   try {
     console.log(`Reconfirmation check triggered for booking ${bookingId}, clientReference ${clientReference}, agentId ${agentId}`);
 
-    const agent = await Agents.findOne({ where: { id: agentId }, attributes: ['username'] });
+    if (!agentId) {
+      console.error('Authentication failed: No agentId provided');
+      throw new Error('Agent ID is required');
+    }
+
+    const agent = await Agents.findOne({ where: { agentId: agentId }, attributes: ['username'] });
     if (!agent) {
       console.log(`Agent ${agentId} not found`);
-      return;
+      throw new Error(`Agent ${agentId} not found`);
     }
 
     const booking = await HotelsBookings.findOne({
-      where: { booking_id: bookingId, client_reference: agent.username, agent_id: agentId },
+      where: { booking_id: bookingId, client_reference: clientReference, agent_id: agentId },
       attributes: ['booking_id', 'check_in', 'check_out'],
       logging: console.log,
     });
 
     if (!booking) {
       console.log(`Booking ${bookingId} not found for clientReference ${clientReference} and agentId ${agentId}`);
-      return;
+      throw new Error(`Booking ${bookingId} not found`);
     }
 
     const { check_in, check_out } = booking;
@@ -130,6 +133,7 @@ const triggerReconfirmation = async (bookingId, clientReference, agentId) => {
       message: err.message,
       stack: err.stack,
     });
+    throw err;
   }
 };
 
@@ -137,14 +141,15 @@ const triggerReconfirmation = async (bookingId, clientReference, agentId) => {
 const triggerReconfirmationCheck = async (req, res) => {
   try {
     const { booking_ids } = req.body;
-    const agentId = req.agent?.id;
+    const agentId = req.user?.id;
+    const agentUniqueKey = req.user?.agentUniqueKey;
 
-    if (!agentId) {
-      console.error('Authentication failed: No agentId in request');
+    if (!agentId || !agentUniqueKey) {
+      console.error('Authentication failed: No agentId or agentUniqueKey in req.user');
       return res.status(401).json({ error: 'User not authenticated' });
     }
 
-    const agent = await Agents.findOne({ where: { id: agentId }, attributes: ['username'] });
+    const agent = await Agents.findOne({ where: { agentId: agentId }, attributes: ['username'] });
     if (!agent) {
       console.error(`Agent ${agentId} not found`);
       return res.status(404).json({ error: 'Agent not found' });
@@ -157,22 +162,20 @@ const triggerReconfirmationCheck = async (req, res) => {
 
     console.log(`Reconfirmation check triggered for bookings: ${booking_ids.join(', ')}`);
 
-    // Add delay to ensure booking is committed
     await new Promise(resolve => setTimeout(resolve, 1000));
 
     for (const bookingId of booking_ids) {
       const booking = await HotelsBookings.findOne({
-        where: { booking_id: bookingId, client_reference: agent.username, agent_id: agentId },
+        where: { booking_id: bookingId, client_reference: agentUniqueKey, agent_id: agentId },
         attributes: ['booking_id', 'check_in', 'check_out'],
         logging: console.log,
       });
 
       if (!booking) {
-        console.error(`Booking ${bookingId} not found for agentId ${agentId}`);
+        console.error(`Booking ${bookingId} not found for agentId ${agentId} and clientReference ${agentUniqueKey}`);
         continue;
       }
 
-      // Verify in Bookings table
       const bookingRecord = await Bookings.findOne({
         where: { booking_id: bookingId, reference_table: 'hotels_bookings' },
         attributes: ['booking_id'],
@@ -185,7 +188,7 @@ const triggerReconfirmationCheck = async (req, res) => {
       }
 
       const { check_in, check_out } = booking;
-      console.log(`Booking found: ${bookingId}, check_in ${check_in}, check_out ${check_out}, client_reference ${agent.username}`);
+      console.log(`Booking found: ${bookingId}, check_in ${check_in}, check_out ${check_out}, client_reference ${agentUniqueKey}`);
       await retryFetchReconfirmation(bookingId, check_in, check_out);
     }
 
@@ -201,7 +204,7 @@ const triggerReconfirmationCheck = async (req, res) => {
 
 // Internal Function to Update Reconfirmation Numbers
 const updateReconfirmationNumbers = async (bookingId, reconconfirmationNumber, supplierReconfirmationNumber, receivedAt) => {
-  await b2bsequelize.transaction(async (t) => {
+  await agentsequelize.transaction(async (t) => {
     try {
       if (!bookingId || !reconfirmationNumber) {
         throw new Error('bookingId and reconfirmationNumber are required');
@@ -219,7 +222,6 @@ const updateReconfirmationNumbers = async (bookingId, reconconfirmationNumber, s
         throw new Error(`Booking ${bookingId} not found`);
       }
 
-      // Verify in Bookings table
       const bookingRecord = await Bookings.findOne({
         where: { booking_id: bookingId, reference_table: 'hotels_bookings' },
         attributes: ['booking_id'],
@@ -241,11 +243,11 @@ const updateReconfirmationNumbers = async (bookingId, reconconfirmationNumber, s
       });
 
       await booking.update({
-        reconfirmation_number: reconconfirmationNumber,
+        reconconfirmation_number: reconconfirmationNumber,
         booking_updates: bookingUpdates,
       }, { transaction: t, logging: console.log });
 
-      console.log(`Updated reconfirmation for booking ${bookingId}`);
+      console.log(`Updated reconconfirmation for booking ${bookingId}`);
     } catch (err) {
       console.error('Error in updateReconfirmationNumbers:', {
         message: err.message,
@@ -261,31 +263,31 @@ const updateReconfirmationNumbers = async (bookingId, reconconfirmationNumber, s
 const manualUpdateReconfirmationNumbers = async (req, res) => {
   try {
     const { bookingId, reconfirmationNumber, supplierReconfirmationNumber, receivedAt } = req.body;
-    const agentId = req.agent?.id;
+    const agentId = req.user?.id;
+    const agentUniqueKey = req.user?.agentUniqueKey;
 
-    if (!agentId) {
-      console.error('Authentication failed: No agentId in request');
+    if (!agentId || !agentUniqueKey) {
+      console.error('Authentication failed: No agentId or agentUniqueKey in req.user');
       return res.status(401).json({ error: 'User not authenticated' });
     }
 
-    const agent = await Agents.findOne({ where: { id: agentId }, attributes: ['username'] });
+    const agent = await Agents.findOne({ where: { agentId: agentId }, attributes: ['username'] });
     if (!agent) {
       console.error(`Agent ${agentId} not found`);
       return res.status(404).json({ error: 'Agent not found' });
     }
 
     const booking = await HotelsBookings.findOne({
-      where: { booking_id: bookingId, client_reference: agent.username, agent_id: agentId },
+      where: { booking_id: bookingId, client_reference: agentUniqueKey, agent_id: agentId },
       attributes: ['booking_id', 'client_reference'],
       logging: console.log,
     });
 
     if (!booking) {
-      console.log(`Booking ${bookingId} not found for agentId ${agentId}`);
+      console.log(`Booking ${bookingId} not found for agentId ${agentId} and clientReference ${agentUniqueKey}`);
       return res.status(404).json({ error: `Booking ${bookingId} not found or not authorized` });
     }
 
-    // Verify in Bookings table
     const bookingRecord = await Bookings.findOne({
       where: { booking_id: bookingId, reference_table: 'hotels_bookings' },
       attributes: ['booking_id'],
@@ -313,27 +315,28 @@ const manualUpdateReconfirmationNumbers = async (req, res) => {
 const getReconfirmation = async (req, res) => {
   try {
     const { booking_id } = req.params;
-    const agentId = req.agent?.id;
+    const agentId = req.user?.id;
+    const agentUniqueKey = req.user?.agentUniqueKey;
 
-    if (!agentId) {
-      console.error('Authentication failed: No agentId in request');
+    if (!agentId || !agentUniqueKey) {
+      console.error('Authentication failed: No agentId or agentUniqueKey in req.user');
       return res.status(401).json({ error: 'User not authenticated' });
     }
 
-    const agent = await Agents.findOne({ where: { id: agentId }, attributes: ['username'] });
+    const agent = await Agents.findOne({ where: { agentId: agentId }, attributes: ['username'] });
     if (!agent) {
       console.error(`Agent ${agentId} not found`);
       return res.status(404).json({ error: 'Agent not found' });
     }
 
     let booking = await HotelsBookings.findOne({
-      where: { booking_id, client_reference: agent.username, agent_id: agentId },
+      where: { booking_id, client_reference: agentUniqueKey, agent_id: agentId },
       attributes: ['booking_id', 'reconfirmation_number', 'booking_updates', 'client_reference'],
       logging: console.log,
     });
 
     if (!booking) {
-      console.log(`Booking ${booking_id} not found for agentId ${agentId}. Trying with booking_id only.`);
+      console.log(`Booking ${booking_id} not found for agentId ${agentId} and clientReference ${agentUniqueKey}. Trying with booking_id only.`);
       booking = await HotelsBookings.findOne({
         where: { booking_id },
         attributes: ['booking_id', 'reconfirmation_number', 'booking_updates', 'client_reference'],
@@ -348,7 +351,6 @@ const getReconfirmation = async (req, res) => {
       console.log(`Found booking ${booking_id} with client_reference ${booking.client_reference}`);
     }
 
-    // Verify in Bookings table
     const bookingRecord = await Bookings.findOne({
       where: { booking_id, reference_table: 'hotels_bookings' },
       attributes: ['booking_id'],

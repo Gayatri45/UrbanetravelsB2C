@@ -57,7 +57,7 @@ const { addAgentAmount, getAgentAmount } = require('../controllers/AmountControl
 
 router.post('/register', registerAgent);
 router.post('/login', loginAgent);
-router.put('/api/profile', verifyToken, updateProfile);
+router.put('/profile/:agentId', verifyToken, updateProfile);
 router.post('/amount', verifyToken, addAgentAmount);
 router.get('/amount/:agentId', verifyToken, getAgentAmount);
 router.get('/api/profile', verifyToken, getAgentProfile);

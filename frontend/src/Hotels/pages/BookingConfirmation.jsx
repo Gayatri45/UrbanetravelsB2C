@@ -5,18 +5,20 @@ import axios from 'axios';
 import toast, { Toaster } from 'react-hot-toast';
 import { API_URL } from '../../api/api';
 
-// Assume authToken and agentUniqueKey are available (e.g., from context or local storage)
+// Utility to format dates
+const formatDate = (dateString) => {
+  if (!dateString) return 'N/A';
+  const date = new Date(dateString);
+  return date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+};
+
 const BookingConfirmation = () => {
   const { state } = useLocation();
   const { bookingId } = useParams();
   const navigate = useNavigate();
   const [bookingDetails, setBookingDetails] = useState(null);
   const [error, setError] = useState(null);
-
-  // Replace these with your actual method to access authToken and agentUniqueKey
-  // Example: const { authToken, agentUniqueKey } = useAuthContext(); // If using a context
-  const authToken = localStorage.getItem('authToken') || ''; // Adjust based on your auth setup
-  const agentUniqueKey = localStorage.getItem('agentUniqueKey') || ''; // Adjust based on your auth setup
+  const [reconfirmation, setReconfirmation] = useState(null);
 
   // CountdownTimer component
   const CountdownTimer = ({ seconds, onComplete, delayStart = 0 }) => {
@@ -76,6 +78,41 @@ const BookingConfirmation = () => {
     );
   };
 
+  // Trigger reconfirmation check
+  const triggerReconfirmationCheck = async (bookingId) => {
+    try {
+      console.log('Triggering reconconfirmation check for:', { bookingId });
+      const response = await axios.post(
+        `${API_URL}/api/hotels/reconfirmation-check`,
+        { booking_ids: [bookingId] },
+        {
+          headers: { 'Content-Type': 'application/json' },
+          withCredentials: true,
+        }
+      );
+      console.log('Reconfirmation Check Response:', response.data);
+      toast.success(response.data.message);
+
+      // Fetch reconfirmation details
+      const reconfirmationResponse = await axios.get(
+        `${API_URL}/api/hotels/reconfirmation/${bookingId}`,
+        {
+          headers: { 'Content-Type': 'application/json' },
+          withCredentials: true,
+        }
+      );
+      console.log('Reconfirmation Response:', reconfirmationResponse.data);
+      setReconfirmation(reconfirmationResponse.data.reconfirmation);
+    } catch (err) {
+      console.error('Error triggering reconfirmation check:', {
+        bookingId,
+        error: err.response?.data || err.message,
+        status: err.response?.status,
+      });
+      toast.error(err.response?.data?.error || 'Failed to trigger reconfirmation check');
+    }
+  };
+
   // Fetch booking details
   useEffect(() => {
     const fetchBookingDetails = async () => {
@@ -83,14 +120,11 @@ const BookingConfirmation = () => {
         console.log('Fetching booking details for:', { bookingId, hasState: !!state?.booking });
         let bookingData = state?.booking;
         if (!bookingData || !bookingData.reference) {
-          console.log('No booking data in state, fetching from API:', `${API_URL}/api/bookings/${bookingId}`);
-          const response = await axios.get(`${API_URL}/api/bookings/${bookingId}`, {
+          console.log('No booking data in state, fetching from API:', `${API_URL}/api/hotels/bookings/${bookingId}`);
+          const response = await axios.get(`${API_URL}/api/hotels/bookings/${bookingId}`, {
             params: { language: 'ENG' },
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${authToken}`,
-              'x-agent-unique-key': agentUniqueKey,
-            },
+            headers: { 'Content-Type': 'application/json' },
+            withCredentials: true,
           });
           console.log('Booking API Response:', JSON.stringify(response.data, null, 2));
           bookingData = response.data?.booking || response.data?.bookings?.bookings?.[0];
@@ -101,64 +135,61 @@ const BookingConfirmation = () => {
 
         const rooms = bookingData.hotel?.rooms || [];
         const paxes = rooms.flatMap((room) => room.paxes || []) || [];
-      setBookingDetails({
-  reference: bookingData.reference || 'N/A',
-  clientReference: bookingData.clientReference || 'N/A',
-  creationDate: bookingData.creationDate || 'N/A',
-  status: bookingData.status || 'N/A',
-  totalNet: bookingData.totalNet || 0,
-  currency: bookingData.currency || 'INR',
-  paymentOption: bookingData.paymentData ? 'pay-now' : 'pay-at-hotel',
-  holder: {
-    name: bookingData.holder?.name || 'N/A',
-    surname: bookingData.holder?.surname || 'N/A',
-    email: bookingData.holder?.email || state?.guestDetails?.email || 'N/A',
-    phone: bookingData.holder?.phone || state?.guestDetails?.phone || 'N/A',
-  },
-  hotel: {
-    code: bookingData.hotel?.code || 'N/A',
-    name: bookingData.hotel?.name || 'Loading...',
-    address: bookingData.hotel?.address || 'N/A',
-    city: bookingData.hotel?.destinationName || bookingData.hotel?.city || 'N/A',
-    countryCode: bookingData.hotel?.countryCode || 'N/A',
-    postalCode: bookingData.hotel?.postalCode || 'N/A',
-    coordinates: bookingData.hotel?.coordinates || { latitude: 'N/A', longitude: 'N/A' },
-    checkIn: bookingData.hotel?.checkIn || 'N/A',
-    checkOut: bookingData.hotel?.checkOut || 'N/A',
-    categoryName: bookingData.hotel?.categoryName || 'N/A',
-    amount: bookingData.consolidatedBooking?.amount || 0, // Updated line
-  },
-  rooms: rooms.map((room, index) => ({
-    name: room.name || 'Unnamed Room',
-    code: room.code || 'N/A',
-    boardName: room.rates?.[0]?.boardName || 'N/A',
-    boardCode: room.rates?.[0]?.boardCode || 'N/A',
-    adults: room.rates?.[0]?.adults || 1,
-    children: room.rates?.[0]?.children || 0,
-    childrenAges: room.rates?.[0]?.childrenAges
-      ? room.rates[0].childrenAges.split(',').map(Number)
-      : [],
-    net: room.rates?.[0]?.net || 0,
-    sellingRate: room.rates?.[0]?.sellingRate || 0,
-    cancellationPolicies: room.rates?.[0]?.cancellationPolicies || [],
-    taxes: room.rates?.[0]?.taxes?.taxes || [],
-    promotions: room.rates?.[0]?.promotions || [],
-    rateBreakDown: room.rates?.[0]?.rateBreakDown || null,
-    paxes: room.paxes || [],
-  })),
-  paxes,
-});
+        setBookingDetails({
+          reference: bookingData.reference || 'N/A',
+          clientReference: bookingData.clientReference || 'N/A',
+          creationDate: bookingData.creationDate || 'N/A',
+          status: bookingData.status || 'N/A',
+          totalNet: bookingData.totalNet || 0,
+          currency: bookingData.currency || 'INR',
+          paymentOption: bookingData.paymentData ? 'pay-now' : 'pay-at-hotel',
+          holder: {
+            name: bookingData.holder?.name || 'N/A',
+            surname: bookingData.holder?.surname || 'N/A',
+            email: bookingData.holder?.email || state?.guestDetails?.email || 'N/A',
+            phone: bookingData.holder?.phone || state?.guestDetails?.phone || 'N/A',
+          },
+          hotel: {
+            code: bookingData.hotel?.code || 'N/A',
+            name: bookingData.hotel?.name || 'Loading...',
+            address: bookingData.hotel?.address || 'N/A',
+            city: bookingData.hotel?.destinationName || bookingData.hotel?.city || 'N/A',
+            countryCode: bookingData.hotel?.countryCode || 'N/A',
+            postalCode: bookingData.hotel?.postalCode || 'N/A',
+            coordinates: bookingData.hotel?.coordinates || { latitude: 'N/A', longitude: 'N/A' },
+            checkIn: bookingData.hotel?.checkIn || 'N/A',
+            checkOut: bookingData.hotel?.checkOut || 'N/A',
+            categoryName: bookingData.hotel?.categoryName || 'N/A',
+            amount: bookingData.consolidatedBooking?.amount || bookingData.amount || 0,
+          },
+          rooms: rooms.map((room, index) => ({
+            name: room.name || 'Unnamed Room',
+            code: room.code || 'N/A',
+            boardName: room.rates?.[0]?.boardName || 'N/A',
+            boardCode: room.rates?.[0]?.boardCode || 'N/A',
+            adults: room.rates?.[0]?.adults || 1,
+            children: room.rates?.[0]?.children || 0,
+            childrenAges: room.rates?.[0]?.childrenAges
+              ? room.rates[0].childrenAges.split(',').map(Number)
+              : [],
+            net: room.rates?.[0]?.net || 0,
+            sellingRate: room.rates?.[0]?.sellingRate || 0,
+            cancellationPolicies: room.rates?.[0]?.cancellationPolicies || [],
+            taxes: room.rates?.[0]?.taxes?.taxes || [],
+            promotions: room.rates?.[0]?.promotions || [],
+            rateBreakDown: room.rates?.[0]?.rateBreakDown || null,
+            paxes: room.paxes || [],
+          })),
+          paxes,
+        });
 
         if (bookingData.hotel?.code && (!bookingData.hotel.name || !bookingData.hotel.address)) {
           console.log('Fetching hotel content for:', bookingData.hotel.code);
           const contentResponse = await axios.get(
-            `${API_URL}/hotel-content?code=${bookingData.hotel.code}`,
+            `${API_URL}/api/hotels/hotel-content?code=${bookingData.hotel.code}`,
             {
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${authToken}`,
-                'x-agent-unique-key': agentUniqueKey,
-              },
+              headers: { 'Content-Type': 'application/json' },
+              withCredentials: true,
             }
           );
           console.log('Hotel Content Response:', JSON.stringify(contentResponse.data, null, 2));
@@ -177,6 +208,8 @@ const BookingConfirmation = () => {
             },
           }));
         }
+
+        await triggerReconfirmationCheck(bookingId);
       } catch (err) {
         const errorCode = err.response?.data?.error?.code;
         let errorMessage;
@@ -206,18 +239,7 @@ const BookingConfirmation = () => {
     } else {
       setError('Invalid booking ID.');
     }
-  }, [state, bookingId, authToken, agentUniqueKey]);
-
-  // Utility function to format dates
-  const formatDate = (dateString) => {
-    if (!dateString || dateString === 'N/A') return 'N/A';
-    try {
-      const date = new Date(dateString);
-      return date && !isNaN(date) ? date.toLocaleDateString() : 'Invalid Date';
-    } catch {
-      return 'Invalid Date';
-    }
-  };
+  }, [state, bookingId]);
 
   // Generate PDF by calling backend
   const generatePDF = async () => {
@@ -228,16 +250,16 @@ const BookingConfirmation = () => {
       }
 
       console.log('Generating PDF for booking:', bookingDetails.reference);
-      const response = await axios.post(`${API_URL}/api/generate-pdf`, bookingDetails, {
-        responseType: 'blob',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${authToken}`,
-          'x-agent-unique-key': agentUniqueKey,
-        },
-      });
+      const response = await axios.post(
+        `${API_URL}/api/hotels/generate-pdf`,
+        { ...bookingDetails },
+        {
+          responseType: 'blob',
+          headers: { 'Content-Type': 'application/json' },
+          withCredentials: true,
+        }
+      );
 
-      // Create a blob URL and trigger download
       const blob = new Blob([response.data], { type: 'application/pdf' });
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -359,6 +381,28 @@ const BookingConfirmation = () => {
             </div>
           </div>
         </div>
+
+        {/* Reconfirmation Section */}
+        {reconfirmation && (
+          <div className="w-full bg-white rounded-md shadow-sm border border-orange-100 p-4 mb-6 print:shadow-none">
+            <h3 className="text-lg font-semibold text-gray-800 mb-4 flex items-center">
+              <FaCheckCircle className="mr-2 text-orange-500" /> Reconfirmation Details
+            </h3>
+            <div className="bg-orange-50 p-4 rounded-lg">
+              <p className="text-sm text-gray-600 mb-2">
+                <span className="font-medium text-gray-700">Reconfirmation Number:</span> {reconfirmation.reconfirmation_number || 'N/A'}
+              </p>
+              <p className="text-sm text-gray-600 mb-2">
+                <span className="font-medium text-gray-700">Supplier Reconfirmation Number:</span>{' '}
+                {reconfirmation.supplier_reconfirmation_number || 'N/A'}
+              </p>
+              <p className="text-sm text-gray-600">
+                <span className="font-medium text-gray-700">Received At:</span>{' '}
+                {reconfirmation.received_at ? formatDate(reconfirmation.received_at) : 'N/A'}
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* Main Content - Combined Card */}
         <div>

@@ -1,7 +1,7 @@
-const { sequelize, DataTypes } = require('../config/db');
+const { adminsequelize, DataTypes } = require('../config/db');
 
-const AgentRegistrations = sequelize.define('AgentRegistrations', {
-  id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+const AgentRegistrations = adminsequelize.define('AgentRegistrations', {
+  agentId: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
   orgName: DataTypes.STRING,
   orgAddress: DataTypes.TEXT,
   gst: DataTypes.STRING,

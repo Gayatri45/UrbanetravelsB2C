@@ -29,7 +29,7 @@ const UploadAmount = () => {
   const agentInfo = JSON.parse(localStorage.getItem('agentInfo') || '{}');
   const authToken = localStorage.getItem('authToken');
   const agentUniqueKey = agentInfo.agentUniqueKey;
-  const agentId = agentInfo.id;
+  const agentId = agentInfo.agentId;
   const navigate = useNavigate();
   const location = useLocation();
   const isAuthenticated = !!authToken && !!agentUniqueKey;

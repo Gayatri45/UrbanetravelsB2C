@@ -1,5 +1,3 @@
-
-
 import { Component, lazy } from 'react';
 
 const Calendar = lazy(() => import('../pages/Calendar'));
@@ -21,7 +19,6 @@ const CustomerTable = lazy(() => import('../Hotels/CustomerTable'));
 const GroupPage = lazy(() => import('../Hotels/GroupPage'));
 const VisaBookings = lazy(() => import('../Visa/VisaBookings'));
 const VisaCustomer = lazy(() => import('../Visa/VisaCustomer'));
-const VisaApplicant = lazy(() => import('../Visa/VisaApplicants'));
 const FlightsBooking = lazy(() => import('../components/AgentFlights/FlightsBookingPage'));
 
 const coreRoutes = [
@@ -74,13 +71,7 @@ const coreRoutes = [
     path: '/agents/visa-customer',
     title: 'Visa Bookings',
     component:VisaCustomer ,
-  },
-   {
-    path: '/agents/visa-applicants',
-    title: 'Visa Applicants',
-    component:VisaApplicant ,
-  },
-  
+  },  
   {
     path: '/support/escalationMatrix',
     title: 'Escalation Matrix',

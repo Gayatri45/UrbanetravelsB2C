@@ -419,3 +419,5 @@ export const EnhancedDatePickers = (props) => (
   <BaseDatePicker {...props} inputType="multi" />
 )
 
+export default {EnhancedDatePicker, EnhancedDatePickers}
+

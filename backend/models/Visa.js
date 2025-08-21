@@ -1,7 +1,7 @@
-const { sequelize, b2bsequelize, DataTypes } = require('../config/db');
+const { adminsequelize, b2bsequelize, DataTypes } = require('../config/db');
 const { agentsequelize} = require('../config/agentdb');
 
-const VisaCountry = sequelize.define('VisaCountry', {
+const VisaCountry = adminsequelize.define('VisaCountry', {
   id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
   name: { type: DataTypes.STRING(100), allowNull: false },
   code: { type: DataTypes.STRING(10), allowNull: false },
@@ -9,14 +9,14 @@ const VisaCountry = sequelize.define('VisaCountry', {
   status: { type: DataTypes.ENUM('ACTIVE', 'INACTIVE'), defaultValue: 'ACTIVE' },
 }, { tableName: 'visa_countries', timestamps: true });
 
-const VisaType = sequelize.define('VisaType', {
+const VisaType = adminsequelize.define('VisaType', {
   id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
   countryId: { type: DataTypes.INTEGER, allowNull: false, references: { model: 'visa_countries', key: 'id' } },
   typeOfVisa: { type: DataTypes.STRING(100), allowNull: false },
   status: { type: DataTypes.ENUM('ACTIVE', 'INACTIVE'), defaultValue: 'ACTIVE' },
 }, { tableName: 'visa_types', timestamps: true });
 
-const VisaFees = sequelize.define('VisaFees', {
+const VisaFees = adminsequelize.define('VisaFees', {
   id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
   visaTypeId: { type: DataTypes.INTEGER, allowNull: false, references: { model: 'visa_types', key: 'id' } },
   validity: { type: DataTypes.STRING(100), allowNull: false },

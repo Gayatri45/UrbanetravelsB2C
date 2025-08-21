@@ -1,15 +1,18 @@
 const express = require('express');
-// const visaRoutes = require('./routes/visaRoutes');
+
 const applicationRoutes = require('./routes/applicationRoutes');
 const verifyToken = require('../middlewares/verifyToken');
+const VisaRoutes = require('./routes/visaRoutes');
 const router = express.Router();
 const app = express();
 
 console.log('Defining routes for visaRoutes.js');
 
+
+
 // Visa routes
-// router.use('/', visaRoutes); // /api/visas, /api/visas/:country
-router.use('/', verifyToken, applicationRoutes); // /api/applications/submit
+router.use('/visa', VisaRoutes); // /api/visas, /api/visas/:country
+router.use('/visa', verifyToken, applicationRoutes); // /api/applications/submit
 // /api/razorpay/order, /api/razorpay/verify, /api/razorpay/status/:applicationId
 
 // Log routes

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import axios from "axios";
 import { Toaster, toast } from "react-hot-toast";
@@ -6,7 +6,26 @@ import { motion } from "framer-motion";
 import ApplyVisa from "../visa_comp/ApplyVisa";
 import VisaApplication from "../visa_comp/VisaApplication";
 import Instruction from "../components/Instruction";
-import { Coins, CheckCircle } from "lucide-react";
+import {
+  Coins,
+  CheckCircle,
+  ArrowRight,
+  Globe,
+  Users,
+  Calendar,
+  FileText,
+  CreditCard,
+  Shield,
+  Star,
+  Zap,
+  Award,
+  Clock,
+  AlertCircle,
+  User,
+  Mail,
+  Phone,
+} from "lucide-react";
+import { API_URL } from "../../api/api";
 
 const ApplyVisaMain = () => {
   const { country } = useParams();
@@ -17,20 +36,22 @@ const ApplyVisaMain = () => {
     const savedStep = localStorage.getItem(`visaStep_${country || "unknown"}`);
     return savedStep ? Number.parseInt(savedStep, 10) : 1;
   });
-  const [formData, setFormData] = useState({
+   const [formData, setFormData] = useState({
     countryCode: country || "",
     countryName: "",
     countryId: "",
-    selectedVisaType: "",
-    visaValidity: "",
-    numTravellers: 1,
-    date: "",
+    typeOfVisa: "",
+    noOfTravellers: 1,
+    applicationFees: 0,
+    processingType: "Standard",
+    obmv: false,
+    premiumLounge: false,
+    visaTypeId: "",
     travellers: Array.from({ length: 1 }, () => ({
       first_name: "",
       last_name: "",
       dob: "",
       gender: "",
-      aadhar_no: "",
       passport_number: "",
       passport_issue_date: "",
       passport_expiry_date: "",
@@ -45,18 +66,7 @@ const ApplyVisaMain = () => {
       photo: null,
     })),
     documents: {},
-    visaId: "",
-    fees: {
-      visaCost: 0,
-      embassyFee: 0,
-      vfsFee: 0,
-      applicationFee: 0,
-      superPriorityFee: 0,
-      gstPercent: 0,
-      totalPerTraveler: 0,
-    },
-    superPriority: false,
-    status: "Active",
+    status: "Pending",
   });
   const [applicationId, setApplicationId] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -64,30 +74,25 @@ const ApplyVisaMain = () => {
   const [paymentStatus, setPaymentStatus] = useState("Pending");
 
   const agentInfo = JSON.parse(localStorage.getItem("agentInfo") || "{}");
-  const authToken = localStorage.getItem("authToken");
-  const agentUniqueKey = agentInfo.agentUniqueKey;
-  const agentId = agentInfo.id;
-  const isAuthenticated = !!authToken && !!agentUniqueKey && !!agentId;
+  const agentId = agentInfo.agentId;
+  const isAuthenticated = !!agentId;
 
   useEffect(() => {
     if (!isAuthenticated) {
       toast.error("Please sign in to continue.");
-      navigate("/login", { state: { from: location } });
+      navigate("/", { state: { from: location } });
       return;
     }
 
     const fetchCountryData = async () => {
       if (!country) {
         toast.error("No country specified. Redirecting to visa selection.");
-        navigate("/visa");
+        navigate("/agents/visa");
         return;
       }
       try {
-        const response = await axios.get(`http://localhost:2512/api/countries`, {
-          headers: {
-            Authorization: `Bearer ${authToken}`,
-            "x-agent-unique-key": agentUniqueKey,
-          },
+        const response = await axios.get(`${API_URL}/api/visa/countries`, {
+          withCredentials: true,
         });
         const countries = response.data.filter((c) => c.status === "ACTIVE");
         const selectedCountry = countries.find((c) => c.code.toLowerCase() === country.toLowerCase());
@@ -100,72 +105,93 @@ const ApplyVisaMain = () => {
           }));
         } else {
           toast.error("Invalid country code. Redirecting to visa selection.");
-          navigate("/visa");
+          navigate("/agents/visa");
         }
       } catch (error) {
         console.error("Error fetching country data:", error);
         toast.error("Failed to fetch country data. Please try again.");
-        navigate("/visa");
+        navigate("/agents/visa");
       }
     };
     fetchCountryData();
-  }, [country, navigate, location, authToken, agentUniqueKey, isAuthenticated]);
+  }, [country, navigate, location, isAuthenticated]);
 
   useEffect(() => {
     localStorage.setItem(`visaStep_${country || "unknown"}`, step);
   }, [step, country]);
 
   const generateApplicationId = (countryCode, travellerName) => {
-    const countryPrefix = countryCode && typeof countryCode === "string" && countryCode.length >= 2
-      ? countryCode === "USA" ? "US" : countryCode.slice(0, 2).toUpperCase()
-      : "XX";
+    const countryPrefix =
+      countryCode && typeof countryCode === "string" && countryCode.length >= 2
+        ? countryCode === "USA"
+          ? "US"
+          : countryCode.slice(0, 2).toUpperCase()
+        : "XX";
     const date = new Date();
     const dateStr = `${(date.getMonth() + 1).toString().padStart(2, "0")}${date
       .getDate()
       .toString()
       .padStart(2, "0")}${date.getFullYear()}`;
     const timestamp = Date.now().toString().slice(-4);
-    const name = travellerName ? travellerName.replace(/[^a-zA-Z0-9]/g, "").toUpperCase() : "NONAME";
-    return `${countryPrefix}-UBT-${name}-${dateStr}-${timestamp}`;
+    return `UB-INQ-${countryPrefix}-${dateStr}-${timestamp}`;
   };
 
   const calculateTotalFee = () => {
-    const { fees, superPriority, numTravellers } = formData;
-    if (!fees) {
-      console.warn("Fees is undefined, returning 0");
-      return 0;
-    }
-    const visaCostTotal = (fees.visaCost || 0) * numTravellers;
-    const embassyFeeTotal = (fees.embassyFee || 0) * numTravellers;
-    const vfsFeeTotal = (fees.vfsFee || 0) * numTravellers;
-    const applicationFeeTotal = (fees.applicationFee || 0) * numTravellers;
-    const superPriorityFeeTotal = superPriority ? (fees.superPriorityFee || 0) * numTravellers : 0;
-    const baseFeeTotal = visaCostTotal + embassyFeeTotal + vfsFeeTotal + applicationFeeTotal + superPriorityFeeTotal;
-    const totalFee = baseFeeTotal * (1 + (fees.gstPercent || 0) / 100);
-    return Math.round(totalFee);
+    const { applicationFees, noOfTravellers } = formData;
+    return Math.round((applicationFees || 0) * noOfTravellers);
   };
 
-  const handleNextStep = (dataFromForm) => {
+ const handleNextStep = (dataFromForm) => {
     if (step === 1) {
       setStep(2);
       return;
     }
-    if (!dataFromForm || !dataFromForm.selectedVisaType || !dataFromForm.visaValidity || !dataFromForm.fees) {
+    if (
+      !dataFromForm ||
+      !dataFromForm.typeOfVisa ||
+      !dataFromForm.visaTypeId ||
+      !dataFromForm.applicationFees ||
+      !dataFromForm.noOfTravellers ||
+      !dataFromForm.processingType
+    ) {
       console.error("Invalid data from ApplyVisa:", dataFromForm);
-      toast.error("Please select a visa type and validity.");
+      toast.error("Please select a visa type and other required fields.");
       return;
     }
     setFormData((prevData) => ({
       ...prevData,
-      ...dataFromForm,
-      fees: dataFromForm.fees && Object.keys(dataFromForm.fees).length > 0 ? dataFromForm.fees : prevData.fees,
-      superPriority: dataFromForm.superPriority ?? prevData.superPriority,
-      visaId: dataFromForm.visaId || prevData.visaId,
+      typeOfVisa: dataFromForm.typeOfVisa,
+      visaTypeId: dataFromForm.visaTypeId,
+      noOfTravellers: dataFromForm.noOfTravellers,
+      applicationFees: dataFromForm.applicationFees,
+      processingType: dataFromForm.processingType,
+      obmv: false,
+      premiumLounge: false,
+      travellers: Array.from({ length: dataFromForm.noOfTravellers }, (_, i) =>
+        prevData.travellers[i] || {
+          first_name: "",
+          last_name: "",
+          dob: "",
+          gender: "",
+          passport_number: "",
+          passport_issue_date: "",
+          passport_expiry_date: "",
+          passport_place_of_issue: "",
+          passport_issuing_authority: "",
+          passport_type: "",
+          place_of_birth: "",
+          country_of_birth: "",
+          phone_no: "",
+          email_id: "",
+          nationality: "",
+          photo: null,
+        },
+      ),
     }));
     setStep((prevStep) => prevStep + 1);
   };
 
-  const handleSubmitForm = (data) => {
+const handleSubmitForm = (data) => {
     if (!data || !data.travellers || !data.documents) {
       console.error("Invalid data from VisaApplication:", data);
       toast.error("Please provide complete traveller and document details.");
@@ -173,20 +199,18 @@ const ApplyVisaMain = () => {
     }
     const requiredFields = ["first_name", "last_name", "dob", "gender", "phone_no", "email_id", "nationality"];
     const invalidTraveller = data.travellers.some((traveller) =>
-      requiredFields.some((field) => !traveller[field] || traveller[field].toString().trim() === "")
+      requiredFields.some((field) => !traveller[field] || traveller[field].toString().trim() === ""),
     );
     if (invalidTraveller) {
-      toast.error("Please fill all required traveller details (First Name, Last Name, Date of Birth, Gender, Phone Number, Email ID, Nationality).");
+      toast.error(
+        "Please fill all required traveller details (First Name, Last Name, Date of Birth, Gender, Phone Number, Email ID, Nationality).",
+      );
       return;
     }
     setFormData((prevData) => ({
       ...prevData,
-      ...data,
       travellers: data.travellers || prevData.travellers,
       documents: data.documents || prevData.documents,
-      date: data.visaDate || prevData.date,
-      fees: data.fees && Object.keys(data.fees).length > 0 ? data.fees : prevData.fees,
-      superPriority: data.superPriority ?? prevData.superPriority,
     }));
     const travellerName = data.travellers[0]
       ? `${data.travellers[0].first_name || ""}${data.travellers[0].last_name || ""}`
@@ -207,15 +231,27 @@ const ApplyVisaMain = () => {
     try {
       setIsSubmitting(true);
       const formDataToSend = new FormData();
-      formDataToSend.append("applicationId", applicationId || generateApplicationId(country || "unknown", formData.travellers[0]?.first_name + formData.travellers[0]?.last_name || "NONAME"));
+      formDataToSend.append("agentUniqueKey", agentInfo.agentUniqueKey || "");
+      formDataToSend.append("agentId", agentInfo.agentId || "");
+      formDataToSend.append(
+        "applicationId",
+        applicationId ||
+          generateApplicationId(
+            country || "unknown",
+            formData.travellers[0]?.first_name + formData.travellers[0]?.last_name || "NONAME",
+          ),
+      );
       formDataToSend.append("countryId", formData.countryId);
-      formDataToSend.append("visaCountry", formData.countryName || country || "unknown");
-      formDataToSend.append("visaType", formData.selectedVisaType);
-      formDataToSend.append("visaValidity", formData.visaValidity);
-      formDataToSend.append("noOfTravellers", String(formData.numTravellers));
-      formDataToSend.append("visaDate", formData.date);
+      formDataToSend.append("visaTypeId", formData.visaTypeId);
+      formDataToSend.append("countryName", formData.countryName || country || "unknown");
+      formDataToSend.append("typeOfVisa", formData.typeOfVisa);
+      formDataToSend.append("noOfTravellers", String(formData.noOfTravellers));
+      formDataToSend.append("applicationFees", String(formData.applicationFees));
+      formDataToSend.append("processingType", formData.processingType);
+      formDataToSend.append("obmv",formData.obmv);
+      formDataToSend.append("premiumLounge", formData.premiumLounge);
       formDataToSend.append("status", formData.status);
-      formDataToSend.append("superPriority", String(formData.superPriority));
+
       formDataToSend.append(
         "travellers",
         JSON.stringify(
@@ -224,7 +260,6 @@ const ApplyVisaMain = () => {
             last_name: traveller.last_name,
             dob: traveller.dob,
             gender: traveller.gender,
-            aadhar_no: traveller.aadhar_no || null,
             passport_number: traveller.passport_number || null,
             passport_issue_date: traveller.passport_issue_date || null,
             passport_expiry_date: traveller.passport_expiry_date || null,
@@ -236,24 +271,12 @@ const ApplyVisaMain = () => {
             phone_no: traveller.phone_no,
             email_id: traveller.email_id,
             nationality: traveller.nationality,
-            photo: null, // Backend handles file path
+            photo: null,
             encryption_iv: null,
-          }))
-        )
+          })),
+        ),
       );
-      formDataToSend.append("fees", JSON.stringify({
-        visaCost: formData.fees.visaCost || 0,
-        embassyFee: formData.fees.embassyFee || 0,
-        vfsFee: formData.fees.vfsFee || 0,
-        applicationFee: formData.fees.applicationFee || 0,
-        superPriorityFee: formData.superPriority ? formData.fees.superPriorityFee || 0 : 0,
-        gstPercent: formData.fees.gstPercent || 0,
-        total: calculateTotalFee(),
-      }));
-      formDataToSend.append("agentUniqueKey", agentUniqueKey);
-      formDataToSend.append("agentId", agentId);
 
-      // Append documents and log FormData contents
       console.log("Appending files to FormData:");
       formData.travellers.forEach((_, index) => {
         const travellerDocs = formData.documents[index] || {};
@@ -268,30 +291,33 @@ const ApplyVisaMain = () => {
         });
       });
 
-      // Log FormData contents
       console.log("FormData contents before sending:");
-      for (let [key, value] of formDataToSend.entries()) {
+      for (const [key, value] of formDataToSend.entries()) {
         console.log(`${key}: ${value instanceof File ? `${value.name} (${value.size} bytes, ${value.type})` : value}`);
       }
 
       const submitResponse = await axios.post(
-        `http://localhost:3000/api/applications/visa-travellers`, // Corrected endpoint
+        `${API_URL}/api/visa/applications/visa-travellers`,
         formDataToSend,
         {
+          withCredentials: true,
           headers: {
             "Content-Type": "multipart/form-data",
-            Authorization: `Bearer ${authToken}`,
-            "x-agent-unique-key": agentUniqueKey,
           },
-        }
+        },
       );
+
       if (submitResponse.status === 201) {
         setSubmissionSuccess(true);
         setPaymentStatus("Completed");
         toast.success("Application submitted successfully!");
         localStorage.removeItem(`visaStep_${country || "unknown"}`);
         navigate("/agents/visa/congratulations", {
-          state: { formData, applicationId },
+          state: {
+            applicationId: submitResponse.data.applicationId,
+            pdfPath: submitResponse.data.pdfPath,
+            formData,
+          },
         });
       } else {
         throw new Error(`Submission failed with status ${submitResponse.status}`);
@@ -300,7 +326,7 @@ const ApplyVisaMain = () => {
       console.error("Error submitting application:", err.response?.data || err);
       if (err.response?.status === 401) {
         toast.error("Unauthorized: Please sign in again.");
-        navigate("/login", { state: { from: location } });
+        navigate("/", { state: { from: location } });
       } else {
         toast.error(err.response?.data?.error || "Failed to submit application.");
       }
@@ -311,19 +337,14 @@ const ApplyVisaMain = () => {
 
   const handleBackStep = () => {
     if (step === 1) {
-      navigate("/visa");
+      navigate("/agents/visa");
     } else {
       setStep((prevStep) => Math.max(1, prevStep - 1));
     }
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.6 }}
-      className="min-h-screen bg-orange-50"
-    >
+    <div className="min-h-screen bg-gradient-to-br from-orange-50 via-white to-orange-100">
       <Toaster
         position="top-right"
         toastOptions={{
@@ -331,13 +352,15 @@ const ApplyVisaMain = () => {
             background: "white",
             color: "#111827",
             border: "1px solid #F97316",
-            boxShadow: "0 4px 12px rgba(0, 0, 0, 0.1)",
-            padding: "16px",
+            borderRadius: "16px",
+            boxShadow: "0 25px 50px rgba(249, 115, 22, 0.15)",
+            padding: "16px 20px",
           },
-          success: { iconTheme: { primary: "#10b981", secondary: "white" } },
-          error: { iconTheme: { primary: "#ef4444", secondary: "white" } },
+          success: { iconTheme: { primary: "#F97316", secondary: "white" } },
+          error: { iconTheme: { primary: "#F97316", secondary: "white" } },
         }}
       />
+
       <div className="w-full">
         {step === 1 && (
           <motion.div
@@ -346,11 +369,7 @@ const ApplyVisaMain = () => {
             transition={{ delay: 0.4, duration: 0.6 }}
             className="w-full"
           >
-            <Instruction
-              onNext={handleNextStep}
-              handleBackStep={handleBackStep}
-              countryName={formData.countryName}
-            />
+            <Instruction onNext={handleNextStep} handleBackStep={handleBackStep} countryName={formData.countryName} />
           </motion.div>
         )}
         {step === 2 && (
@@ -363,8 +382,9 @@ const ApplyVisaMain = () => {
             <ApplyVisa
               onNext={handleNextStep}
               handleBackStep={handleBackStep}
-              countryCode={country}
+              countryCode={formData.countryCode}
               countryName={formData.countryName}
+              countryId={formData.countryId}
             />
           </motion.div>
         )}
@@ -376,17 +396,17 @@ const ApplyVisaMain = () => {
             className="w-full"
           >
             <VisaApplication
-              countryCode={country || "unknown"}
+              countryCode={formData.countryCode}
               countryName={formData.countryName}
-              selectedVisaType={formData.selectedVisaType}
-              visaValidity={formData.visaValidity}
-              numTravellers={formData.numTravellers}
+              selectedVisaType={formData.typeOfVisa}
+              numTravellers={formData.noOfTravellers}
               status={formData.status}
-              fees={formData.fees || {}}
-              superPriority={formData.superPriority}
+              processingType={formData.processingType}
+              obmv={formData.obmv}
+              premiumLounge={formData.premiumLounge}
               onSubmit={handleSubmitForm}
               applicationId={applicationId}
-              visaId={formData.visaId}
+              visaTypeId={formData.visaTypeId}
               prevData={formData}
               handleBackStep={handleBackStep}
             />
@@ -397,303 +417,425 @@ const ApplyVisaMain = () => {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.4, duration: 0.6 }}
-            className="w-full max-w-[1350px] mx-auto px-4 sm:px-6 lg:px-8 py-8"
+            className="w-full"
           >
-            <button
-              onClick={handleBackStep}
-              className="text-orange-600 hover:text-orange-500 flex items-center gap-2 transition-all duration-300 text-sm font-medium"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-              </svg>
-              Back to Previous
-            </button>
-            <div className="bg-white rounded-2xl shadow-lg border border-orange-100 p-6 sm:p-8 mt-4">
-              <h2 className="text-2xl sm:text-3xl font-bold text-orange-600 mb-8">Application Summary</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                <div className="space-y-4">
-                  <div>
-                    <h3 className="text-lg font-semibold text-gray-800">Application ID</h3>
-                    <input
-                      type="text"
-                      value={applicationId}
-                      readOnly
-                      className="w-full mt-1 p-2 border border-orange-200 rounded-lg bg-orange-50 text-gray-600 focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-semibold text-gray-800">Country</h3>
-                    <input
-                      type="text"
-                      value={formData.countryName || country || "Not specified"}
-                      readOnly
-                      className="w-full mt-1 p-2 border border-orange-200 rounded-lg bg-orange-50 text-gray-600 focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-semibold text-gray-800">Visa Type</h3>
-                    <input
-                      type="text"
-                      value={formData.selectedVisaType || "Not selected"}
-                      readOnly
-                      className="w-full mt-1 p-2 border border-orange-200 rounded-lg bg-orange-50 text-gray-600 focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-semibold text-gray-800">Travel Date</h3>
-                    <input
-                      type="text"
-                      value={formData.date ? new Date(formData.date).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }) : "Not specified"}
-                      readOnly
-                      className="w-full mt-1 p-2 border border-orange-200 rounded-lg bg-orange-50 text-gray-600 focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-semibold text-gray-800">Number of Travellers</h3>
-                    <input
-                      type="text"
-                      value={formData.numTravellers || 1}
-                      readOnly
-                      className="w-full mt-1 p-2 border border-orange-200 rounded-lg bg-orange-50 text-gray-600 focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    />
-                  </div>
-                </div>
-                <div className="space-y-4">
-                  <div>
-                    <h3 className="text-lg font-semibold text-gray-800">Visa Validity</h3>
-                    <input
-                      type="text"
-                      value={formData.visaValidity || "Not selected"}
-                      readOnly
-                      className="w-full mt-1 p-2 border border-orange-200 rounded-lg bg-orange-50 text-gray-600 focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-semibold text-gray-800">Visa ID</h3>
-                    <input
-                      type="text"
-                      value={formData.visaId || "Not assigned"}
-                      readOnly
-                      className="w-full mt-1 p-2 border border-orange-200 rounded-lg bg-orange-50 text-gray-600 focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-semibold text-gray-800">Processing Type</h3>
-                    <input
-                      type="text"
-                      value={formData.superPriority ? "Super Priority" : "Standard"}
-                      readOnly
-                      className="w-full mt-1 p-2 border border-orange-200 rounded-lg bg-orange-50 text-gray-600 focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-semibold text-gray-800">Submission Status</h3>
-                    <input
-                      type="text"
-                      value={paymentStatus}
-                      readOnly
-                      className="w-full mt-1 p-2 border border-orange-200 rounded-lg bg-orange-50 text-gray-600 focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    />
-                  </div>
-                </div>
+            <div className="relative overflow-hidden">
+              <div className="absolute inset-0">
+                <div className="absolute top-20 left-10 w-48 h-48 sm:w-72 sm:h-72 bg-orange-200/30 rounded-full blur-3xl"></div>
+                <div className="absolute top-40 right-20 w-64 h-64 sm:w-96 sm:h-96 bg-orange-300/20 rounded-full blur-3xl"></div>
+                <div className="absolute bottom-20 left-1/3 w-56 h-56 sm:w-80 sm:h-80 bg-orange-400/10 rounded-full blur-3xl"></div>
               </div>
-              <div className="mt-8">
-                <h3 className="text-lg font-semibold text-gray-800 mb-4">Fee Breakdown</h3>
-                <div className="bg-orange-50 p-4 rounded-lg border border-orange-200">
-                  <div className="flex justify-between items-center text-sm">
-                    <span className="font-medium text-gray-700">Visa Cost ({formData.numTravellers} x ₹{(formData.fees?.visaCost || 0).toLocaleString()}):</span>
-                    <span className="font-medium text-gray-900">₹{((formData.fees?.visaCost || 0) * formData.numTravellers).toLocaleString()}</span>
+
+              <div className="relative max-w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+                <button
+                  onClick={handleBackStep}
+                  className="mb-8 text-orange-600 hover:text-orange-500 flex items-center gap-2 transition-all duration-300 text-sm font-medium bg-white/80 backdrop-blur-sm px-4 py-2 rounded-full border border-orange-200 hover:border-orange-300"
+                >
+                  <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                  </svg>
+                  Back to Previous
+                </button>
+
+                <motion.div
+                  initial={{ opacity: 0, y: 30 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.8 }}
+                  className="text-center mb-8 sm:mb-12"
+                >
+                  <div className="inline-flex items-center px-4 sm:px-6 py-2 sm:py-3 rounded-full bg-orange-100 border border-orange-200 mb-6">
+                    <Award className="w-4 h-4 sm:w-5 sm:h-5 text-orange-600 mr-2" />
+                    <span className="text-orange-700 font-medium text-xs sm:text-sm">Ready to Submit</span>
                   </div>
-                  <div className="flex justify-between items-center text-sm mt-2">
-                    <span className="font-medium text-gray-700">Embassy Fee ({formData.numTravellers} x ₹{(formData.fees?.embassyFee || 0).toLocaleString()}):</span>
-                    <span className="font-medium text-gray-900">₹{((formData.fees?.embassyFee || 0) * formData.numTravellers).toLocaleString()}</span>
-                  </div>
-                  <div className="flex justify-between items-center text-sm mt-2">
-                    <span className="font-medium text-gray-700">VFS Fee ({formData.numTravellers} x ₹{(formData.fees?.vfsFee || 0).toLocaleString()}):</span>
-                    <span className="font-medium text-gray-900">₹{((formData.fees?.vfsFee || 0) * formData.numTravellers).toLocaleString()}</span>
-                  </div>
-                  <div className="flex justify-between items-center text-sm mt-2">
-                    <span className="font-medium text-gray-700">Application Fee ({formData.numTravellers} x ₹{(formData.fees?.applicationFee || 0).toLocaleString()}):</span>
-                    <span className="font-medium text-gray-900">₹{((formData.fees?.applicationFee || 0) * formData.numTravellers).toLocaleString()}</span>
-                  </div>
-                  {formData.superPriority && (
-                    <div className="flex justify-between items-center text-sm mt-2">
-                      <span className="font-medium text-gray-700">Super Priority Fee ({formData.numTravellers} x ₹{(formData.fees?.superPriorityFee || 0).toLocaleString()}):</span>
-                      <span className="font-medium text-gray-900">₹{((formData.fees?.superPriorityFee || 0) * formData.numTravellers).toLocaleString()}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between items-center text-sm mt-2">
-                    <span className="font-medium text-gray-700">GST ({formData.fees?.gstPercent}%):</span>
-                    <span className="font-medium text-gray-900">₹{Math.round(((formData.fees?.visaCost || 0) + (formData.fees?.embassyFee || 0) + (formData.fees?.vfsFee || 0) + (formData.fees?.applicationFee || 0) + (formData.superPriority ? (formData.fees?.superPriorityFee || 0) : 0)) * formData.numTravellers * (formData.fees?.gstPercent || 0) / 100).toLocaleString()}</span>
-                  </div>
-                  <div className="h-px bg-orange-200 my-3"></div>
-                  <div className="flex justify-between items-center text-sm">
-                    <span className="font-bold text-gray-900">Total for {formData.numTravellers} Traveller(s):</span>
-                    <span className="font-bold text-orange-700">₹{calculateTotalFee().toLocaleString()}</span>
-                  </div>
-                  <div className="flex justify-between items-center text-sm mt-2">
-                    <span className="font-bold text-gray-900">Payable Now ({formData.numTravellers} x ₹{(formData.fees?.applicationFee || 0).toLocaleString()}):</span>
-                    <span className="font-bold text-orange-700">₹{((formData.fees?.applicationFee || 0) * formData.numTravellers).toLocaleString()}</span>
-                  </div>
-                </div>
-              </div>
-              <div className="mt-8">
-                <h3 className="text-lg font-semibold text-gray-800 mb-4">Traveller Details</h3>
-                <div className="space-y-6">
-                  {formData.travellers.map((traveller, index) => (
-                    <div key={index} className="border-b border-orange-100 pb-4">
-                      <h4 className="text-md font-semibold text-gray-700 mb-2">Traveller {index + 1}</h4>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div className="space-y-2">
-                          <div>
-                            <label className="text-sm font-medium text-gray-700">Full Name</label>
-                            <input
-                              type="text"
-                              value={`${traveller.first_name || ""} ${traveller.last_name || ""}`.trim() || "Not provided"}
-                              readOnly
-                              className="w-full mt-1 p-2 border border-orange-200 rounded-lg bg-orange-50 text-gray-600 focus:outline-none focus:ring-2 focus:ring-orange-500"
-                            />
+
+                  <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold text-gray-900 mb-4">
+                    Application{" "}
+                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-500 to-orange-600">
+                      Summary
+                    </span>
+                  </h1>
+                  <p className="text-lg sm:text-xl text-gray-600 max-w-2xl mx-auto">
+                    Review your application details before final submission
+                  </p>
+                </motion.div>
+
+                <div className="grid lg:grid-cols-3 gap-6 sm:gap-8">
+                  <div className="lg:col-span-2 space-y-6 sm:space-y-8">
+                    <motion.div
+                      initial={{ opacity: 0, y: 30 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.2 }}
+                      className="bg-white/80 backdrop-blur-xl rounded-2xl sm:rounded-3xl shadow-xl border border-white/20 p-6 sm:p-8"
+                    >
+                      <div className="flex items-center gap-3 mb-6">
+                        <div className="w-10 h-10 sm:w-12 sm:h-12 bg-orange-100 rounded-xl flex items-center justify-center">
+                          <FileText className="text-orange-600 w-5 h-5 sm:w-6 sm:h-6" />
+                        </div>
+                        <div>
+                          <h2 className="text-xl sm:text-2xl font-bold text-gray-900">Application Details</h2>
+                          <p className="text-gray-600 text-sm sm:text-base">Your visa application information</p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
+                        <div className="space-y-4">
+                          <div className="p-4 bg-gradient-to-br from-orange-50 to-orange-100 rounded-xl border border-orange-200">
+                            <label className="text-xs sm:text-sm font-medium text-orange-700 mb-1 block">
+                              Application ID
+                            </label>
+                            <p className="font-semibold text-gray-900 text-sm sm:text-base">{applicationId}</p>
                           </div>
-                          <div>
-                            <label className="text-sm font-medium text-gray-700">Date of Birth</label>
-                            <input
-                              type="text"
-                              value={traveller.dob || "Not provided"}
-                              readOnly
-                              className="w-full mt-1 p-2 border border-orange-200 rounded-lg bg-orange-50 text-gray-600 focus:outline-none focus:ring-2 focus:ring-orange-500"
-                            />
+                          <div className="p-4 bg-gradient-to-br from-orange-50 to-orange-100 rounded-xl border border-orange-200">
+                            <label className="text-xs sm:text-sm font-medium text-orange-700 mb-1 block">Country</label>
+                            <p className="font-semibold text-gray-900 text-sm sm:text-base">
+                              {formData.countryName || country || "Not specified"}
+                            </p>
                           </div>
-                          <div>
-                            <label className="text-sm font-medium text-gray-700">Gender</label>
-                            <input
-                              type="text"
-                              value={traveller.gender || "Not provided"}
-                              readOnly
-                              className="w-full mt-1 p-2 border border-orange-200 rounded-lg bg-orange-50 text-gray-600 focus:outline-none focus:ring-2 focus:ring-orange-500"
-                            />
+                          <div className="p-4 bg-gradient-to-br from-orange-50 to-orange-100 rounded-xl border border-orange-200">
+                            <label className="text-xs sm:text-sm font-medium text-orange-700 mb-1 block">
+                              Visa Type
+                            </label>
+                            <p className="font-semibold text-gray-900 text-sm sm:text-base">
+                              {formData.typeOfVisa || "Not selected"}
+                            </p>
                           </div>
-                          <div>
-                            <label className="text-sm font-medium text-gray-700">Phone Number</label>
-                            <input
-                              type="text"
-                              value={traveller.phone_no || "Not provided"}
-                              readOnly
-                              className="w-full mt-1 p-2 border border-orange-200 rounded-lg bg-orange-50 text-gray-600 focus:outline-none focus:ring-2 focus:ring-orange-500"
-                            />
+                          <div className="p-4 bg-gradient-to-br from-orange-50 to-orange-100 rounded-xl border border-orange-200">
+                            <label className="text-xs sm:text-sm font-medium text-orange-700 mb-1 block">
+                              Processing Type
+                            </label>
+                            <p className="font-semibold text-gray-900 text-sm sm:text-base">
+                              {formData.processingType || "Standard"}
+                            </p>
                           </div>
                         </div>
-                        <div className="space-y-2">
-                          <div>
-                            <label className="text-sm font-medium text-gray-700">Aadhar Number</label>
-                            <input
-                              type="text"
-                              value={traveller.aadhar_no || "Not provided"}
-                              readOnly
-                              className="w-full mt-1 p-2 border border-orange-200 rounded-lg bg-orange-50 text-gray-600 focus:outline-none focus:ring-2 focus:ring-orange-500"
-                            />
+                        <div className="space-y-4">
+                          <div className="p-4 bg-gradient-to-br from-orange-50 to-orange-100 rounded-xl border border-orange-200">
+                            <label className="text-xs sm:text-sm font-medium text-orange-700 mb-1 block">
+                              Number of Travellers
+                            </label>
+                            <p className="font-semibold text-gray-900 text-sm sm:text-base">
+                              {formData.noOfTravellers || 1}
+                            </p>
                           </div>
-                          <div>
-                            <label className="text-sm font-medium text-gray-700">Passport Number</label>
-                            <input
-                              type="text"
-                              value={traveller.passport_number || "Not provided"}
-                              readOnly
-                              className="w-full mt-1 p-2 border border-orange-200 rounded-lg bg-orange-50 text-gray-600 focus:outline-none focus:ring-2 focus:ring-orange-500"
-                            />
+                          <div className="p-4 bg-gradient-to-br from-orange-50 to-orange-100 rounded-xl border border-orange-200">
+                            <label className="text-xs sm:text-sm font-medium text-orange-700 mb-1 block">
+                              Additional Services
+                            </label>
+                            <p className="font-semibold text-gray-900 text-sm sm:text-base">
+                              None
+                            </p>
                           </div>
-                          <div>
-                            <label className="text-sm font-medium text-gray-700">Nationality</label>
-                            <input
-                              type="text"
-                              value={traveller.nationality || "Not provided"}
-                              readOnly
-                              className="w-full mt-1 p-2 border border-orange-200 rounded-lg bg-orange-50 text-gray-600 focus:outline-none focus:ring-2 focus:ring-orange-500"
-                            />
-                          </div>
-                          <div>
-                            <label className="text-sm font-medium text-gray-700">Email ID</label>
-                            <input
-                              type="text"
-                              value={traveller.email_id || "Not provided"}
-                              readOnly
-                              className="w-full mt-1 p-2 border border-orange-200 rounded-lg bg-orange-50 text-gray-600 focus:outline-none focus:ring-2 focus:ring-orange-500"
-                            />
+                          <div className="p-4 bg-gradient-to-br from-orange-50 to-orange-100 rounded-xl border border-orange-200">
+                            <label className="text-xs sm:text-sm font-medium text-orange-700 mb-1 block">
+                              Submission Status
+                            </label>
+                            <div className="flex items-center gap-2">
+                              <div className="w-2 h-2 bg-orange-500 rounded-full animate-pulse"></div>
+                              <p className="font-semibold text-gray-900 text-sm sm:text-base">{paymentStatus}</p>
+                            </div>
                           </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div className="mt-8">
-                <h3 className="text-lg font-semibold text-gray-800 mb-4">Documents</h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {formData.travellers.map((_, index) => (
-                    <div key={index} className="space-y-2">
-                      <h4 className="text-md font-semibold text-gray-700">Traveller {index + 1}</h4>
-                      {["passport_photo_front", "passport_photo_back", "aadhar_card_front", "aadhar_card_back", "photo"].map((docType) => (
-                        <div key={docType} className="flex items-center gap-2">
-                          <span className="text-sm text-gray-700">
-                            {docType === "passport_photo_front" ? "Passport Photo (Front)" :
-                             docType === "passport_photo_back" ? "Passport Photo (Back)" :
-                             docType === "aadhar_card_front" ? "Aadhar Card (Front)" :
-                             docType === "aadhar_card_back" ? "Aadhar Card (Back)" :
-                             "Personal Photo"}
-                          </span>
-                          <span className="text-sm">
-                            {formData.documents[index]?.[docType] ? (
-                              <span className="text-green-600 flex items-center gap-1">
-                                <CheckCircle size={16} /> Uploaded
-                              </span>
-                            ) : (
-                              <span className="text-red-600">Not Uploaded</span>
-                            )}
-                          </span>
+                    </motion.div>
+
+                    <motion.div
+                      initial={{ opacity: 0, y: 30 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.4 }}
+                      className="bg-white/80 backdrop-blur-xl rounded-2xl sm:rounded-3xl shadow-xl border border-white/20 p-6 sm:p-8"
+                    >
+                      <div className="flex items-center gap-3 mb-6">
+                        <div className="w-10 h-10 sm:w-12 sm:h-12 bg-orange-100 rounded-xl flex items-center justify-center">
+                          <Users className="text-orange-600 w-5 h-5 sm:w-6 sm:h-6" />
                         </div>
-                      ))}
-                    </div>
-                  ))}
+                        <div>
+                          <h2 className="text-xl sm:text-2xl font-bold text-gray-900">Traveller Details</h2>
+                          <p className="text-gray-600 text-sm sm:text-base">Information for all travelers</p>
+                        </div>
+                      </div>
+
+                      <div className="space-y-6">
+                        {formData.travellers.map((traveller, index) => (
+                          <div
+                            key={index}
+                            className="border-2 border-orange-100 rounded-xl p-4 sm:p-6 bg-gradient-to-br from-orange-50/50 to-white"
+                          >
+                            <div className="flex items-center gap-3 mb-4">
+                              <div className="w-8 h-8 bg-orange-500 rounded-full flex items-center justify-center">
+                                <User className="text-white w-4 h-4" />
+                              </div>
+                              <h4 className="text-base sm:text-lg font-semibold text-gray-900">
+                                Traveller {index + 1}
+                              </h4>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                              <div className="space-y-3">
+                                <div className="flex items-center gap-3 p-3 bg-white rounded-lg border border-orange-100">
+                                  <User className="text-orange-500 w-4 h-4 flex-shrink-0" />
+                                  <div>
+                                    <label className="text-xs font-medium text-gray-500">Full Name</label>
+                                    <p className="font-semibold text-gray-900 text-sm">
+                                      {`${traveller.first_name || ""} ${traveller.last_name || ""}`.trim() ||
+                                        "Not provided"}
+                                    </p>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-3 p-3 bg-white rounded-lg border border-orange-100">
+                                  <Calendar className="text-orange-500 w-4 h-4 flex-shrink-0" />
+                                  <div>
+                                    <label className="text-xs font-medium text-gray-500">Date of Birth</label>
+                                    <p className="font-semibold text-gray-900 text-sm">
+                                      {traveller.dob || "Not provided"}
+                                    </p>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-3 p-3 bg-white rounded-lg border border-orange-100">
+                                  <Users className="text-orange-500 w-4 h-4 flex-shrink-0" />
+                                  <div>
+                                    <label className="text-xs font-medium text-gray-500">Gender</label>
+                                    <p className="font-semibold text-gray-900 text-sm">
+                                      {traveller.gender || "Not provided"}
+                                    </p>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-3 p-3 bg-white rounded-lg border border-orange-100">
+                                  <Phone className="text-orange-500 w-4 h-4 flex-shrink-0" />
+                                  <div>
+                                    <label className="text-xs font-medium text-gray-500">Phone Number</label>
+                                    <p className="font-semibold text-gray-900 text-sm">
+                                      {traveller.phone_no || "Not provided"}
+                                    </p>
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="space-y-3">
+                                <div className="flex items-center gap-3 p-3 bg-white rounded-lg border border-orange-100">
+                                  <CreditCard className="text-orange-500 w-4 h-4 flex-shrink-0" />
+                                  <div>
+                                    <label className="text-xs font-medium text-gray-500">Aadhar Number</label>
+                                    <p className="font-semibold text-gray-900 text-sm">
+                                      {traveller.aadhar_no || "Not provided"}
+                                    </p>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-3 p-3 bg-white rounded-lg border border-orange-100">
+                                  <FileText className="text-orange-500 w-4 h-4 flex-shrink-0" />
+                                  <div>
+                                    <label className="text-xs font-medium text-gray-500">Passport Number</label>
+                                    <p className="font-semibold text-gray-900 text-sm">
+                                      {traveller.passport_number || "Not provided"}
+                                    </p>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-3 p-3 bg-white rounded-lg border border-orange-100">
+                                  <Globe className="text-orange-500 w-4 h-4 flex-shrink-0" />
+                                  <div>
+                                    <label className="text-xs font-medium text-gray-500">Nationality</label>
+                                    <p className="font-semibold text-gray-900 text-sm">
+                                      {traveller.nationality || "Not provided"}
+                                    </p>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-3 p-3 bg-white rounded-lg border border-orange-100">
+                                  <Mail className="text-orange-500 w-4 h-4 flex-shrink-0" />
+                                  <div>
+                                    <label className="text-xs font-medium text-gray-500">Email ID</label>
+                                    <p className="font-semibold text-gray-900 text-sm">
+                                      {traveller.email_id || "Not provided"}
+                                    </p>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </motion.div>
+
+                    <motion.div
+                      initial={{ opacity: 0, y: 30 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.6 }}
+                      className="bg-white/80 backdrop-blur-xl rounded-2xl sm:rounded-3xl shadow-xl border border-white/20 p-6 sm:p-8"
+                    >
+                      <div className="flex items-center gap-3 mb-6">
+                        <div className="w-10 h-10 sm:w-12 sm:h-12 bg-orange-100 rounded-xl flex items-center justify-center">
+                          <FileText className="text-orange-600 w-5 h-5 sm:w-6 sm:h-6" />
+                        </div>
+                        <div>
+                          <h2 className="text-xl sm:text-2xl font-bold text-gray-900">Documents Status</h2>
+                          <p className="text-gray-600 text-sm sm:text-base">Upload status for all required documents</p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
+                        {formData.travellers.map((_, index) => (
+                          <div
+                            key={index}
+                            className="p-4 bg-gradient-to-br from-orange-50 to-orange-100 rounded-xl border border-orange-200"
+                          >
+                            <h4 className="text-base font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                              <User className="w-4 h-4 text-orange-500" />
+                              Traveller {index + 1}
+                            </h4>
+                            <div className="space-y-2">
+                              {[
+                                { key: "passport_photo_front", label: "Passport Photo (Front)" },
+                                { key: "passport_photo_back", label: "Passport Photo (Back)" },
+                                { key: "aadhar_card_front", label: "Aadhar Card (Front)" },
+                                { key: "aadhar_card_back", label: "Aadhar Card (Back)" },
+                                { key: "photo", label: "Personal Photo" },
+                              ].map((doc) => (
+                                <div key={doc.key} className="flex items-center justify-between">
+                                  <span className="text-xs sm:text-sm text-gray-700">{doc.label}</span>
+                                  <span className="text-xs sm:text-sm">
+                                    {formData.documents[index]?.[doc.key] ? (
+                                      <span className="text-green-600 flex items-center gap-1">
+                                        <CheckCircle className="w-3 h-3 sm:w-4 sm:h-4" /> Uploaded
+                                      </span>
+                                    ) : (
+                                      <span className="text-red-600 flex items-center gap-1">
+                                        <AlertCircle className="w-3 h-3 sm:w-4 sm:h-4" /> Missing
+                                      </span>
+                                    )}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </motion.div>
+                  </div>
+
+                  <div className="lg:col-span-1 space-y-6">
+                    <motion.div
+                      initial={{ opacity: 0, x: 30 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ delay: 0.3 }}
+                      className="bg-white/80 backdrop-blur-xl rounded-2xl sm:rounded-3xl shadow-xl border border-white/20 p-6 sticky top-6"
+                    >
+                      <div className="flex items-center gap-3 mb-6">
+                        <div className="w-10 h-10 bg-orange-100 rounded-xl flex items-center justify-center">
+                          <CreditCard className="text-orange-600 w-5 h-5" />
+                        </div>
+                        <div>
+                          <h3 className="text-lg font-bold text-gray-900">Fee Summary</h3>
+                          <p className="text-gray-600 text-sm">Complete breakdown</p>
+                        </div>
+                      </div>
+
+                      <div className="space-y-4">
+                        <div className="bg-gradient-to-br from-orange-50 to-orange-100 p-4 rounded-xl border border-orange-200">
+                          <div className="space-y-3">
+                            <div className="flex justify-between items-center text-sm">
+                              <span className="font-medium text-gray-700">
+                                Service Charges ({formData.noOfTravellers} × ₹
+                                {(formData.applicationFees || 0).toLocaleString()}):
+                              </span>
+                              <span className="font-semibold text-gray-900">
+                                ₹{((formData.applicationFees || 0) * formData.noOfTravellers).toLocaleString()}
+                              </span>
+                            </div>
+                            <div className="h-px bg-orange-300 my-3"></div>
+                            <div className="flex justify-between items-center">
+                              <span className="font-bold text-gray-900">
+                                Total for {formData.noOfTravellers} Traveller(s):
+                              </span>
+                              <span className="font-bold text-orange-700 text-lg">
+                                ₹{calculateTotalFee().toLocaleString()}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="p-4 bg-gradient-to-br from-blue-50 to-blue-100 rounded-xl border border-blue-200">
+                          <div className="flex items-center gap-3 mb-2">
+                            <Clock className="text-blue-600 w-5 h-5" />
+                            <span className="font-semibold text-blue-900">Processing Time</span>
+                          </div>
+                          <p className="text-blue-700 text-sm">
+                            {formData.processingType === "SuperPriority"
+                              ? "2-5 business days"
+                              : formData.processingType === "Priority"
+                              ? "5-10 business days"
+                              : "15-30 business days"}
+                          </p>
+                        </div>
+
+                        <div className="space-y-3">
+                          {[
+                            { icon: Shield, text: "Bank-level Security", color: "text-green-600" },
+                            { icon: Zap, text: "Fast Processing", color: "text-blue-600" },
+                            { icon: Star, text: "98% Success Rate", color: "text-yellow-600" },
+                          ].map((item, idx) => (
+                            <div key={idx} className="flex items-center gap-3">
+                              <div
+                                className={`w-8 h-8 rounded-lg bg-white flex items-center justify-center ${item.color}`}
+                              >
+                                <item.icon className="w-4 h-4" />
+                              </div>
+                              <span className="text-sm font-medium text-gray-700">{item.text}</span>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="space-y-3 pt-4">
+                          <motion.button
+                            whileHover={{ scale: 1.02 }}
+                            whileTap={{ scale: 0.98 }}
+                            onClick={handleBackStep}
+                            className="w-full bg-white border-2 border-orange-500 text-orange-500 hover:bg-orange-50 px-6 py-3 rounded-xl shadow-md hover:shadow-lg transition-all duration-300 font-semibold"
+                          >
+                            Back to Edit
+                          </motion.button>
+                          <motion.button
+                            whileHover={{ scale: 1.02 }}
+                            whileTap={{ scale: 0.98 }}
+                            onClick={handleSubmitApplication}
+                            disabled={isSubmitting}
+                            className={`w-full flex items-center justify-center gap-2 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white px-6 py-4 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 font-bold ${
+                              isSubmitting ? "opacity-50 cursor-not-allowed" : ""
+                            }`}
+                          >
+                            {isSubmitting ? (
+                              <>
+                                <svg className="animate-spin h-5 w-5 mr-2 text-white" viewBox="0 0 24 24">
+                                  <circle
+                                    className="opacity-25"
+                                    cx="12"
+                                    cy="12"
+                                    r="10"
+                                    stroke="currentColor"
+                                    strokeWidth="4"
+                                  />
+                                  <path
+                                    className="opacity-75"
+                                    fill="currentColor"
+                                    d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+                                  />
+                                </svg>
+                                Submitting...
+                              </>
+                            ) : (
+                              <>
+                                <Coins className="w-5 h-5" />
+                                Submit Application
+                                <ArrowRight className="w-4 h-4" />
+                              </>
+                            )}
+                          </motion.button>
+                        </div>
+                      </div>
+                    </motion.div>
+                  </div>
                 </div>
-              </div>
-              <div className="mt-8 flex justify-end gap-4">
-                <motion.button
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                  onClick={handleBackStep}
-                  className="bg-white border-2 border-orange-500 text-orange-500 hover:bg-orange-50 px-6 py-2 rounded-lg shadow-md hover:shadow-lg transition-all duration-300"
-                >
-                  Back
-                </motion.button>
-                <motion.button
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                  onClick={handleSubmitApplication}
-                  disabled={isSubmitting}
-                  className={`flex items-center gap-2 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white px-8 py-3 rounded-lg shadow-md hover:shadow-lg transition-all duration-300 ${
-                    isSubmitting ? "opacity-50 cursor-not-allowed" : ""
-                  }`}
-                >
-                  {isSubmitting ? (
-                    <>
-                      <svg className="animate-spin h-5 w-5 mr-2 text-white" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
-                      </svg>
-                      Submitting...
-                    </>
-                  ) : (
-                    <>
-                      <Coins size={18} />
-                      Submit Application
-                    </>
-                  )}
-                </motion.button>
               </div>
             </div>
           </motion.div>
         )}
       </div>
-    </motion.div>
+    </div>
   );
 };
 

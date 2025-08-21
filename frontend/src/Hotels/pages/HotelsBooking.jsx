@@ -17,10 +17,9 @@ const HotelsBooking = () => {
   const { hotel, selectedRooms, searchParams, priceDetails, taxesAndServices } = location.state || {};
   const taxes = taxesAndServices || 0.10;
 
-  const agentInfo = JSON.parse(localStorage.getItem('agentInfo') || '{}');
-  const authToken = localStorage.getItem('authToken');
-  const agentUniqueKey = agentInfo.agentUniqueKey;
-  const isAuthenticated = !!agentInfo?.id && !!authToken && !!agentUniqueKey;
+const agentInfo = JSON.parse(localStorage.getItem('agentInfo') || '{}');
+const isAuthenticated = !!agentInfo?.id;
+
 
   const { checkIn = '', checkOut = '', adults = 4, children = 0, ages = [], rooms = 2 } = searchParams || {};
 
@@ -40,43 +39,43 @@ const HotelsBooking = () => {
   const [walletBalance, setWalletBalance] = useState(0);
   const [bookingPayload, setBookingPayload] = useState(null); // New state for booking payload
 
-  useEffect(() => {
-    const fetchWalletBalance = async () => {
-      if (isAuthenticated && agentUniqueKey) {
-        try {
-          const response = await axios.get(`${API_URL}/api/agents/amount/${agentInfo.id}`, {
-            headers: {
-              Authorization: `Bearer ${authToken}`,
-              'x-agent-unique-key': agentUniqueKey,
-            },
-          });
-          setWalletBalance(response.data.agent.amount || 0);
-        } catch (err) {
-          console.error('Error fetching wallet balance:', err);
-          toast.error('Failed to fetch wallet balance. Please try again.');
-          setWalletBalance(0);
-        }
+useEffect(() => {
+  const fetchWalletBalance = async () => {
+    if (isAuthenticated) {
+      try {
+        const response = await axios.get(`${API_URL}/api/agents/amount/${agentInfo.id}`, {
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          withCredentials: true,
+        });
+        setWalletBalance(response.data.agent.amount || 0);
+      } catch (err) {
+        console.error('Error fetching wallet balance:', err);
+        toast.error('Failed to fetch wallet balance. Please try again.');
+        setWalletBalance(0);
       }
-    };
-    fetchWalletBalance();
-  }, [isAuthenticated, agentUniqueKey, authToken, agentInfo.id]);
-
-  useEffect(() => {
-    if (!hotel || !selectedRooms || !searchParams || !priceDetails) {
-      toast.error('Booking data is incomplete. Please select a hotel and rooms.');
-      navigate(`/agents/hotels/hotels/${hotel?.code || ''}`, {
-        state: { hotels: hotel ? [hotel] : [], searchParams },
-      });
-      return;
     }
+  };
+  fetchWalletBalance();
+}, [isAuthenticated, agentInfo.id]);
 
-    if (!agentUniqueKey) {
-      console.error('agentUniqueKey not found in agentInfo, redirecting to login');
-      toast.error('Session invalid. Please sign in again.');
-      navigate('/', { state: { from: location } });
-      return;
-    }
-  }, [hotel, selectedRooms, searchParams, priceDetails, navigate, agentUniqueKey]);
+useEffect(() => {
+  if (!hotel || !selectedRooms || !searchParams || !priceDetails) {
+    toast.error('Booking data is incomplete. Please select a hotel and rooms.');
+    navigate(`/agents/hotels/hotels/${hotel?.code || ''}`, {
+      state: { hotels: hotel ? [hotel] : [], searchParams },
+    });
+    return;
+  }
+
+  if (!isAuthenticated) {
+    console.error('Authentication details missing, redirecting to login');
+    toast.error('Session invalid. Please sign in again.');
+    navigate('/', { state: { from: location } });
+    return;
+  }
+}, [hotel, selectedRooms, searchParams, priceDetails, navigate, isAuthenticated]);
 
   if (!hotel || !selectedRooms || !searchParams || !priceDetails) {
     return null;
@@ -148,174 +147,183 @@ const HotelsBooking = () => {
   };
 
   const handleBookingConfirmation = async () => {
-    if (!isAuthenticated) {
-      console.error('Authentication failed: User not signed in');
-      toast.error('Please sign in to confirm your booking.');
-      navigate('/login', { state: { from: location } });
-      return;
+  if (!isAuthenticated) {
+    console.error('Authentication failed: User not signed in');
+    toast.error('Please sign in to confirm your booking.');
+    navigate('/login', { state: { from: location } });
+    return;
+  }
+
+  setError(null);
+
+  const totalAdults = selectedRooms.reduce((sum, room) => sum + room.adults, 0);
+  const totalChildren = selectedRooms.reduce((sum, room) => sum + (room.children || 0), 0);
+  if (totalAdults !== adults || totalChildren !== children) {
+    console.error('Room selection validation failed:', {
+      expectedAdults: adults,
+      actualAdults: totalAdults,
+      expectedChildren: children,
+      actualChildren: totalChildren,
+    });
+    toast.error(`Selected rooms must accommodate exactly ${adults} adults and ${children} children. Currently: ${totalAdults} adults, ${totalChildren} children.`);
+    return;
+  }
+
+  const groupedByRateKey = selectedRooms.reduce((acc, room) => {
+    if (!acc[room.rateKey]) {
+      acc[room.rateKey] = [];
     }
+    acc[room.rateKey].push(room);
+    return acc;
+  }, {});
 
-    setError(null);
+  let adultNameIndex = 0;
+  let childNameIndex = 0;
 
-    const totalAdults = selectedRooms.reduce((sum, room) => sum + room.adults, 0);
-    const totalChildren = selectedRooms.reduce((sum, room) => sum + (room.children || 0), 0);
-    if (totalAdults !== adults || totalChildren !== children) {
-      console.error('Room selection validation failed:', {
-        expectedAdults: adults,
-        actualAdults: totalAdults,
-        expectedChildren: children,
-        actualChildren: totalChildren,
-      });
-      toast.error(`Selected rooms must accommodate exactly ${adults} adults and ${children} children. Currently: ${totalAdults} adults, ${totalChildren} children.`);
-      return;
-    }
+  const roomsPayload = Object.keys(groupedByRateKey).map((rateKey) => {
+    const roomsWithRateKey = groupedByRateKey[rateKey];
+    const paxes = [];
+    let currentRoomId = 1;
 
-    const groupedByRateKey = selectedRooms.reduce((acc, room) => {
-      if (!acc[room.rateKey]) {
-        acc[room.rateKey] = [];
+    roomsWithRateKey.forEach((room) => {
+      for (let i = 0; i < room.adults; i++) {
+        if (adultNameIndex < guestDetails.adultNames.length) {
+          paxes.push({
+            roomId: currentRoomId,
+            type: 'AD',
+            name: guestDetails.adultNames[adultNameIndex],
+            surname: guestDetails.surname,
+          });
+          adultNameIndex++;
+        }
       }
-      acc[room.rateKey].push(room);
-      return acc;
-    }, {});
 
-    let adultNameIndex = 0;
-    let childNameIndex = 0;
-
-    const roomsPayload = Object.keys(groupedByRateKey).map((rateKey) => {
-      const roomsWithRateKey = groupedByRateKey[rateKey];
-      const paxes = [];
-      let currentRoomId = 1;
-
-      roomsWithRateKey.forEach((room) => {
-        for (let i = 0; i < room.adults; i++) {
-          if (adultNameIndex < guestDetails.adultNames.length) {
-            paxes.push({
-              roomId: currentRoomId,
-              type: 'AD',
-              name: guestDetails.adultNames[adultNameIndex],
-              surname: guestDetails.surname,
-            });
-            adultNameIndex++;
-          }
+      for (let i = 0; i < (room.children || 0); i++) {
+        if (childNameIndex < guestDetails.childNames.length) {
+          paxes.push({
+            roomId: currentRoomId,
+            type: 'CH',
+            name: guestDetails.childNames[childNameIndex],
+            surname: guestDetails.surname,
+            age: ages[childNameIndex] || room.childAges?.[i] || 2,
+          });
+          childNameIndex++;
         }
+      }
 
-        for (let i = 0; i < (room.children || 0); i++) {
-          if (childNameIndex < guestDetails.childNames.length) {
-            paxes.push({
-              roomId: currentRoomId,
-              type: 'CH',
-              name: guestDetails.childNames[childNameIndex],
-              surname: guestDetails.surname,
-              age: ages[childNameIndex] || room.childAges?.[i] || 2,
-            });
-            childNameIndex++;
-          }
-        }
-
-        currentRoomId++;
-      });
-
-      return {
-        rateKey,
-        paxes,
-        originalPrice: roomsWithRateKey[0].originalNet,
-        discount: roomsWithRateKey[0].rates?.offer?.amount || 0,
-        rateType: roomsWithRateKey[0].rates?.rateType || 'BOOKABLE',
-      };
+      currentRoomId++;
     });
 
-    const newBookingPayload = {
-      holder: {
-        name: guestDetails.name,
-        surname: guestDetails.surname,
-        email: guestDetails.email,
-        phone: guestDetails.phone,
-      },
-      rooms: roomsPayload,
-      clientReference: agentUniqueKey,
-      paymentData: {
-        contactData: {
-          email: guestDetails.email,
-          phoneNumber: guestDetails.phone,
-        },
-      },
-      netAmount: roomsPayload.reduce((sum, room) => sum + parseFloat(room.originalPrice), 0),
-      discountedAmount: roomsPayload.reduce((sum, room) => sum + (parseFloat(room.originalPrice) - parseFloat(room.discount)), 0),
-      totalAmount: priceDetails.total,
-      taxes: priceDetails.basePrice * taxes,
+    return {
+      rateKey,
+      paxes,
+      originalPrice: roomsWithRateKey[0].originalNet,
+      discount: roomsWithRateKey[0].rates?.offer?.amount || 0,
+      rateType: roomsWithRateKey[0].rates?.rateType || 'BOOKABLE',
     };
+  });
 
-    console.log('Booking Payload:', JSON.stringify(newBookingPayload, null, 2));
-
-    if (paymentOption === 'wallet') {
-      if (walletBalance < priceDetails.total) {
-        toast.error('Insufficient wallet balance for this booking.');
-        return;
-      }
-      setBookingPayload(newBookingPayload); // Store the payload in state
-      setIsPaymentModalOpen(true);
-    } else {
-      console.error('Invalid payment option selected');
-      toast.error('Invalid payment option. Please try again.');
-      return;
-    }
+  const newBookingPayload = {
+    holder: {
+      name: guestDetails.name,
+      surname: guestDetails.surname,
+      email: guestDetails.email,
+      phone: guestDetails.phone,
+    },
+    rooms: roomsPayload,
+    clientReference: `HOTEL-UBT-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+    paymentData: {
+      contactData: {
+        email: guestDetails.email,
+        phoneNumber: guestDetails.phone,
+      },
+    },
+    netAmount: roomsPayload.reduce((sum, room) => sum + parseFloat(room.originalPrice), 0),
+    discountedAmount: roomsPayload.reduce((sum, room) => sum + (parseFloat(room.originalPrice) - parseFloat(room.discount)), 0),
+    totalAmount: priceDetails.total,
+    taxes: priceDetails.basePrice * taxes,
   };
 
-  const handlePayNow = async () => {
-    if (!bookingPayload) {
-      toast.error('Booking data is missing. Please try again.');
-      setIsPaymentModalOpen(false);
+  console.log('Booking Payload:', JSON.stringify(newBookingPayload, null, 2));
+
+  if (paymentOption === 'wallet') {
+    if (walletBalance < priceDetails.total) {
+      toast.error('Insufficient wallet balance for this booking.');
       return;
     }
+    setBookingPayload(newBookingPayload);
+    setIsPaymentModalOpen(true);
+  } else {
+    console.error('Invalid payment option selected');
+    toast.error('Invalid payment option. Please try again.');
+    return;
+  }
+};
 
-    setIsSubmitting(true);
-    try {
-      const response = await axios.post(
-        `${API_URL}/api/book`,
-        {
-          ...bookingPayload,
+const handlePayNow = async () => {
+  if (!bookingPayload) {
+    toast.error('Booking data is missing. Please try again.');
+    setIsPaymentModalOpen(false);
+    return;
+  }
+
+  setIsSubmitting(true);
+  try {
+    const response = await axios.post(
+      `${API_URL}/api/hotels/book`,
+      {
+        ...bookingPayload,
+        agentInfo: {
+          id: agentInfo.id,
+          agentUniqueKey: agentInfo.agentUniqueKey,
         },
-        {
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${authToken}`,
-            'x-agent-unique-key': agentUniqueKey,
-          },
-        }
-      );
-
-      const data = response.data;
-      console.log('Booking API Response (Wallet):', JSON.stringify(data, null, 2));
-
-      if (!data.booking?.booking_id) {
-        console.error('Booking creation failed: No reference in response', data);
-        throw new Error(data.error?.message || 'Failed to confirm booking');
+        clientReference: agentInfo.agentUniqueKey, // Use agentUniqueKey as clientReference
+      },
+      {
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        withCredentials: true,
       }
+    );
 
-      console.log('Booking Successful:', {
-        reference: data.booking.booking_id,
-        bookingId: data.booking.booking_id,
-      });
+    const data = response.data;
+    console.log('Booking API Response (Wallet):', JSON.stringify(data, null, 2));
 
-      toast.success('Booking confirmed successfully!');
-      navigate(`/agents/hotels/booking-confirmation/${data.booking.booking_id}`, {
-        state: { ...data, hotel, searchParams, bookings: bookingPayload.rooms, priceDetails },
-      });
-    } catch (err) {
-      console.error('Booking Error (Wallet):', {
-        message: err.message,
-        response: err.response?.data,
-        status: err.response?.status,
-        headers: err.response?.headers,
-      });
-      toast.error(err.response?.data?.error || err.message);
-      setError(err.response?.data?.error || err.message);
-    } finally {
-      setIsSubmitting(false);
-      setIsPaymentModalOpen(false);
-      setBookingPayload(null); // Reset payload after completion
+    if (!data.booking?.booking_id) {
+      console.error('Booking creation failed: No reference in response', data);
+      throw new Error(data.error?.message || 'Failed to confirm booking');
     }
-  };
+
+    console.log('Booking Successful:', {
+      reference: data.booking.booking_id,
+      bookingId: data.booking.booking_id,
+    });
+
+    toast.success('Booking confirmed successfully!');
+    navigate(`/agents/hotels/booking-confirmation/${data.booking.booking_id}`, {
+      state: { ...data, hotel, searchParams, bookings: bookingPayload.rooms, priceDetails },
+    });
+  } catch (err) {
+    console.error('Booking Error (Wallet):', {
+      message: err.message,
+      response: err.response?.data,
+      status: err.response?.status,
+      headers: err.response?.headers,
+    });
+    if (err.response?.status === 401) {
+      toast.error('Unauthorized: Please sign in again.');
+      navigate('/login', { state: { from: location } });
+    } else {
+      toast.error(err.response?.data?.error || 'Failed to confirm booking.');
+      setError(err.response?.data?.error || err.message);
+    }
+  } finally {
+    setIsSubmitting(false);
+    setIsPaymentModalOpen(false);
+    setBookingPayload(null);
+  }
+};
 
   const hotelImages =
     hotel.content.images?.length > 0

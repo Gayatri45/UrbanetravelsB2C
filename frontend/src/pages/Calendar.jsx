@@ -3,7 +3,7 @@
 import Breadcrumb from '../components/Breadcrumb';
 import { useState, useEffect } from 'react';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Plus, X, Trash2, Clock } from 'lucide-react';
-import EnhancedDatePicker from '../components/AgentFlights/EnhancedDatePicker'; // Adjust path based on your project structure
+import {EnhancedDatePicker} from '../components/AgentFlights/EnhancedDatePicker'; // Adjust path based on your project structure
 import "react-datepicker/dist/react-datepicker.css";
 import "../components/AgentFlights/datepicker-styles.css";
 

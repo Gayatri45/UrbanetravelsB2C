@@ -1,7 +1,7 @@
-const { sequelize, DataTypes } = require('../config/db');
+const { adminsequelize, DataTypes } = require('../config/db');
 const { agentsequelize } = require('../config/agentdb');
 
-const Cooperate = sequelize.define('Cooperate', {
+const Cooperate = adminsequelize.define('Cooperate', {
   id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
   cooperateId: { type: DataTypes.STRING(50), allowNull: false, unique: true },
   name: { type: DataTypes.STRING(100), allowNull: false },
@@ -21,7 +21,7 @@ const B2BCooperate = agentsequelize.define('Cooperate', {
   password: { type: DataTypes.STRING(255), allowNull: false },
 }, { tableName: 'cooperate', timestamps: true });
 
-const CooperateProduction = sequelize.define('CooperateProduction', {
+const CooperateProduction = adminsequelize.define('CooperateProduction', {
   id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
   productionName: { type: DataTypes.STRING(100), allowNull: false },
   gstNo: { type: DataTypes.STRING(50), allowNull: false },
@@ -43,7 +43,7 @@ const B2BCooperateProduction = agentsequelize.define('CooperateProduction', {
   cooperateIds: { type: DataTypes.JSON, allowNull: true },
 }, { tableName: 'CooperateProductions', timestamps: true });
 
-const CooperateProject = sequelize.define('CooperateProject', {
+const CooperateProject = adminsequelize.define('CooperateProject', {
   id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
   name: { type: DataTypes.STRING(100), allowNull: false },
   imageUrl: { type: DataTypes.STRING(255), allowNull: true },
@@ -65,7 +65,7 @@ const B2BCooperateProject = agentsequelize.define('CooperateProject', {
   },
 }, { tableName: 'CooperateProjects', timestamps: true });
 
-const CooperateProductionStaffs = sequelize.define('CooperateProductionStaffs', {
+const CooperateProductionStaffs = adminsequelize.define('CooperateProductionStaffs', {
   id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
   productionId: {
     type: DataTypes.INTEGER,

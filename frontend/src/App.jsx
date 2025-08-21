@@ -21,15 +21,18 @@ import BookingConfirmation from "./Hotels/pages/BookingConfirmation";
 import HotelsBooking from "./Hotels/pages/HotelsBooking";
 import ScrollToTop from "./Hotels/helper/ScrollToTop";
 import ErrorBoundary from "./Hotels/components/ErrorBoundary";
-import PaymentGatewayPage from "./components/PaymentGatewayPage";
-
-
-// Visa-related imports
 import Visa from "./Visa/pages/Visa";
 import ApplyVisaMain from "./Visa/pages/ApplyVisaMain";
-import { Congratulations, SampleReceipt } from "./Visa/pages/Congratulations";
+import Congratulations from "./Visa/pages/Congratulations";
+import CooperateLogin from "./CooperatePanel/CooperateLogin";
+import CooperateProductions from "./CooperatePanel/CooperateProductions";
+import CooperateProjects from "./CooperatePanel/CooperateProjects";
+import CooperateLayout from "./CooperatePanel/CooperateLayout";
+import PaymentGatewayPage from "./components/PaymentGatewayPage";
+import CooperateFlightsBookingPage from "./CooperatePanel/CooperateFlightsBookingPage";
 
-const DefaultLayout = lazy(() => import("./layout/DefaultLayout"));
+
+const DefaultLayout = lazy(() => import("./layout/DefaultLayout.jsx"));
 const UserLayout = lazy(() => import("./layout/UserLayout"));
 
 function App() {
@@ -48,16 +51,24 @@ function App() {
         reverseOrder={false}
         containerClassName="overflow-auto"
       />
-       <div className="scale-wrapper">
       <ErrorBoundary>
         <ScrollToTop />
         <Routes>
-          {/* Public Route */}
+          {/* Public Routes */}
           <Route index element={<LandingPage />} />
+          <Route path="/cooperate/login" element={<CooperateLogin />} />
+
+          {/* Cooperate Routes */}
+          <Route element={<CooperateLayout />}>
+           <Route path="/cooperate/productions" element={<CooperateProductions />} />
+             <Route path="/cooperate/projects" element={<CooperateProjects />} />
+            <Route path="/cooperate/projects/:productionId" element={<CooperateProjects />} />
+             <Route path="/cooperate/bookings/flights" element={<CooperateFlightsBookingPage />} />
+          </Route>
 
           {/* Protected Visa Routes */}
           <Route
-            path="agents/visa"
+            path="/agents/visa"
             element={
               <PrivateRoute>
                 <Visa />
@@ -65,7 +76,7 @@ function App() {
             }
           />
           <Route
-            path="agents/visa/apply/:country"
+            path="/agents/visa/apply/:country"
             element={
               <PrivateRoute>
                 <ApplyVisaMain />
@@ -73,18 +84,10 @@ function App() {
             }
           />
           <Route
-            path="agents/visa/congratulations"
+            path="/agents/visa/congratulations"
             element={
               <PrivateRoute>
                 <Congratulations />
-              </PrivateRoute>
-            }
-          />
-          <Route
-            path="agents/visa/sample-receipt"
-            element={
-              <PrivateRoute>
-                <SampleReceipt />
               </PrivateRoute>
             }
           />
@@ -98,6 +101,7 @@ function App() {
               </PrivateRoute>
             }
           />
+           <Route path="/payment-gateway" element={<PaymentGatewayPage/>} />
           <Route
             path="/agents/hotels/hotels"
             element={
@@ -132,48 +136,11 @@ function App() {
           />
 
           {/* Protected Flight Routes */}
-          <Route
-            path="/flightsfilteration"
-            element={
-   
-                <FlightsFilteration />
-    
-            }
-          />
-          <Route
-            path="/exchange-ticket"
-            element={
-             
-                <ExchangeTicket />
-          
-            }
-          />
-          <Route
-            path="/ticket-success"
-            element={
-             
-                <TicketingSuccess />
-             
-            }
-          />
-
-          <Route path="/payment-gateway" element={<PaymentGatewayPage/>} />
-          <Route
-            path="/cancel-ticket"
-            element={
-            
-                <CancelTicket />
-             
-            }
-          />
-          <Route
-            path="/change-ticket"
-            element={
-            
-                <ChangeTicket />
-             
-            }
-          />
+          <Route path="/flightsfilteration" element={<FlightsFilteration />} />
+          <Route path="/exchange-ticket" element={<ExchangeTicket />} />
+          <Route path="/ticket-success" element={<TicketingSuccess />} />
+          <Route path="/cancel-ticket" element={<CancelTicket />} />
+          <Route path="/change-ticket" element={<ChangeTicket />} />
 
           {/* Protected Layout Routes */}
           <Route element={<PrivateRoute><DefaultLayout /></PrivateRoute>}>
@@ -216,7 +183,6 @@ function App() {
           <Route path="*" element={<div>404: Page Not Found</div>} />
         </Routes>
       </ErrorBoundary>
-      </div>
     </>
   );
 }

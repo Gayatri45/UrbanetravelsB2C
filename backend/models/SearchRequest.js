@@ -62,4 +62,4 @@ const SearchRequest = agentsequelize.define('SearchRequest', {
 Agents.hasMany(SearchRequest, { foreignKey: 'agentId' });
 SearchRequest.belongsTo(Agents, { foreignKey: 'agentId' });
 
-module.exports = SearchRequest;
+module.exports = {SearchRequest};

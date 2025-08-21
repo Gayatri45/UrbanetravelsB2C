@@ -1,8 +1,9 @@
 const axios = require('axios');
 const crypto = require('crypto');
 const { v4: uuidv4 } = require('uuid');
-const { b2bsequelize, sequelize, HotelsBookings, Agents, AgentRegistrations, Bookings, HotelsUsers, HotelsRates } = require('../../config/db');
+const { b2bsequelize, sequelize, HotelsBookings, Agents, AgentRegistrations, Bookings, HotelsUsers, HotelsRates } = require('../../models/index');
 const { Sequelize } = require('sequelize');
+const { triggerReconfirmation } = require('./ReconfirmationController');
 
 // Hotelbeds API config
 const HOTELBEDS_API_KEY = process.env.HOTELBEDS_API_KEY;
@@ -75,11 +76,9 @@ const fetchRoomImages = async (hotelCode, roomCode, signature, bookingId) => {
 
 // Format Booking Response
 const formatBookingResponse = async (dbBooking, hotelbedsBooking, agentId, sourceCurrency, hotelCode, roomCode, language) => {
-  // Fetch agent username
-  const agent = await Agents.findOne({ where: { id: agentId }, attributes: ['username'] });
+  const agent = await Agents.findOne({ where: { agentId: agentId }, attributes: ['username'] });
   const agentUsername = agent?.username || `AGENT${agentId}`;
 
-  // Fetch holder and guests from HotelsUsers
   const userData = await HotelsUsers.findOne({
     where: { booking_id: dbBooking.booking_id, agent_id: agentId },
     attributes: ['holder_name', 'holder_surname', 'holder_email', 'guests'],
@@ -98,7 +97,6 @@ const formatBookingResponse = async (dbBooking, hotelbedsBooking, agentId, sourc
     phone: hotelbedsBooking.holder?.phone || 'N/A',
   };
 
-  // Fetch rates from HotelsRates
   const dbRates = await HotelsRates.findAll({
     where: { booking_id: dbBooking.booking_id, agent_id: agentId },
     attributes: ['room_id', 'rate_class', 'net', 'selling_rate', 'board_code'],
@@ -108,7 +106,7 @@ const formatBookingResponse = async (dbBooking, hotelbedsBooking, agentId, sourc
     net: r.net,
     selling_rate: r.selling_rate,
     board_code: r.board_code,
-    taxes: [], // Taxes are stored in HotelsBookings.taxes
+    taxes: [],
   })));
 
   const hotelbedsRates = hotelbedsBooking.hotel?.rooms?.flatMap(room => room.rates || []) || [];
@@ -141,7 +139,6 @@ const formatBookingResponse = async (dbBooking, hotelbedsBooking, agentId, sourc
     }
   }
 
-  // Fetch consolidated booking data
   const consolidatedBooking = await Bookings.findOne({
     where: { reference_id: dbBooking.booking_id, reference_table: 'hotels_bookings' },
   });
@@ -224,31 +221,29 @@ const formatBookingResponse = async (dbBooking, hotelbedsBooking, agentId, sourc
 };
 
 // Get Booking
-// Get Booking
 const getBooking = async (req, res) => {
   try {
     const { booking_id } = req.params;
-    const agentId = req.agent?.id;
+    const agentId = req.user?.id;
+    const agentUniqueKey = req.user?.agentUniqueKey;
 
-    if (!agentId) {
-      console.error('Authentication failed: No agentId in request');
+    if (!agentId || !agentUniqueKey) {
+      console.error('Authentication failed: No agentId or agentUniqueKey in req.user');
       return res.status(401).json({ error: 'User not authenticated' });
     }
 
-    // Validate booking_id
     if (!booking_id) {
       console.error('Invalid booking_id provided:', booking_id);
       return res.status(400).json({ error: 'Booking ID is required' });
     }
 
-    // Check if the booking exists for the agent
     const dbBooking = await HotelsBookings.findOne({
-      where: { booking_id, agent_id: agentId },
-      attributes: ['booking_id', 'agent_id', 'hotel_code', 'check_in', 'check_out'], // Limit attributes for initial check
+      where: { booking_id, agent_id: agentId, client_reference: agentUniqueKey },
+      attributes: ['booking_id', 'agent_id', 'hotel_code', 'check_in', 'check_out', 'client_reference'],
     });
 
     if (!dbBooking) {
-      console.error(`Booking ${booking_id} not found for agentId ${agentId}`);
+      console.error(`Booking ${booking_id} not found for agentId ${agentId} and clientReference ${agentUniqueKey}`);
       return res.status(404).json({ error: `Booking ${booking_id} not found for the authenticated agent` });
     }
 
@@ -269,11 +264,10 @@ const getBooking = async (req, res) => {
       );
     } catch (hotelbedsErr) {
       console.error(`Hotelbeds API error for booking ${booking_id}:`, hotelbedsErr.response?.data || hotelbedsErr.message);
-      // If Hotelbeds returns 404 or other error, fall back to DB data
       if (hotelbedsErr.response?.status === 404) {
         console.warn(`Hotelbeds could not find booking ${booking_id}. Using local data.`);
       } else {
-        throw hotelbedsErr; // Re-throw other errors
+        throw hotelbedsErr;
       }
     }
 
@@ -292,13 +286,15 @@ const getBooking = async (req, res) => {
       req.query.language || 'ENG'
     );
 
+    await triggerReconfirmation(booking_id, agentUniqueKey, agentId);
+
     res.status(200).json({ booking: formattedBooking });
   } catch (err) {
     console.error('Error in getBooking:', {
       message: err.message,
       stack: err.stack,
       booking_id: req.params?.booking_id,
-      agentId: req.agent?.id,
+      agentId: req.user?.id,
     });
     res.status(err.response?.status || 500).json({
       error: err.response?.data?.error?.message || `Failed to fetch booking: ${err.message}`,
@@ -309,11 +305,16 @@ const getBooking = async (req, res) => {
 // Get All Bookings
 const getAllBookings = async (req, res) => {
   try {
-    const agentId = req.agent.id;
-    const language = req.query.language || 'ENG';
+    const agentId = req.user?.id;
+    const agentUniqueKey = req.user?.agentUniqueKey;
+
+    if (!agentId || !agentUniqueKey) {
+      console.error('Authentication failed: No agentId or agentUniqueKey in req.user');
+      return res.status(401).json({ error: 'User not authenticated' });
+    }
 
     const bookings = await HotelsBookings.findAll({
-      where: { agent_id: agentId },
+      where: { agent_id: agentId, client_reference: agentUniqueKey },
     });
 
     if (!bookings.length) {
@@ -331,7 +332,7 @@ const getAllBookings = async (req, res) => {
               'Api-key': HOTELBEDS_API_KEY,
               'X-Signature': signature,
               'Accept': 'application/json',
-              'Accept-Language': language,
+              'Accept-Language': req.query.language || 'ENG',
             },
           }
         );
@@ -348,7 +349,7 @@ const getAllBookings = async (req, res) => {
           sourceCurrency,
           hotelCode,
           roomCode,
-          language
+          req.query.language || 'ENG'
         );
       } catch (err) {
         console.error(`Error fetching booking ${dbBooking.booking_id}:`, err.message);
@@ -363,7 +364,7 @@ const getAllBookings = async (req, res) => {
           sourceCurrency,
           hotelCode,
           roomCode,
-          language
+          req.query.language || 'ENG'
         );
       }
     });
@@ -379,11 +380,16 @@ const getAllBookings = async (req, res) => {
 // Get Customers
 const getCustomers = async (req, res) => {
   try {
-    const agentId = req.agent.id;
-    const language = req.query.language || 'ENG';
+    const agentId = req.user?.id;
+    const agentUniqueKey = req.user?.agentUniqueKey;
+
+    if (!agentId || !agentUniqueKey) {
+      console.error('Authentication failed: No agentId or agentUniqueKey in req.user');
+      return res.status(401).json({ error: 'User not authenticated' });
+    }
 
     const bookings = await HotelsBookings.findAll({
-      where: { agent_id: agentId },
+      where: { agent_id: agentId, client_reference: agentUniqueKey },
     });
 
     if (!bookings.length) {
@@ -401,7 +407,7 @@ const getCustomers = async (req, res) => {
               'Api-key': HOTELBEDS_API_KEY,
               'X-Signature': signature,
               'Accept': 'application/json',
-              'Accept-Language': language,
+              'Accept-Language': req.query.language || 'ENG',
             },
           }
         );
@@ -418,7 +424,7 @@ const getCustomers = async (req, res) => {
           sourceCurrency,
           hotelCode,
           roomCode,
-          language
+          req.query.language || 'ENG'
         );
       } catch (err) {
         console.error(`Error fetching booking ${dbBooking.booking_id}:`, err.message);
@@ -433,7 +439,7 @@ const getCustomers = async (req, res) => {
           sourceCurrency,
           hotelCode,
           roomCode,
-          language
+          req.query.language || 'ENG'
         );
       }
     });
@@ -449,16 +455,22 @@ const getCustomers = async (req, res) => {
 // Get Group Bookings
 const getGroupBookings = async (req, res) => {
   try {
-    const agentId = req.agent.id;
+    const agentId = req.user?.id;
+    const agentUniqueKey = req.user?.agentUniqueKey;
     const { group_id } = req.params;
     const language = req.query.language || 'ENG';
+
+    if (!agentId || !agentUniqueKey) {
+      console.error('Authentication failed: No agentId or agentUniqueKey in req.user');
+      return res.status(401).json({ error: 'User not authenticated' });
+    }
 
     if (!group_id) {
       return res.status(400).json({ error: 'Group ID is required' });
     }
 
     const bookings = await HotelsBookings.findAll({
-      where: { agent_id: agentId, group_id },
+      where: { agent_id: agentId, group_id, client_reference: agentUniqueKey },
     });
 
     if (!bookings.length) {
@@ -524,10 +536,16 @@ const getGroupBookings = async (req, res) => {
 // Get All Groups
 const getGroups = async (req, res) => {
   try {
-    const agentId = req.agent.id;
+    const agentId = req.user?.id;
+    const agentUniqueKey = req.user?.agentUniqueKey;
+
+    if (!agentId || !agentUniqueKey) {
+      console.error('Authentication failed: No agentId or agentUniqueKey in req.user');
+      return res.status(401).json({ error: 'User not authenticated' });
+    }
 
     const groups = await HotelsBookings.findAll({
-      where: { agent_id: agentId, group_id: { [Sequelize.Op.ne]: null } },
+      where: { agent_id: agentId, group_id: { [Sequelize.Op.ne]: null }, client_reference: agentUniqueKey },
       attributes: [
         'group_id',
         'group_name',
@@ -552,10 +570,12 @@ const getGroups = async (req, res) => {
 // Manage Groups
 const manageGroups = async (req, res) => {
   try {
-    const agentId = req.agent.id;
     const { action, booking_ids, group_name } = req.body;
+    const agentId = req.user?.id;
+    const agentUniqueKey = req.user?.agentUniqueKey;
 
-    if (!agentId) {
+    if (!agentId || !agentUniqueKey) {
+      console.error('Authentication failed: No agentId or agentUniqueKey in req.user');
       return res.status(401).json({ error: 'User not authenticated' });
     }
 
@@ -579,6 +599,7 @@ const manageGroups = async (req, res) => {
       where: {
         agent_id: agentId,
         booking_id: booking_ids,
+        client_reference: agentUniqueKey,
       },
     });
 
@@ -591,13 +612,12 @@ const manageGroups = async (req, res) => {
       await HotelsBookings.update(
         { group_id: groupId, group_name },
         {
-          where: { agent_id: agentId, booking_id: booking_ids },
+          where: { agent_id: agentId, booking_id: booking_ids, client_reference: agentUniqueKey },
         }
       );
 
-      // Fetch updated group data
       const updatedGroups = await HotelsBookings.findAll({
-        where: { agent_id: agentId, group_id: { [Sequelize.Op.ne]: null } },
+        where: { agent_id: agentId, group_id: { [Sequelize.Op.ne]: null }, client_reference: agentUniqueKey },
         attributes: [
           'group_id',
           'group_name',
@@ -617,7 +637,7 @@ const manageGroups = async (req, res) => {
       });
     } else if (action === 'add') {
       const existingGroup = await HotelsBookings.findOne({
-        where: { agent_id: agentId, group_name },
+        where: { agent_id: agentId, group_name, client_reference: agentUniqueKey },
       });
 
       if (!existingGroup) {
@@ -627,12 +647,12 @@ const manageGroups = async (req, res) => {
       await HotelsBookings.update(
         { group_id: existingGroup.group_id, group_name },
         {
-          where: { agent_id: agentId, booking_id: booking_ids },
+          where: { agent_id: agentId, booking_id: booking_ids, client_reference: agentUniqueKey },
         }
       );
 
       const updatedGroups = await HotelsBookings.findAll({
-        where: { agent_id: agentId, group_id: { [Sequelize.Op.ne]: null } },
+        where: { agent_id: agentId, group_id: { [Sequelize.Op.ne]: null }, client_reference: agentUniqueKey },
         attributes: [
           'group_id',
           'group_name',
@@ -653,12 +673,12 @@ const manageGroups = async (req, res) => {
       await HotelsBookings.update(
         { group_id: null, group_name: null },
         {
-          where: { agent_id: agentId, booking_id: booking_ids },
+          where: { agent_id: agentId, booking_id: booking_ids, client_reference: agentUniqueKey },
         }
       );
 
       const updatedGroups = await HotelsBookings.findAll({
-        where: { agent_id: agentId, group_id: { [Sequelize.Op.ne]: null } },
+        where: { agent_id: agentId, group_id: { [Sequelize.Op.ne]: null }, client_reference: agentUniqueKey },
         attributes: [
           'group_id',
           'group_name',
@@ -685,10 +705,11 @@ const manageGroups = async (req, res) => {
 // Update Agent Profile
 const updateAgentProfile = async (req, res) => {
   try {
-    const agentId = req.agent.id;
     const { orgName, orgAddress, gst, yearOfIncorporation, description, contactPersonName, email, phoneNo } = req.body;
+    const agentId = req.user?.id;
 
     if (!agentId) {
+      console.error('Authentication failed: No agentId in req.user');
       return res.status(401).json({ error: 'User not authenticated' });
     }
 
@@ -724,9 +745,10 @@ const updateAgentProfile = async (req, res) => {
 // Get Agent Profile
 const getAgentProfile = async (req, res) => {
   try {
-    const agentId = req.agent.id;
+    const agentId = req.user?.id;
 
     if (!agentId) {
+      console.error('Authentication failed: No agentId in req.user');
       return res.status(401).json({ error: 'User not authenticated' });
     }
 

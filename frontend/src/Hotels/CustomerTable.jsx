@@ -4,6 +4,7 @@ import axios from "axios";
 import { motion } from "framer-motion";
 import { Users, AlertCircle, ChevronDown, ChevronUp, MapPin, CheckCircle, X, Eye } from "lucide-react";
 import { toast } from "react-hot-toast";
+import { API_URL } from "../api/api"
 
 const CustomerTable = () => {
   const [customers, setCustomers] = useState([]);
@@ -42,7 +43,7 @@ const CustomerTable = () => {
         throw new Error("Authentication details missing");
       }
 
-      const response = await axios.get("http://localhost:3000/api/customers", {
+      const response = await axios.get(`${API_URL}/api/hotels/customers`, {
         headers: {
           Authorization: `Bearer ${authToken}`,
           "x-agent-unique-key": agentUniqueKey,
@@ -73,7 +74,7 @@ const CustomerTable = () => {
         throw new Error("Authentication details missing");
       }
 
-      const response = await axios.get("http://localhost:3000/api/customer-groups", {
+      const response = await axios.get("${API_URL}/api/hotels/customer-groups", {
         headers: {
           Authorization: `Bearer ${authToken}`,
           "x-agent-unique-key": agentUniqueKey,

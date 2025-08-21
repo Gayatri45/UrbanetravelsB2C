@@ -157,7 +157,7 @@ const HotelDetails = () => {
 
       console.log("Fetching availability with payload:", JSON.stringify(payload, null, 2));
 
-      const response = await fetch(`${API_URL}/api/hotel-availability-by-code/${hotelCode}`, {
+      const response = await fetch(`${API_URL}/api/hotels/hotel-availability-by-code/${hotelCode}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

@@ -5,6 +5,7 @@ import axios from "axios";
 import { motion } from "framer-motion";
 import { Users, AlertCircle, ChevronDown, ChevronUp, MapPin, CheckCircle, X, Eye, Users as GroupIcon, Plus, Edit2, Search } from "lucide-react";
 import { toast } from "react-hot-toast";
+import { API_URL } from "../api/api"
 
 const GroupPage = () => {
   const [groups, setGroups] = useState([]);
@@ -47,7 +48,7 @@ const GroupPage = () => {
         throw new Error("Authentication details missing");
       }
 
-      const response = await axios.get("http://localhost:3000/api/customer-groups", {
+      const response = await axios.get(`${API_URL}/api/customer-groups`, {
         headers: {
           Authorization: `Bearer ${authToken}`,
           "x-agent-unique-key": agentUniqueKey,
@@ -84,7 +85,7 @@ const GroupPage = () => {
         throw new Error("Authentication details missing");
       }
 
-      const response = await axios.get("http://localhost:3000/api/bookings", {
+      const response = await axios.get(`${API_URL}/api/bookings`, {
         headers: {
           Authorization: `Bearer ${authToken}`,
           "x-agent-unique-key": agentUniqueKey,
@@ -130,7 +131,7 @@ const GroupPage = () => {
         throw new Error("Authentication details missing");
       }
 
-      const response = await axios.get(`http://localhost:3000/api/group/${groupId}`, {
+      const response = await axios.get(`${API_URL}/api/group/${groupId}`, {
         headers: {
           Authorization: `Bearer ${authToken}`,
           "x-agent-unique-key": agentUniqueKey,
@@ -186,7 +187,7 @@ const GroupPage = () => {
       }
 
       const response = await axios.post(
-        "http://localhost:3000/api/customer-groups",
+        `${API_URL}/api/customer-groups`,
         {
           action: groupAction,
           group_name: groupForm.group_name,
@@ -932,7 +933,7 @@ const GroupPage = () => {
                         }
 
                         await axios.post(
-                          "http://localhost:3000/api/customer-groups",
+                          "${API_URL}/api/customer-groups",
                           { action: "delete", groupId: groupForm.group_id },
                           {
                             headers: {

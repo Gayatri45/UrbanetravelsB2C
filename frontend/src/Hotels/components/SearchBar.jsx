@@ -126,7 +126,7 @@ const SearchBar = ({
     const newSearchTimestamp = Date.now();
 
     try {
-      const response = await fetch(`${API_URL}/api/hotel-availability`, {
+      const response = await fetch(`${API_URL}/api/hotels/hotel-availability`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

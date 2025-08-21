@@ -1,10 +1,21 @@
+// const express = require('express');
+// const router = express.Router();
+// const { getAgentBookings } = require('../controllers/FlightBookingController');
+// const { downloadCsv, sendCsvEmail } = require('../controllers/BookingCsv');
+
+// router.get('/agent/:agentId/bookings', getAgentBookings);
+// router.post('/agent/:agentId/bookings/csv/download', downloadCsv);
+// router.post('/agent/:agentId/bookings/csv/email', sendCsvEmail);
+
+// module.exports = router;
+
+
 const express = require('express');
 const router = express.Router();
-const { getAgentBookings } = require('../controllers/FlightBookingController');
-const { downloadCsv, sendCsvEmail } = require('../controllers/BookingCsv');
+const { downloadCsv, sendCsvEmail, getUserBookings  } = require('../controllers/FlightBookingController');
 
-router.get('/agent/:agentId/bookings', getAgentBookings);
-router.post('/agent/:agentId/bookings/csv/download', downloadCsv);
-router.post('/agent/:agentId/bookings/csv/email', sendCsvEmail);
+router.get('/bookings/:userType/:userId', getUserBookings);
+router.post('/bookings/:userType/:userId/download-csv', downloadCsv);
+router.post('/bookings/:userType/:userId/send-csv-email', sendCsvEmail);
 
 module.exports = router;

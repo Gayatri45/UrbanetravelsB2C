@@ -43,7 +43,7 @@ const Profile = () => {
     pincode: '',
     fax: '',
     website_url: '',
-    orgLogo: null, // Add orgLogo to formData
+    orgLogo: null,
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -53,24 +53,20 @@ const Profile = () => {
   const location = useLocation();
 
   const agentInfo = JSON.parse(localStorage.getItem('agentInfo') || '{}');
-  const authToken = localStorage.getItem('authToken');
-  const agentUniqueKey = agentInfo.agentUniqueKey;
-  const isAuthenticated = !!authToken && !!agentUniqueKey;
+  const agentId = agentInfo.agentId;
+  const isAuthenticated = !!agentId;
 
   const fetchAgentProfile = async () => {
     if (!isAuthenticated) {
       toast.error('Please sign in to view your profile.');
-      navigate('/login', { state: { from: location } });
+      navigate('/', { state: { from: location } });
       setIsLoading(false);
       return;
     }
 
     try {
-      const response = await axios.get(`${API_URL}/api/agents/api/profile`, {
-        headers: {
-          Authorization: `Bearer ${authToken}`,
-          'x-agent-unique-key': agentUniqueKey,
-        },
+      const response = await axios.get(`${API_URL}/agents/api/profile`, {
+        withCredentials: true,
       });
 
       const { agent } = response.data;
@@ -94,7 +90,7 @@ const Profile = () => {
         pincode: agent.pincode || '',
         fax: agent.fax || '',
         website_url: agent.website_url || '',
-        orgLogo: agent.orgLogo || null, // Set orgLogo in formData
+        orgLogo: null,
       });
       setOrgLogo(agent.orgLogo || null);
       setImageError(false);
@@ -102,7 +98,7 @@ const Profile = () => {
       console.error('Error fetching profile:', error);
       toast.error(error.response?.data?.message || 'Failed to load profile');
       if (error.response?.status === 401) {
-        navigate('/login', { state: { from: location } });
+        navigate('/', { state: { from: location } });
       }
     } finally {
       setIsLoading(false);
@@ -111,7 +107,7 @@ const Profile = () => {
 
   useEffect(() => {
     fetchAgentProfile();
-  }, [navigate, location, authToken, agentUniqueKey, isAuthenticated]);
+  }, [navigate, location, agentId, isAuthenticated]);
 
   const handleInputChange = (e) => {
     const { id, value } = e.target;
@@ -121,10 +117,23 @@ const Profile = () => {
   const handleProfileImageChange = (e) => {
     const file = e.target.files[0];
     if (file) {
+      if (file.size > 5 * 1024 * 1024) {
+        toast.error('File size exceeds 5MB limit');
+        return;
+      }
+      if (!['image/jpeg', 'image/png'].includes(file.type)) {
+        toast.error('Only JPEG or PNG images are allowed');
+        return;
+      }
+      console.log('Selected file:', {
+        name: file.name,
+        size: file.size,
+        type: file.type,
+      });
       setFormData((prev) => ({ ...prev, orgLogo: file }));
       const reader = new FileReader();
       reader.onloadend = () => {
-        setOrgLogo(reader.result); // Preview the image
+        setOrgLogo(reader.result);
       };
       reader.readAsDataURL(file);
     }
@@ -133,6 +142,14 @@ const Profile = () => {
   const handleCoverChange = (e) => {
     const file = e.target.files[0];
     if (file) {
+      if (file.size > 5 * 1024 * 1024) {
+        toast.error('File size exceeds 5MB limit');
+        return;
+      }
+      if (!['image/jpeg', 'image/png'].includes(file.type)) {
+        toast.error('Only JPEG or PNG images are allowed');
+        return;
+      }
       const reader = new FileReader();
       reader.onloadend = () => {
         setCoverImage(reader.result);
@@ -155,19 +172,22 @@ const Profile = () => {
     const submitData = new FormData();
     Object.keys(formData).forEach((key) => {
       if (key === 'orgLogo' && formData[key]) {
+        console.log('Appending orgLogo:', formData[key].name);
         submitData.append('orgLogo', formData[key]);
       } else if (formData[key]) {
+        console.log(`Appending ${key}:`, formData[key]);
         submitData.append(key, formData[key]);
       }
     });
 
+    console.log('FormData contents:');
+    for (let [key, value] of submitData.entries()) {
+      console.log(`${key}:`, value instanceof File ? value.name : value);
+    }
+
     try {
       const response = await axios.put(`${API_URL}/api/agents/api/profile`, submitData, {
-        headers: {
-          Authorization: `Bearer ${authToken}`,
-          'x-agent-unique-key': agentUniqueKey,
-          'Content-Type': 'multipart/form-data',
-        },
+        withCredentials: true,
       });
 
       const updatedAgent = response.data.agent;
@@ -191,7 +211,7 @@ const Profile = () => {
         pincode: updatedAgent.pincode || '',
         fax: updatedAgent.fax || '',
         website_url: updatedAgent.website_url || '',
-        orgLogo: null, // Reset orgLogo file after upload
+        orgLogo: null, // Reset after upload
       }));
       setOrgLogo(updatedAgent.orgLogo || null);
       setImageError(false);
@@ -249,7 +269,7 @@ const Profile = () => {
                   name="cover"
                   id="cover"
                   className="sr-only"
-                  accept="image/*"
+                  accept="image/jpeg,image/png"
                   onChange={handleCoverChange}
                 />
               </label>
@@ -270,7 +290,6 @@ const Profile = () => {
                 <label
                   htmlFor="profile"
                   className="absolute bottom-2 right-2 flex items-center justify-center h-10 w-10 rounded-full bg-orange-300 text-gray-800 hover:bg-orange-400 transition-all duration-300 cursor-pointer shadow-md opacity-0 group-hover:opacity-100"
-                  disabled={isSubmitting}
                 >
                   <Camera className="w-5 h-5 text-orange-400" />
                   <input
@@ -354,7 +373,7 @@ const Profile = () => {
                             value={formData.username}
                             onChange={handleInputChange}
                             placeholder="Enter Agency Code"
-                            className="w-full px-4 pl-10 py-2 rounded-lg border border-gray-200 bg-gray-50 text-gray-800 text-sm focus:ring-2 focus:ring-orange-300/50 hover-border-gray-300 transition-all duration-300"
+                            className="w-full px-4 pl-10 py-2 rounded-lg border border-gray-200 bg-gray-50 text-gray-800 text-sm focus:ring-2 focus:ring-orange-300/50 hover:border-gray-300 transition-all duration-300"
                             readOnly
                           />
                           <div className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">

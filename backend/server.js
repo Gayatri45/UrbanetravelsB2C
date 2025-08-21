@@ -4,7 +4,7 @@ const axios = require('axios');
 const xml2js = require('xml2js');
 require('dotenv').config();
 const app = require('./app'); // Express app
-const { sequelize} = require('./config/db'); // First DB connection
+const { adminsequelize } = require('./config/db'); // First DB connection
 const { agentsequelize } = require('./config/agentdb'); // Second DB c nnection
 
 const PORT = process.env.PORT;
@@ -276,7 +276,7 @@ async function fetchInitialCountriesData() {
 // Start server
 async function startServer() {
   try {
-    await sequelize.sync();
+    await adminsequelize.sync();
     console.log('✅ Primary DB synced');
     await agentsequelize.sync();
     console.log('✅ Agent DB synced');

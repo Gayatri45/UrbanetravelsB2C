@@ -1,23 +1,30 @@
 const express = require('express');
 const router = express.Router();
 const verifyToken = require('../../middlewares/verifyToken');
-const { submitApplication, getAgentApplications} = require('../controllers/VisaApplicationController');
-const { copyTravellerToApplicant, addVisaApplicant, deleteVisaApplicant, getVisaApplicants, getVisaTravellers } = require('../controllers/VisaApplicantController');
+const {
+  submitApplication,
+  getAgentInquiries,
+  acceptRejectRequestLog,
+  getAgentApplications,
+  updateInquiry,
+
+  getAgentTravellers,
+  generateInvoice,
+
+} = require('../controllers/VisaApplicationController');
+const { downloadInvoice} = require('../controllers/generateReceiptPDF');
 
 // Apply JWT authentication to all routes
 router.use(verifyToken);
 
 // Visa Application Routes
-router.post('/api/applications/visa-travellers', submitApplication);
-router.get('/api/visa/applications', getAgentApplications);
-// router.put('/api/visa/applications/:applicationId', updateApplication);
-// router.delete('/api/visa/applications/:applicationId', cancelApplication);
-
-// Visa Applicant Routes
-router.post('/api/visa/applicants/copy/:visaTravellerId', copyTravellerToApplicant);
-router.post('/api/visa/applicants', addVisaApplicant);
-router.delete('/api/visa/applicants/:id', deleteVisaApplicant);
-router.get('/api/visa/applicants', getVisaApplicants);
-router.get('/api/visa/travellers', getVisaTravellers);
+router.post('/applications/visa-travellers', submitApplication);
+router.get('/inquiries', getAgentInquiries);
+router.post('/request-log/:inquiryId', acceptRejectRequestLog);
+router.get('/applications', getAgentApplications);
+router.put('/inquiries/:inquiryId', updateInquiry);
+router.post('/generate-invoice', generateInvoice);
+router.get('/download-invoice/:fileName', downloadInvoice)
+router.get('/travellers', getAgentTravellers);
 
 module.exports = router;

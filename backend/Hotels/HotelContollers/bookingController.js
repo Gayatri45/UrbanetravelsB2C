@@ -1,5 +1,5 @@
 const { google } = require('googleapis');
-const { sequelize, b2bsequelize, HotelsBookings, Bookings, HotelsUsers, HotelsRates, Agents, AgentRegistrations } = require('../../config/db'); // Added AgentRegistrations
+const { adminsequelize, agentsequelize, HotelsBookings, Bookings, HotelsUsers, HotelsRates, Agents, AgentRegistrations } = require('../../models/index');
 const { triggerReconfirmationCheck, triggerReconfirmation } = require('./ReconfirmationController');
 
 // Hotelbeds API config
@@ -224,22 +224,23 @@ const appendToGoogleSheet = async (booking) => {
 
 // Create Booking
 const createBooking = async (req, res) => {
-  await sequelize.transaction(async (t1) => {
-    await b2bsequelize.transaction(async (t2) => {
+  await adminsequelize.transaction(async (t1) => {
+    await agentsequelize.transaction(async (t2) => {
       try {
         console.log('Booking Request Body:', JSON.stringify(req.body, null, 2));
         const { holder, rooms, clientReference, netAmount, discountedAmount, totalAmount, taxes } = req.body;
-        const agentId = req.agent?.id;
+        const agentId = req.user?.id;
+        const agentUniqueKey = req.user?.agentUniqueKey;
 
-        if (!agentId) {
-          console.error('Authentication failed: No agentId in req.agent');
+        if (!agentId || !agentUniqueKey) {
+          console.error('Authentication failed: No agentId or agentUniqueKey in req.user');
           return res.status(401).json({ error: 'User not authenticated' });
         }
 
         // Fetch agent from Agents table
         const agent = await Agents.findOne({
-          where: { id: agentId },
-          attributes: ['id', 'username', 'amount', 'email'], // Added email
+          where: { agentId: agentId },
+          attributes: ['agentId', 'username', 'amount', 'email'],
           transaction: t2,
         });
         console.log('Agent instance:', agent?.toJSON());
@@ -362,7 +363,7 @@ const createBooking = async (req, res) => {
             rateKey: room.rateKey,
             paxes: room.paxes,
           })),
-          clientReference: clientReference || `AGENT${agentId}`,
+          clientReference: clientReference || agentUniqueKey,
           remark: 'Payment deducted from agent balance',
         };
 
@@ -440,7 +441,7 @@ const createBooking = async (req, res) => {
         const convertedBooking = {
           agent_id: agentId,
           booking_id: bookingId,
-          client_reference: clientReference || `AGENT${agentId}`,
+          client_reference: clientReference || agentUniqueKey,
           creation_date: booking.creationDate || new Date().toISOString().split('T')[0],
           creation_user: agentUsername,
           status: booking.status || 'CONFIRMED',
@@ -516,8 +517,8 @@ const createBooking = async (req, res) => {
           discounted_amount: convertedBooking.discounted_amount,
         });
 
-        // Trigger reconfirmation
-        await triggerReconfirmation(convertedBooking.booking_id, agentId);
+        // Trigger reconfirmation with correct parameters
+        await triggerReconfirmation(bookingId, clientReference || agentUniqueKey, agentId);
 
         console.log('Booking Response with Database Save:', JSON.stringify(convertedBooking, null, 2));
         return res.status(200).json({ booking: { ...convertedBooking, dbId: dbBooking.id } });
@@ -536,12 +537,16 @@ const createBooking = async (req, res) => {
 
 // Cancel Booking
 const cancelBooking = async (req, res) => {
-  await b2bsequelize.transaction(async (t) => {
+  await agentsequelize.transaction(async (t) => {
     try {
       const { booking_id } = req.params;
-      const agentId = req.agent.id;
+      const agentId = req.user?.id;
+      const agentUniqueKey = req.user?.agentUniqueKey;
 
-      if (!agentId) return res.status(401).json({ error: 'User not authenticated' });
+      if (!agentId || !agentUniqueKey) {
+        console.error('Authentication failed: No agentId or agentUniqueKey in req.user');
+        return res.status(401).json({ error: 'User not authenticated' });
+      }
 
       const dbBooking = await HotelsBookings.findOne({
         where: { booking_id, agent_id: agentId },
@@ -588,14 +593,18 @@ const cancelBooking = async (req, res) => {
 
 // Update Booking
 const updateBooking = async (req, res) => {
-  await sequelize.transaction(async (t1) => {
-    await b2bsequelize.transaction(async (t2) => {
+  await adminsequelize.transaction(async (t1) => {
+    await agentsequelize.transaction(async (t2) => {
       try {
         const { booking_id } = req.params;
         const { holder, checkIn, checkOut, paxes, remark, rooms, netAmount, discountedAmount, totalAmount, taxes } = req.body;
-        const agentId = req.agent.id;
+        const agentId = req.user?.id;
+        const agentUniqueKey = req.user?.agentUniqueKey;
 
-        if (!agentId) return res.status(401).json({ error: 'User not authenticated' });
+        if (!agentId || !agentUniqueKey) {
+          console.error('Authentication failed: No agentId or agentUniqueKey in req.user');
+          return res.status(401).json({ error: 'User not authenticated' });
+        }
         if (!holder || !holder.name || !holder.surname) return res.status(400).json({ error: 'Missing holder details' });
         if (!checkIn || !checkOut) return res.status(400).json({ error: 'Missing dates' });
         if (!rooms || !Array.isArray(rooms) || rooms.length === 0 || !rooms[0].rateKey) {
@@ -617,7 +626,7 @@ const updateBooking = async (req, res) => {
         // Fetch agent from Agents table
         const agent = await Agents.findOne({
           where: { id: agentId },
-          attributes: ['username', 'amount', 'email'], // Added email
+          attributes: ['username', 'amount', 'email'],
           transaction: t2,
         });
         if (!agent) {
@@ -687,7 +696,7 @@ const updateBooking = async (req, res) => {
           mode: 'UPDATE',
           booking: {
             reference: booking_id,
-            clientReference: dbBooking.client_reference,
+            clientReference: clientReference || agentUniqueKey,
             creationDate: hotelbedsBooking.creationDate || dbBooking.creation_date,
             creationUser: agentUsername,
             status: hotelbedsBooking.status || dbBooking.status,
@@ -873,7 +882,7 @@ const updateBooking = async (req, res) => {
 
         const formattedBooking = {
           reference: updatedBooking.reference || booking_id,
-          clientReference: dbBooking.client_reference,
+          clientReference: clientReference || agentUniqueKey,
           creationDate: updatedBooking.creationDate || dbBooking.creation_date,
           creationUser: agentUsername,
           status: updatedBooking.status || dbBooking.status,

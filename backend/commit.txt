@@ -1,0 +1,46 @@
+gayatrikumari@Gayatris-Mac-mini AgentsPanel % git add -A
+
+gayatrikumari@Gayatris-Mac-mini AgentsPanel % git commit -m "feat: add README with project setup instructions"
+
+On branch main
+nothing to commit, working tree clean
+gayatrikumari@Gayatris-Mac-mini AgentsPanel % git commit -m "feat: add README with project setup instructions"
+
+On branch main
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+        modified:   backend/app.js
+
+no changes added to commit (use "git add" and/or "git commit -a")
+gayatrikumari@Gayatris-Mac-mini AgentsPanel % git add backend/app.js
+
+gayatrikumari@Gayatris-Mac-mini AgentsPanel % git commit -m "feat: update backend app.js with latest changes"
+
+[main 7af60c2] feat: update backend app.js with latest changes
+ Committer: Gayatri Kumari <gayatrikumari@Gayatris-Mac-mini.local>
+Your name and email address were configured automatically based
+on your username and hostname. Please check that they are accurate.
+You can suppress this message by setting them explicitly. Run the
+following command and follow the instructions in your editor to edit
+your configuration file:
+
+    git config --global --edit
+
+After doing this, you may fix the identity used for this commit with:
+
+    git commit --amend --reset-author
+
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+gayatrikumari@Gayatris-Mac-mini AgentsPanel % git push origin main
+
+Enumerating objects: 7, done.
+Counting objects: 100% (7/7), done.
+Delta compression using up to 10 threads
+Compressing objects: 100% (4/4), done.
+Writing objects: 100% (4/4), 393 bytes | 393.00 KiB/s, done.
+Total 4 (delta 3), reused 0 (delta 0), pack-reused 0
+remote: Resolving deltas: 100% (3/3), completed with 3 local objects.
+To https://github.com/Gayatri45/UrbanetravelsB2C.git
+   00747f8..7af60c2  main -> main
+gayatrikumari@Gayatris-Mac-mini AgentsPanel % 

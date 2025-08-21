@@ -5,6 +5,7 @@ import axios from "axios"
 import { BookOpen, AlertCircle, X } from "lucide-react"
 import { toast } from "react-hot-toast"
 import BookingTable from "./BookingTable"
+import { API_URL } from "../api/api"
 
 const MyBookings = () => {
   const [bookings, setBookings] = useState([])
@@ -25,10 +26,9 @@ const MyBookings = () => {
   const navigate = useNavigate()
 
   useEffect(() => {
-    const authToken = localStorage.getItem("authToken")
-    const agentInfo = localStorage.getItem("agentInfo")
+    const agentInfo = JSON.parse(localStorage.getItem("agentInfo") || "{}")
     
-    if (!authToken || !agentInfo) {
+    if (!agentInfo?.id) {
       navigate("/login", { replace: true })
       return
     }
@@ -40,26 +40,24 @@ const MyBookings = () => {
     setLoading(true)
     setError(null)
     try {
-      const authToken = localStorage.getItem("authToken")
-      const agentInfo = JSON.parse(localStorage.getItem("agentInfo"))
-      const agentUniqueKey = agentInfo?.agentUniqueKey || agentInfo?.code // Fallback to code if agentUniqueKey is missing
+      const agentInfo = JSON.parse(localStorage.getItem("agentInfo") || "{}")
+      const agentUniqueKey = agentInfo?.agentUniqueKey || agentInfo?.code
 
-      if (!authToken || !agentUniqueKey) {
+      if (!agentUniqueKey) {
         throw new Error("Authentication details missing")
       }
 
-      const response = await axios.get("http://localhost:3000/api/bookings", {
+      const response = await axios.get(`${API_URL}/api/hotels/bookings`, {
         headers: {
-          Authorization: `Bearer ${authToken}`,
-          "x-agent-unique-key": agentUniqueKey,
+          'Content-Type': 'application/json',
         },
+        withCredentials: true,
       })
       setBookings(response.data.bookings || [])
     } catch (err) {
       setError(err.response?.data?.message || "Failed to load bookings.")
       toast.error(err.response?.data?.message || "Failed to load bookings.")
       if (err.response?.status === 401) {
-        localStorage.removeItem("authToken")
         localStorage.removeItem("agentInfo")
         localStorage.removeItem("isAuthenticated")
         navigate("/login", { replace: true })
@@ -92,16 +90,15 @@ const MyBookings = () => {
     e.preventDefault()
     setError(null)
     try {
-      const authToken = localStorage.getItem("authToken")
-      const agentInfo = JSON.parse(localStorage.getItem("agentInfo"))
+      const agentInfo = JSON.parse(localStorage.getItem("agentInfo") || "{}")
       const agentUniqueKey = agentInfo?.agentUniqueKey || agentInfo?.code
 
-      if (!authToken || !agentUniqueKey) {
+      if (!agentUniqueKey) {
         throw new Error("Authentication details missing")
       }
 
       await axios.put(
-        `http://localhost:3000/api/bookings/${selectedBooking.reference}`,
+        `${API_URL}/api/hotels/bookings/${selectedBooking.reference}`,
         {
           holder: {
             name: updateForm.name,
@@ -112,12 +109,13 @@ const MyBookings = () => {
           checkIn: updateForm.checkIn,
           checkOut: updateForm.checkOut,
           remark: updateForm.remark,
+          clientReference: agentUniqueKey,
         },
         {
           headers: {
-            Authorization: `Bearer ${authToken}`,
-            "x-agent-unique-key": agentUniqueKey,
+            'Content-Type': 'application/json',
           },
+          withCredentials: true,
         }
       )
       setModalOpen(false)
@@ -127,7 +125,6 @@ const MyBookings = () => {
       setError(err.response?.data?.message || "Failed to update booking.")
       toast.error(err.response?.data?.message || "Failed to update booking.")
       if (err.response?.status === 401) {
-        localStorage.removeItem("authToken")
         localStorage.removeItem("agentInfo")
         localStorage.removeItem("isAuthenticated")
         navigate("/login", { replace: true })
@@ -139,19 +136,18 @@ const MyBookings = () => {
     if (!window.confirm(`Are you sure you want to cancel booking ${bookingId}?`)) return
     setError(null)
     try {
-      const authToken = localStorage.getItem("authToken")
-      const agentInfo = JSON.parse(localStorage.getItem("agentInfo"))
+      const agentInfo = JSON.parse(localStorage.getItem("agentInfo") || "{}")
       const agentUniqueKey = agentInfo?.agentUniqueKey || agentInfo?.code
 
-      if (!authToken || !agentUniqueKey) {
+      if (!agentUniqueKey) {
         throw new Error("Authentication details missing")
       }
 
-      await axios.delete(`http://localhost:3000/api/bookings/${bookingId}`, {
+      await axios.delete(`${API_URL}/api/hotels/bookings/${bookingId}`, {
         headers: {
-          Authorization: `Bearer ${authToken}`,
-          "x-agent-unique-key": agentUniqueKey,
+          'Content-Type': 'application/json',
         },
+        withCredentials: true,
       })
       fetchBookings()
       toast.success("Booking cancelled successfully!")
@@ -159,7 +155,6 @@ const MyBookings = () => {
       setError(err.response?.data?.message || "Failed to cancel booking.")
       toast.error(err.response?.data?.message || "Failed to cancel booking.")
       if (err.response?.status === 401) {
-        localStorage.removeItem("authToken")
         localStorage.removeItem("agentInfo")
         localStorage.removeItem("isAuthenticated")
         navigate("/login", { replace: true })
@@ -171,7 +166,7 @@ const MyBookings = () => {
     setUpdateForm({ ...updateForm, [e.target.name]: e.target.value })
   }
 
-  if (!localStorage.getItem("authToken") || !localStorage.getItem("agentInfo")) {
+  if (!localStorage.getItem("agentInfo")) {
     return <Navigate to="/login" replace />
   }
 

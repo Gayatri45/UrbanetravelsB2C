@@ -1,7 +1,7 @@
 const { DataTypes } = require('sequelize');
 const { agentsequelize } = require('../config/agentdb');
 const { Agents } = require('./Agents');
-const SearchRequest = require('./SearchRequest');
+const { SearchRequest } = require('./SearchRequest');
 
 const FlightBooking = agentsequelize.define('FlightBooking', {
   flightBookingId: {
