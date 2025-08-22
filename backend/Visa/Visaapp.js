@@ -8,8 +8,6 @@ const app = express();
 
 console.log('Defining routes for visaRoutes.js');
 
-
-
 // Visa routes
 router.use('/visa', VisaRoutes); // /api/visas, /api/visas/:country
 router.use('/visa', verifyToken, applicationRoutes); // /api/applications/submit

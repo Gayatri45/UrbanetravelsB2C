@@ -66,8 +66,8 @@ export default function ApplyVisa({
           throw new Error("No country code specified");
         }
         const [countriesRes, visaTypesRes] = await Promise.all([
-          axios.get(`${API_URL}/api/visa/countries`),
-          axios.get(`${API_URL}/api/visa/visa-types`, { params: { countryId: propCountryId } }),
+          axios.get(`${API_URL}/visa/countries`),
+          axios.get(`${API_URL}/visa/visa-types`, { params: { countryId: propCountryId } }),
         ]);
 
         const countries = countriesRes.data.filter((c) => c.status === "ACTIVE");

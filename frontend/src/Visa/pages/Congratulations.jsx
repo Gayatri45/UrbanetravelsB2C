@@ -30,7 +30,7 @@ const Congratulations = () => {
         });
       } else {
         // Fallback to generating receipt via API
-        response = await axios.get(`${API_URL}/api/visa/receipt/${applicationId}`, {
+        response = await axios.get(`${API_URL}/visa/receipt/${applicationId}`, {
           responseType: 'blob',
           withCredentials: true,
         });

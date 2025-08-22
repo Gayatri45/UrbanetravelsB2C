@@ -20,8 +20,8 @@ export default function Visa() {
       setIsLoading(true)
       try {
         const [countriesRes, visaTypesRes] = await Promise.all([
-          axios.get(`${API_URL}/api/visa/countries`),
-          axios.get(`${API_URL}/api/visa/visa-types`),
+          axios.get(`${API_URL}/visa/countries`),
+          axios.get(`${API_URL}/visa/visa-types`),
         ])
         console.log(countriesRes.data)
         console.log(visaTypesRes.data)
@@ -393,13 +393,13 @@ const VisaCard = ({ country, visaTypes, index }) => {
         </div>
 
         <div className="space-y-3 sm:space-y-4">
-          <Link
+          {/* <Link
             to={`/visa/${encodeURIComponent(country.code || "unknown")}`}
             className="flex items-center justify-between p-3 sm:p-4 bg-gray-50 hover:bg-gray-100 rounded-xl sm:rounded-2xl transition-all duration-300 group"
           >
             <span className="font-medium text-gray-700 text-sm sm:text-base">View Details</span>
             <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-gray-400 group-hover:text-orange-500 group-hover:translate-x-1 transition-all duration-300" />
-          </Link>
+          </Link> */}
 
           <Link
             to={isValidCountryCode ? `/agents/visa/apply/${encodeURIComponent(country.code)}` : "#"}

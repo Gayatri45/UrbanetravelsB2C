@@ -15,7 +15,7 @@
 // // CORS configuration
 // app.use(
 //   cors({
-//     origin: ['http://localhost:5174', 'http://localhost:5445','http://localhost:5173', 'http://192.168.1.9:5445', 'http://192.168.1.9:5445'],
+//     origin: ['http://localhost:5174', 'http://localhost:5445','http://localhost:5173', 'http://192.168.1.55:5445', 'http://192.168.1.55:5445'],
 //     credentials: false,
 //     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
 //     allowedHeaders: ['Content-Type', 'Authorization', 'x-agent-unique-key'],
@@ -65,7 +65,7 @@ const app = express();
 // CORS configuration
 app.use(
   cors({
-    origin: ['http://localhost:5174', 'http://localhost:5445',  'http://192.168.1.9:5445' ,'http://localhost:5173'],
+    origin: ['http://localhost:5174', 'http://localhost:5445',  'http://192.168.1.55:5445' ,'http://localhost:5173'],
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],

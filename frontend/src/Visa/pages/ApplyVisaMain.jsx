@@ -91,7 +91,7 @@ const ApplyVisaMain = () => {
         return;
       }
       try {
-        const response = await axios.get(`${API_URL}/api/visa/countries`, {
+        const response = await axios.get(`${API_URL}/visa/countries`, {
           withCredentials: true,
         });
         const countries = response.data.filter((c) => c.status === "ACTIVE");
@@ -297,7 +297,7 @@ const handleSubmitForm = (data) => {
       }
 
       const submitResponse = await axios.post(
-        `${API_URL}/api/visa/applications/visa-travellers`,
+        `${API_URL}/visa/applications/visa-travellers`,
         formDataToSend,
         {
           withCredentials: true,

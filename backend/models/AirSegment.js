@@ -2,6 +2,7 @@ const { DataTypes } = require('sequelize');
 const { Agents } = require('./Agents');
 const { agentsequelize } = require('../config/agentdb');
 const { FlightBooking } = require('./FlightBooking');
+const { Cooperate } = require('./Cooperate');
 
 const AirSegment = agentsequelize.define('AirSegments', {
   segmentId: {
@@ -19,7 +20,7 @@ const AirSegment = agentsequelize.define('AirSegments', {
   },
   agentId: {
     type: DataTypes.INTEGER,
-    allowNull: false,
+    allowNull: true,
     references: {
       model: Agents,
       key: 'agentId',
@@ -27,7 +28,16 @@ const AirSegment = agentsequelize.define('AirSegments', {
   },
   agentUniqueKey: {
     type: DataTypes.STRING,
-    allowNull: false,
+    allowNull: true,
+  },
+  corporateId: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
+    references: { model: Cooperate, key: 'id' },
+  },
+  corporateUniqueKey: {
+    type: DataTypes.STRING,
+    allowNull: true,
   },
   ArrivalTime: {
     type: DataTypes.STRING,

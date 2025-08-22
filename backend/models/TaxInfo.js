@@ -2,6 +2,7 @@ const { DataTypes } = require('sequelize');
 const { agentsequelize } = require('../config/agentdb');
 const { AirPricingInfo } = require('./AirPricingInfo');
 const { Agents } = require('./Agents');
+const { Cooperate } = require('./Cooperate');
 
 const TaxInfo = agentsequelize.define('TaxInfo', {
     taxInfoId: {
@@ -29,6 +30,15 @@ const TaxInfo = agentsequelize.define('TaxInfo', {
       type: DataTypes.STRING,
       allowNull: false,
     },
+    corporateId: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+      references: { model: Cooperate, key: 'id' },
+    },
+    corporateUniqueKey: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    }, 
     category: {
       type: DataTypes.STRING(10),
       allowNull: false,

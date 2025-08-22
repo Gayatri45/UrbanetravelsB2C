@@ -38,7 +38,7 @@ const Instruction = ({ onNext, handleBackStep, countryName: propCountryName }) =
       setIsLoading(true)
       setError(null)
       try {
-        const response = await axios.get(`${API_URL}/api/visa/countries`)
+        const response = await axios.get(`${API_URL}/visa/countries`)
         const countries = response.data.filter((c) => c.status === "ACTIVE")
         console.log("Countries API response:", response.data)
         const foundCountry = countries.find((c) => c.code && c.code.toLowerCase() === country.toLowerCase())

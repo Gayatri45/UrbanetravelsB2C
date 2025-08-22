@@ -32,6 +32,7 @@
 const { DataTypes } = require('sequelize');
 const { agentsequelize } = require('../config/agentdb');
 const { Agents } = require('./Agents');
+const { Cooperate } = require('./Cooperate');
 
 const SearchRequest = agentsequelize.define('SearchRequest', {
   searchRequestId: {
@@ -41,6 +42,15 @@ const SearchRequest = agentsequelize.define('SearchRequest', {
   },
   agentId: DataTypes.INTEGER,
   agentUniqueKey: DataTypes.STRING,
+  corporateId: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
+    references: { model: Cooperate, key: 'id' },
+  },
+  corporateUniqueKey: {
+    type: DataTypes.STRING,
+    allowNull: true,
+  }, 
   orgName: DataTypes.STRING,
   adults: DataTypes.INTEGER,
   children: DataTypes.INTEGER,

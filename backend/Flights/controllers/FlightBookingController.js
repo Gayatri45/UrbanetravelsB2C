@@ -14,6 +14,12 @@ const { BookingInfo } = require('../../models/BookingInfo');
 const FareInfo = require('../../models/FareInfo');
 const { PassengerType } = require('../../models/PassengerType');
 const { TaxInfo } = require('../../models/TaxInfo');
+const OptionalService = require('../../models/OptionalService');
+const OptionalServices = require('../../models/OptionalServices');
+const OptionalServicesTotal = require('../../models/OptionalServicesTotal');
+const EMD = require('../../models/EMD');
+const { AirFreeSeatsAssigment } = require('../../models/AirFreeSeatsAssigment');
+const { TravelersSSRs } = require('../../models/TravelersSSRs');
 
 // Utility function to parse JSON strings
 const parseIfString = (value, fieldName, recordId) => {
@@ -149,25 +155,106 @@ const getUserBookings = async (req, res) => {
             const FlightTravelersIds = booking?.FlightTravelersIds || [];
             const SSRsIds = booking?.SSRsIds || [];
             const AirPricingInfoId = booking?.AirPricingInfoId;
+            const OptionalServicesId = booking?.OptionalServicesId;
 
+            // Air Segments
             const AirSegmentList = await Promise.all(
               AirSegmentIds.map((segId) =>
                 AirSegment.findOne({ where: { segmentId: segId } })
               )
             );
+           // Travelers
+           const FlightTravelersList = await Promise.all(
+             FlightTravelersIds.map(async (travId) => {
+              const traveler = await FlightTravelers.findOne({
+                where: { fightTravelersId: travId }  // ✅ fixed typo
+              });
 
-            const FlightTravelersList = await Promise.all(
-              FlightTravelersIds.map((travId) =>
-                FlightTravelers.findOne({ where: { fightTravelersId: travId } })
-              )
-            );
+              if (!traveler) return null;
 
+              const freeSeatAssignmentIds = traveler?.freeSeatAssignmentIds || [];
+              const travelerSSRIds = traveler?.travelerSSRIds || [];
+
+              // Fetch Free Seat Assignments
+              const FreeSeatAssignments = await Promise.all(
+                freeSeatAssignmentIds.map((seatId) =>
+                  AirFreeSeatsAssigment.findOne({
+                    where: { freeSeatAssignmentId: seatId }
+                  })
+                )
+              );
+
+              // Fetch Traveler SSRs
+              const TravelerSSRList = await Promise.all(
+                travelerSSRIds.map((ssrId) =>
+                  TravelersSSRs.findOne({
+                    where: { travelersSSRsId: ssrId }
+                  })
+                )
+              );
+
+              return {
+                ...traveler.toJSON(),
+                FreeSeatAssignments: FreeSeatAssignments.filter(Boolean),
+                TravelerSSRList: TravelerSSRList.filter(Boolean),
+              };
+            })
+           );
+
+            // SSRs
             const SSRsList = await Promise.all(
               SSRsIds.map((ssrId) =>
                 SSRs.findOne({ where: { ssrsId: ssrId } })
               )
             );
 
+            // Optional Services
+            let OptionalServiceData = null;
+            if (OptionalServicesId) {
+              const optionalServices = await OptionalServices.findOne({
+                where: { optionalServicesId: OptionalServicesId },
+              });
+
+              if (optionalServices) {
+                const optionalServiceIds = optionalServices?.optionalServiceIds || [];
+                const optionalServiceTotalId = optionalServices?.optionalServiceTotal;
+
+                const OptionalServiceList = await Promise.all(
+                  optionalServiceIds.map(async (optServiceId) => {
+                    const optionalService = await OptionalService.findOne({
+                      where: { optionalServiceId: optServiceId },
+                    });
+                    if (!optionalService) return null;
+
+                    const EMDId = optionalService?.EMDId;
+                    const emd = EMDId
+                      ? await EMD.findOne({ where: { emdId: EMDId } })
+                      : null;
+
+                    return {
+                      ...optionalService.toJSON(),
+                      EMD: emd ? emd.toJSON() : null,
+                    };
+                  })
+                );
+
+                const OptionalServiceTotal = optionalServiceTotalId
+                  ? await OptionalServicesTotal.findOne({
+                      where: { optionalServicesTotalId: optionalServiceTotalId },
+                    })
+                  : null;
+
+                OptionalServiceData = {
+                  ...optionalServices.toJSON(),
+                  OptionalServiceList: OptionalServiceList.filter(Boolean),
+                  OptionalServiceTotal: OptionalServiceTotal
+                    ? OptionalServiceTotal.toJSON()
+                    : null,
+                };
+              }
+            }
+
+            // Air Pricing Info
             let AirPricingInfoData = null;
             if (AirPricingInfoId) {
               const AirPricingInfoList = await AirPricingInfo.findOne({
@@ -220,6 +307,7 @@ const getUserBookings = async (req, res) => {
               FlightTravelersList: FlightTravelersList.filter(Boolean),
               SSRsList: SSRsList.filter(Boolean),
               AirPricingInfo: AirPricingInfoData,
+              OptionalServices: OptionalServiceData,
             };
           })
         );

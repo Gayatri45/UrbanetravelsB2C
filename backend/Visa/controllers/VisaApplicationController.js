@@ -1,5 +1,10 @@
 const { VisaBookings, VisaTravellers, VisaInquiry, VisaRequestLog, VisaCountry, VisaType } = require("../../models/Visa");
-const { adminsequelize, agentsequelize, AgentRegistrations, Agents } = require("../../models/index");
+// const { adminsequelize, agentsequelize, AgentRegistrations, Agents } = require("../../models/index");
+const { adminsequelize } = require("../../config/db")
+const { agentsequelize } = require("../../config/agentdb")
+const { AgentRegistrations } = require("../../models/AgentRegistrations");
+const { Agents } = require("../../models/Agents");
+
 const fs = require('fs').promises;
 const path = require('path');
 const { v4: uuidv4 } = require('uuid');
@@ -75,7 +80,7 @@ const submitApplication = async (req, res) => {
 
     const agentRegistration = await AgentRegistrations.findOne({
       where: { agentUniqueKey },
-      attributes: ['id', 'email'],
+      attributes: ['agentId', 'email'],
       transaction: t1,
     });
     if (!agentRegistration) {
