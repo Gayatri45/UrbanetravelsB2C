@@ -7,7 +7,7 @@ import BackgroundAnimation from "../../components/AgentFlights/background-animat
 
 export default function FlightBookingPage() {
   return (    
-    <div className="min-h-screen bg-gray-50 mt-24">
+    <div className="min-h-screen bg-gray-50">
       {/* Hero Section with Flight Search */}
        <section className="relative bg-gradient-to-r from-yellow-600 to-yellow-500 pt-24 pb-32 overflow-hidden min-h-screen">
         <BackgroundAnimation />

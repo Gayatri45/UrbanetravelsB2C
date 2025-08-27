@@ -34,7 +34,7 @@ function CooperateProjects() {
     if (!fetchedCooperateUniqueKey) {
       setError("Please log in as a cooperate user to view projects")
       toast.error("Please log in as a cooperate user to view projects")
-      navigate("/cooperate")
+      navigate("/cooperate/login")
       return
     }
     setCooperateUniqueKey(fetchedCooperateUniqueKey)
@@ -46,7 +46,7 @@ function CooperateProjects() {
 
     const fetchProjects = async () => {
       try {
-        const url = `${API_URL}/api/cooperate/projects?productionId=${productionId}&cooperateUniqueKey=${cooperateUniqueKey}`
+        const url = `${API_URL}/cooperate/projects?productionId=${productionId}&cooperateUniqueKey=${cooperateUniqueKey}`
         console.log(`Fetching projects for production ID: ${productionId}, cooperateUniqueKey: ${cooperateUniqueKey}`)
         console.log(`Sending request to: ${url}`)
         const config = {
@@ -69,7 +69,7 @@ function CooperateProjects() {
         setError(errorMsg)
         toast.error(errorMsg)
         if (err.response?.status === 403 || err.response?.status === 404) {
-          navigate("/productions")
+          navigate("/cooperate/productions")
         }
       }
     }
@@ -120,18 +120,18 @@ function CooperateProjects() {
     if (!formData.cooperateUniqueKey) {
       setError("Cooperate Unique Key is required")
       toast.error("Cooperate Unique Key is required")
-      navigate("/cooperate")
+      navigate("/cooperate/login")
       return
     }
 
     try {
       console.log("Submitting project payload:", formData)
       if (isEditing) {
-        const response = await axios.put(`${API_URL}/api/cooperate/projects/${formData.id}`, formData)
+        const response = await axios.put(`${API_URL}/cooperate/projects/${formData.id}`, formData)
         setProjects((prev) => prev.map((p) => (p.id === formData.id ? { ...p, ...response.data.project } : p)))
         toast.success("Project updated successfully!")
       } else {
-        const response = await axios.post(`${API_URL}/api/cooperate/projects`, formData)
+        const response = await axios.post(`${API_URL}/cooperate/createProjects`, formData)
         setProjects((prev) => [...prev, response.data.project])
         toast.success("Project created successfully!")
       }
@@ -143,7 +143,7 @@ function CooperateProjects() {
       toast.error(errorMsg)
       console.error("Error saving project:", err.message, err.response?.data)
       if (err.response?.status === 403 || err.response?.status === 404) {
-        navigate("/productions")
+        navigate("/cooperate/productions")
       }
     }
   }
@@ -151,7 +151,7 @@ function CooperateProjects() {
   const handleDeleteProject = async (projectId) => {
     if (window.confirm("Are you sure you want to delete this project?")) {
       try {
-        await axios.delete(`${API_URL}/api/cooperate/projects/${projectId}`, {
+        await axios.delete(`${API_URL}/cooperate/projects/${projectId}`, {
           data: { cooperateUniqueKey },
         })
         setProjects((prev) => prev.filter((p) => p.id !== projectId))

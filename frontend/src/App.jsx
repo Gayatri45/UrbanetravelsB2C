@@ -28,7 +28,7 @@ import CooperateLogin from "./CooperatePanel/CooperateLogin";
 import CooperateProductions from "./CooperatePanel/CooperateProductions";
 import CooperateProjects from "./CooperatePanel/CooperateProjects";
 import CooperateLayout from "./CooperatePanel/CooperateLayout";
-import PaymentGatewayPage from "./components/PaymentGatewayPage";
+// import PaymentGatewayPage from "./pages/Flights/PaymentGatewayPage";
 import CooperateFlightsBookingPage from "./CooperatePanel/CooperateFlightsBookingPage";
 
 
@@ -41,6 +41,8 @@ function App() {
   useEffect(() => {
     setTimeout(() => setLoading(false), 1000);
   }, []);
+  const [showSummaryView, setShowSummaryView] = useState(false)
+  const [currentStep, setCurrentStep] = useState(1)
 
   return loading ? (
     <Loader />
@@ -65,6 +67,17 @@ function App() {
             <Route path="/cooperate/projects/:productionId" element={<CooperateProjects />} />
              <Route path="/cooperate/bookings/flights" element={<CooperateFlightsBookingPage />} />
           </Route>
+
+          {/* <Route
+            path="/payment-gateway"
+            element={
+              <PaymentGatewayPage
+                setCurrentStep={setCurrentStep}
+                setShowSummaryView={setShowSummaryView}
+              />
+            }
+          /> */}
+
 
           {/* Protected Visa Routes */}
           <Route
@@ -101,7 +114,7 @@ function App() {
               </PrivateRoute>
             }
           />
-           <Route path="/payment-gateway" element={<PaymentGatewayPage/>} />
+           {/* <Route path="/payment-gateway" element={<PaymentGatewayPage/>} /> */}
           <Route
             path="/agents/hotels/hotels"
             element={

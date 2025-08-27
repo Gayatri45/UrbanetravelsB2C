@@ -32,6 +32,7 @@ function TravelerDetails({
 }) {
   // console.log("Parent Errors:", error); // For debugging
 
+  // console.log(travelers)
   const isInternationalTrip = originAirport?.country !== "IN" || destinationAirport?.country !== "IN";
   isInternational = isInternationalTrip;
   // console.log("isInternational ", isInternational); // For debugging

@@ -3,7 +3,7 @@ const { agentsequelize } = require('../config/agentdb');
 
 const Cooperate = adminsequelize.define('Cooperate', {
   id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
-  cooperateId: { type: DataTypes.STRING(50), allowNull: false, unique: true },
+  // cooperateId: { type: DataTypes.STRING(50), allowNull: false, unique: true },
   name: { type: DataTypes.STRING(100), allowNull: false },
   email: { type: DataTypes.STRING(100), allowNull: false, unique: true },
   phone: { type: DataTypes.STRING(20), allowNull: false },
@@ -13,7 +13,7 @@ const Cooperate = adminsequelize.define('Cooperate', {
 
 const B2BCooperate = agentsequelize.define('Cooperate', {
   id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
-  cooperateId: { type: DataTypes.STRING(50), allowNull: false, unique: true },
+  // cooperateId: { type: DataTypes.STRING(50), allowNull: false, unique: true },
   name: { type: DataTypes.STRING(100), allowNull: false },
   email: { type: DataTypes.STRING(100), allowNull: false, unique: true },
   phone: { type: DataTypes.STRING(20), allowNull: false },

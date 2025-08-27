@@ -41,7 +41,7 @@ const CooperateHeader = ({ sidebarOpen, setSidebarOpen }) => {
           onClick={() => {
             localStorage.removeItem("cooperateInfo")
             localStorage.removeItem("userRole")
-            window.location.href = "/agents/cooperate"
+            window.location.href = "/cooperate/login"
           }}
           className="flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-indigo-600 to-indigo-700 text-white rounded-xl hover:from-indigo-700 hover:to-indigo-800 transition-all duration-300 shadow-lg hover:shadow-xl transform hover:scale-105"
         >

@@ -49,6 +49,7 @@ import {
   Clock,
   Users,
   TrendingUp,
+  Plus,
 } from "lucide-react"
 
 import TravelerDetails from "../../components/TravelerDetails"
@@ -74,14 +75,22 @@ const FlightBookingPage = () => {
   const tripType = data?.tripType;
   const isInternational = data?.isInternational;
 
-  // console.log(data)
-  
-  // Parse URL query parameter for step
+  const [showSummaryView, setShowSummaryView] = useState(false)
+
+  console.log(data)
+
+  const [activeTab, setActiveTab] = useState(0);
+
+  // Helper to compute step from URL or payment return
   const getStepFromUrl = () => {
-    const searchParams = new URLSearchParams(location.search)
-    const stepParam = searchParams.get("step")
-    return stepParam ? Number.parseInt(stepParam, 10) : 1
-  }
+      const searchParams = new URLSearchParams(location.search);
+      const stepParam = searchParams.get("step");
+      return stepParam ? Number.parseInt(stepParam, 10) : 1;
+    // }
+  };
+
+  // ✅ initialize state with computed value (not function reference)
+  const [currentStep, setCurrentStep] = useState(() => getStepFromUrl());
 
   const [travelers, setTravelers] = useState({
     adults: data.adults || 1,
@@ -100,7 +109,7 @@ const FlightBookingPage = () => {
   // Organize flight segments by group
   const flightSegmentsByGroup = {}
 
-  const airItinerary = Array.isArray(data.airItinerary) ? data.airItinerary : [data.airItinerary]
+  const airItinerary = Array.isArray(data.airItinerary) ? data.airItinerary : [data.airItinerary] 
   airItinerary?.forEach((airSegment) => {
     const group = airSegment.Group
     if (!flightSegmentsByGroup[group]) {
@@ -212,41 +221,6 @@ const FlightBookingPage = () => {
       }
   }
 
-   // // Handle round-trip international with multiple selected pricing solutions
-    // if (data?.tripType === "round-trip") {    
-    //   if(data?.isInternational &&
-    //   Array.isArray(data?.selectedPricingSolutions?.selectedPricingSolutions)){
-    //     const selected = data.selectedPricingSolutions.selectedPricingSolutions[0];
-
-    //     segments.pricingSolution = selected?.pricing || null;
-    //     segments.airSegments = {
-    //       outboundFlight,
-    //       returnFlight
-    //     };
-
-    //     segmentForHostToken.push(selected?.pricing?.['common_v52_0:HostToken']);
-    //     setHostTokens(selected?.pricing?.['common_v52_0:HostToken'])
-    //   }else{
-    //      segmentForHostToken.push(data.selectedPricingSolutions?.selectedPricingSolutions[0]?.pricing?.['common_v52_0:HostToken'])    
-    //      setHostTokens(data.selectedPricingSolutions?.selectedPricingSolutions[0]?.pricing?.['common_v52_0:HostToken'])
-    //   }  
-    // } else if(data?.tripType === "one-way"){
-    //   // Fallback logic for one-way or non-international
-    //   console.log(data.selectedPricingSolutions?.selectedPricingSolutions[0]?.pricing?.['common_v52_0:HostToken'])
-    //   segmentForHostToken.push(data.selectedPricingSolutions?.selectedPricingSolutions[0]?.pricing?.['common_v52_0:HostToken'])
-    //   setHostTokens(data.selectedPricingSolutions?.selectedPricingSolutions[0]?.pricing?.['common_v52_0:HostToken'])
-    // }
-
-
-
-
-
-
-
-
-
-
-
   // Cached data states
   const [seatData, setSeatData] = useState(null)
   const [seatDataCached, setSeatDataCached] = useState(false)
@@ -257,7 +231,6 @@ const FlightBookingPage = () => {
   const [error, setError] = useState(null)
   const [showSuccessMessage, setShowSuccessMessage] = useState(false)
   const [successMessage, setSuccessMessage] = useState("")
-  const [currentStep, setCurrentStep] = useState(getStepFromUrl)
   const [selectedSeats, setSelectedSeats] = useState({})
   const [addOns, setAddOns] = useState({
     meals: [],
@@ -292,11 +265,6 @@ const FlightBookingPage = () => {
   const [alloptionalServicewithSegmentRef, setAllOptionalServicesSegmentRef] = useState([])
   const [alloptionalServicesBaggage, setAlloptionalServicesBaggage] = useState([])
   const [activeSegmentIndex, setActiveSegmentIndex] = useState(0)
-
-  // New state for summary view
-  const [showSummaryView, setShowSummaryView] = useState(false)
-  const [activeTab, setActiveTab] = useState("summary")
-
   const [universalLocatorCode, setUniversalLocatorCode] = useState()
   const [carrierCodes, setCarrierCodes] = useState([])
   const [carrierLocatorCodes, setCarrierLocatorCodes] = useState([])
@@ -775,7 +743,7 @@ const FlightBookingPage = () => {
 
   // Save data to sessionStorage when it changes
   useEffect(() => {
-    if (passengerDetails) sessionStorage.setItem("passengerDetails", JSON.stringify(passengerDetails))
+    if (passengerDetails) sessionStorage.setItem("passengerDetails", JSON.stringify(passengerDetails))      
     if (selectedSeats) sessionStorage.setItem("selectedSeats", JSON.stringify(selectedSeats))
     if (addOns) sessionStorage.setItem("addOns", JSON.stringify(addOns))
     if (savedTravelerDetails) sessionStorage.setItem("savedTravelerDetails", JSON.stringify(savedTravelerDetails))
@@ -801,13 +769,6 @@ const FlightBookingPage = () => {
     alloptionalServicewithSegmentRef,
     merchandisingCached,
   ])
-
-  const handleTravelerChange = (type, value) => {
-    setTravelers((prev) => ({
-      ...prev,
-      [type]: value,
-    }))
-  }
 
   const handleSeatSelection = (allSeats) => {
     console.log("Selected seats:", allSeats)
@@ -855,76 +816,6 @@ const FlightBookingPage = () => {
   };
 
   const[totalAddons, setTotalAddons] = useState(0)
-
-  // const handleAddOnChange = (serviceType, travelerKey, travelerRef, optionalService, isSelected) => {
-  //   console.log("handleAddOnChange called:", serviceType, travelerRef, travelerKey, isSelected)
-  //   console.log("Optional service:", optionalService)
-
-  //   const serviceTypeKey = serviceType.toLowerCase()
-  //   setAddOns((prev) => {
-  //     if (serviceTypeKey === "insurance") {
-  //       return { ...prev, insurance: isSelected ? optionalService : null }
-  //     }         
-  //     const prevServices = prev[serviceTypeKey] || {}
-  //     // const updatedServices = isSelected ? [...(prev[serviceTypeKey] || []), optionalService] : (prev[serviceTypeKey] || []).filter((item) => item.id !== optionalService.id)
-  //     // console.log("updatedServices ", updatedServices)
-  //     // return { ...prev, [serviceTypeKey]: updatedServices }
-  //     return {
-  //       ...prev,
-  //       [serviceTypeKey]: {
-  //         ...prevServices,
-  //         [travelerKey]: isSelected ? optionalService : undefined,
-  //       },
-  //     }
-  //   })
-
-  //   // const amounttotal =+ stripCurrency(optionalService?.optionalService?.TotalPrice)
-  //   // console.log(amounttotal)
-  //   // setTotalAddons(amounttotal)
-  //   // --- Amount calculation ---  
-  //   const amount = stripCurrency(optionalService?.optionalService?.TotalPrice)
-  //   // const amount = parseFloat(totalPriceStr) || 0
-  //   console.log(isSelected)
-  //   console.log(amount)
-  //   //  let totalAmount =  isSelected ? prevTotal + amount : prevTotal - amount       
-  //   //  console.log(totalAmount)
-  //   setTotalAddons((prevTotal) =>      
-  //     isSelected ? prevTotal + amount : prevTotal - amount      
-  //   )    
-
-  //   // Handle backend list (unchanged)
-  //   if (
-  //     serviceTypeKey === "baggage" ||
-  //     serviceTypeKey === "lounge" ||
-  //     serviceTypeKey === "travelservices" ||
-  //     serviceTypeKey === "mealorbeverage" ||
-  //     serviceTypeKey === "pets"
-  //   ) {
-  //     if (isSelected) {
-  //       const optionalServiceSegRef = {
-  //         segmentRef: optionalService.segmentRef,
-  //         optionalServices: optionalService.optionalService,
-  //       }
-  //       setAlloptionalServicesBaggage((prev) => [...prev, optionalServiceSegRef])
-  //       setSuccessMessage(`${serviceType} add-on selected successfully!`)
-  //       setShowSuccessMessage(true)
-  //       setTimeout(() => setShowSuccessMessage(false), 3000)
-  //     } else {
-  //       setAlloptionalServicesBaggage((prev) =>
-  //         prev.filter(
-  //           (service) =>
-  //             !(
-  //               service.segmentRef === optionalService.segmentRef &&
-  //               service.optionalServices?.Key === optionalService.optionalService?.Key
-  //             )
-  //         )
-  //       )
-  //       setSuccessMessage(`${serviceType} add-on removed successfully!`)
-  //       setShowSuccessMessage(true)
-  //       setTimeout(() => setShowSuccessMessage(false), 3000)
-  //     }
-  //   }
-  // }
 
   const handleAddOnChange = (serviceType, travelerKey, travelerRef, optionalService, isSelected) => {
     console.log("handleAddOnChange called:", serviceType, travelerRef, travelerKey, isSelected);
@@ -1007,62 +898,7 @@ const FlightBookingPage = () => {
       }
     }
   };
-
-  // const handleAddOnChange = (serviceType, segmentRef, optionalService, isSelected) => {
-  //   console.log("handleAddOnChange called:", serviceType);
-  //   console.log("Optional service:", optionalService);
-
-  //   const serviceTypeKey = serviceType.toLowerCase();
-
-  //   // 1. Update addOns state
-  //   setAddOns((prev) => {
-  //     if (serviceTypeKey === "insurance") {
-  //       return { ...prev, insurance: isSelected ? optionalService : null };
-  //     }
-
-  //     const prevServices = prev[serviceTypeKey] || {};
-
-  //     return {
-  //       ...prev,
-  //       [serviceTypeKey]: {
-  //         ...prevServices,
-  //         optionalService
-  //       },
-  //     };
-  //   });
-
-  //   // 2. Calculate amount
-  //   let amount = 0;
-  //   if (serviceTypeKey === "insurance") {
-  //     amount = optionalService?.price || 0; // insurance has flat structure
-  //   } else {
-  //     amount = stripCurrency(optionalService?.optionalService?.TotalPrice) || 0;
-  //   }
-
-  //   // 3. Update totalAddons
-  //   setTotalAddons((prevTotal) => (isSelected ? prevTotal + amount : prevTotal - amount));
-
-  //   // 4. Optional backend data prep
-  //   if (
-  //     serviceTypeKey === "baggage" ||
-  //     serviceTypeKey === "lounge" ||
-  //     serviceTypeKey === "travelservices" ||
-  //     serviceTypeKey === "mealorbeverage" ||
-  //     serviceTypeKey === "pets"
-  //   ) {
-  //     if (isSelected) {
-  //       const optionalServiceSegRef = {
-  //         segmentRef: optionalService.segmentRef,
-  //         optionalServices: optionalService.optionalService,
-  //       };
-  //       setAlloptionalServicesBaggage((prev) => [...prev, optionalServiceSegRef]);
-  //       setSuccessMessage(`${serviceType} add-on selected`);
-  //     }
-  //   }
-  // };
-
-  // console.log(totalAddons)
-
+  
   const handleNextStep = async () => {
     if (currentStep === 2) {
       // Save traveler details and create reservation
@@ -1093,129 +929,38 @@ const FlightBookingPage = () => {
   }
 
   const handlePrevStep = () => {
-    setButtonLoading((prev) => ({ ...prev, prevStep: true }))
-    setCurrentStep((prev) => Math.max(prev - 1, 1))
-    setTimeout(() => {
-      setButtonLoading((prev) => ({ ...prev, prevStep: false }))
-    }, 500)
-  }
-  // ======================
+    setButtonLoading((prev) => ({ ...prev, prevStep: true }));
 
-  const handleCreateReservation = async () => {
-    setIsLoading(true)
-    setError(null)
-
-    try {
-      const pri = []
-
-      if (data.selectedPricingSolutions?.outboundPricing) {
-        pri.push(data.selectedPricingSolutions.outboundPricing)
-      }
-      if (data.selectedPricingSolutions?.inboundPricing) {
-        pri.push(data.selectedPricingSolutions.inboundPricing)
-      }
-      if (data.selectedPricingSolutions?.selectedPricingSolutions) {
-        Object.values(data.selectedPricingSolutions.selectedPricingSolutions).forEach((solution) => {
-          if (solution !== undefined) {
-            pri.push(solution.pricing)
-          }
-        })
-      }
-
-      const requestData = {
-        flights: data.flights,
-        adults: data.adults,
-        children: data.children || 0,
-        infants: data.infants || 0,
-        pricingSolution: pri,
-        traceId: data.traceId,
-        passengerDetails: passengerDetails,
-        airItinerary: data.airItinerary,
-        tripType: data.tripType,
-      }
-      console.log("creation request", requestData)
-      const response = await createReservation(requestData)
-      console.log("Create Reservation Response : ", response)
-      const airSegementReservation = response.data.reservation?.["air:AirReservation"]?.["air:AirSegment"]
-      const bookingTravelerReserv = response.data.reservation?.["common_v52_0:BookingTraveler"]
-
-      // Store the response data for use in the next tab
-      const locatorCode = response.data.reservation.LocatorCode
-      const reservationlocatorCode = response.data.reservation?.["air:AirReservation"].LocatorCode
-      const providerLocatorCode = response.data.reservation?.["universal:ProviderReservationInfo"].LocatorCode
-
-      setUniversalLocatorCode(locatorCode)
-      setReservationlocatorCode(reservationlocatorCode)
-      setProviderLocatorCode(providerLocatorCode)
-      setTraveler(bookingTravelerReserv)
-      setAirSegmentsReserv(airSegementReservation)
-
-      const supplierLocators = response.data.reservation?.["air:AirReservation"]?.["common_v52_0:SupplierLocator"]
-
-      console.log(supplierLocators)
-
-      let codes = []
-      let locatorCodes = []
-
-      if (Array.isArray(supplierLocators)) {
-        codes = supplierLocators.map((item) => item?.SupplierCode).filter(Boolean)
-        locatorCodes = supplierLocators.map((item) => item?.SupplierLocatorCode).filter(Boolean)
-      } else if (supplierLocators) {
-        if (supplierLocators?.SupplierCode) codes.push(supplierLocators.SupplierCode)
-        if (supplierLocators?.SupplierLocatorCode) locatorCodes.push(supplierLocators.SupplierLocatorCode)
-      }
-      setCarrierCodes(codes)
-      setCarrierLocatorCodes(locatorCodes)
-
-      let carrierInfo = []
-
-      if (Array.isArray(supplierLocators)) {
-        carrierInfo = supplierLocators
-          .map((item) => {
-            const code = item?.SupplierCode
-            const locator = item?.SupplierLocatorCode
-            if (code && locator) {
-              return { code, locator }
-            }
-            return null
-          })
-          .filter(Boolean)
-      } else if (supplierLocators) {
-        const code = supplierLocators?.SupplierCode
-        const locator = supplierLocators?.SupplierLocatorCode
-        if (code && locator) {
-          carrierInfo.push({ code, locator })
+    if (showSummaryView && currentStep === 4 ) {
+      // If in summary view, go back to Add-ons (step 4) if not skipped, else to Seat Selection (step 3)
+      setShowSummaryView(false);
+      if (addOnsSkipped) {
+        setCurrentStep(3); // Go to Seat Selection if add-ons were skipped
+        if (seatsSkipped) {
+          setCurrentStep(2); // Go to Traveler Details if both add-ons and seats were skipped
         }
+      } else {
+        setCurrentStep(4); // Go to Add-ons
       }
-
-      setCarrierInfoList(carrierInfo)
-
-      travelerRef.current = bookingTravelerReserv
-      airSegmentsRef.current = airSegementReservation
-
-      await handleRetriveRecord(providerLocatorCode)
-    } catch (err) {
-      console.error("Error creating reservation:", err)
-      setError("Failed to create reservation: " + (err.message || "Unknown error"))
-      throw err
-    } finally {
-      setIsLoading(false)
+    } else if (showSeatModal) {
+      // If seat modal is open, close it and stay on step 2
+      setShowSeatModal(false);
+      setCurrentStep(2);
+    } else if (showAddOnsModal) {
+      // If add-ons modal is open, close it and go to step 2 (Traveler Details) or 3 (Seat Selection)
+      setShowAddOnsModal(false);
+      setCurrentStep(seatsSkipped ? 2 : 3);
+    } else {
+      // Default case: go to previous step, but not below step 1
+      setCurrentStep((prev) => Math.max(prev - 1, 1));
     }
-  }
 
-  const handleRetriveRecord = async (providerLocatorCode) => {
-    try {
-      const requestData = {
-        locatorCode: providerLocatorCode,
-        traceId: data.traceId,
-      }
-      const retriveRecordResp = await retriveRecord(requestData)
-      console.log(retriveRecordResp)
-    } catch (error) {
-      console.error("Error fetching Retrive map:", error)
-      setError("Error retrieving record: " + (error.message || "Unknown error"))
-    }
-  }
+    setTimeout(() => {
+      setButtonLoading((prev) => ({ ...prev, prevStep: false }));
+    }, 500);
+  };
+
+  // ======================
 
   const handleMerchandisingOfferMap = async () => {
     // Check if merchandising data is already cached
@@ -1291,229 +1036,6 @@ const FlightBookingPage = () => {
       throw error
     } finally {
       setIsFetchingMerchandising(false)
-    }
-  }
-
-  const handleMerchandisingFullFillmentMap = async () => {
-    setIsLoading(true)
-    setError(null)
-
-    try {
-      // Handle both array and single object cases
-      const segments = Array.isArray(airSegmentsReserv) ? airSegmentsReserv : [airSegmentsReserv]
-
-      for (const segment of segments) {
-        const optionalServices = []
-        const seats = []
-
-        console.log("Selected seats:", selectedSeats)
-        console.log("All optional services baggage:", alloptionalServicesBaggage)
-
-        const carrierInfo = carrierInfoList.find((info) => info.code === segment.Carrier)
-
-        // Match optional services for the segment
-        alloptionalServicesBaggage.forEach((optionServiceSegRef) => {
-          if (optionServiceSegRef.segmentRef === segment.Key) {
-            optionalServices.push(optionServiceSegRef.optionalServices)
-          }
-        })
-
-        console.log("Optional services for segment:", optionalServices)
-
-        // Extract selected seats for this segment
-        Object.values(selectedSeats).forEach((segmentSeats) => {
-          segmentSeats.forEach((seat) => {
-            // Check if this seat belongs to the current segment
-            if (
-              seat.segmentInfo &&
-              seat.segmentInfo.flightNumber === segment.FlightNumber &&
-              seat.segmentInfo.carrier === segment.Carrier
-            ) {
-              seats.push(seat)
-              if (seat.optionalService) {
-                optionalServices.push(seat.optionalService)
-              }
-            }
-          })
-        })
-
-        console.log("Final optional services:", optionalServices)
-
-        // Create request payload
-        if (carrierInfo) {
-          const requestData = {
-            universalLocatorCode: universalLocatorCode,
-            carrierCode: carrierInfo.code, // matched carrier code
-            carrierLocatorCode: carrierInfo.locator,
-            providerLocatorCode: providerLocatorCode,
-            segment: segment,
-            bookingTraveler: traveler,
-            traceId: data.traceId,
-            optionalServices: optionalServices,
-            selectedSeats: seats,
-          }
-
-          console.log("Merchandising Fullfillment request", requestData)
-
-          const response = await merchandisingFullFillmentReq(requestData)
-          console.log("Merchandisiing fullfillment response ", response)
-        }
-      }
-
-      await handleRetriveRecords()
-
-      // Show success message
-      setSuccessMessage("Add-ons processed successfully!")
-      setShowSuccessMessage(true)
-      setTimeout(() => setShowSuccessMessage(false), 3000)
-    } catch (err) {
-      console.error("Error during reservation process:", err)
-      setError("Failed to process add-ons: " + (err.message || "Unknown error"))
-      throw err
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const handleRetriveRecords = async () => {
-    try {
-      const requestData = {
-        locatorCode: providerLocatorCode,
-        traceId: data.traceId,
-      }
-      const retriveRecordResp = await retriveRecord(requestData)
-      console.log("Retrival After Merchadising Fullfillment : ", retriveRecordResp)
-      await handleAirTickingReq()
-    } catch (error) {
-      console.error("Error fetching Retrive map:", error)
-      setError("Error retrieving record: " + (error.message || "Unknown error"))
-      throw error
-    }
-  }
-
-  const handleAirTickingReq = async () => {
-    setIsLoading(true)
-    setError(null)
-
-    try {
-      const requestData = {
-        locatorCode: reservationlocatorCode,
-        traceId: data.traceId,
-      }
-
-      console.log("Air Ticketing Request", requestData)
-      const response = await AirTicketingReq(requestData)
-      console.log("Air Ticketing Response", response)
-
-      const etrs = response?.data?.AirTicketingRsp?.["air:ETR"]
-      const etrList = Array.isArray(etrs) ? etrs : [etrs]
-
-      // Assuming you want the first ETR for the following details:
-      const firstETR = etrList?.[0] || {}
-
-      const AirReservationLocatorCode = firstETR?.["air:AirReservationLocatorCode"] || ""
-
-      const SupplierCode = firstETR?.["common_v52_0:SupplierLocator"]?.SupplierCode || ""
-      const supplierLocatorCode = firstETR?.["common_v52_0:SupplierLocator"]?.SupplierLocatorCode || ""
-
-      const segments = firstETR?.["air:Ticket"]?.["air:Coupon"] || []
-
-      const CreditCardAuth = firstETR?.["common_v52_0:CreditCardAuth"] || ""
-      const FormOfPayment = firstETR?.["common_v52_0:FormOfPayment"] || ""
-
-      const ticketsAndTravelers = []
-
-      // console.log(etrList)
-      // console.log(etrs)
-
-      etrList.map((etr) => {
-        const tt = {
-          TicketNumber: etr?.["air:Ticket"]?.TicketNumber,
-          BookingTravelerKey: etr?.["common_v52_0:BookingTraveler"]?.Key,
-        }
-        ticketsAndTravelers.push(tt)
-      })
-
-      // console.log(ticketsAndTravelers)
-      // console.log(supplierLocatorCode)
-      await handleRetriveRecordsAfterTicketing(SupplierCode, CreditCardAuth, FormOfPayment, ticketsAndTravelers)
-
-      // Show success message
-      setSuccessMessage("Air ticketing completed successfully!")
-      setShowSuccessMessage(true)
-      setTimeout(() => setShowSuccessMessage(false), 3000)
-      // return airReservation;
-    } catch (error) {
-      console.error("Error in air ticketing:", error)
-      setError("Air ticketing failed: " + (error.message || "Unknown error"))
-      throw error
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const handleRetriveRecordsAfterTicketing = async (
-    SupplierCode,
-    CreditCardAuth,
-    FormOfPayment,
-    ticketsAndTravelers,
-  ) => {
-    try {
-      const requestData = {
-        locatorCode: providerLocatorCode,
-        traceId: data?.traceId,
-      }
-
-      const retriveRecordResp = await retriveRecord(requestData)
-      console.log("After Ticketing Retrieve Record Response:", retriveRecordResp)
-
-      const airReservation = retriveRecordResp?.data?.["UniversalRecordRetrieveRsp"]?.["universal:UniversalRecord"]?.["air:AirReservation"]
-      console.log("Retrival After Ticketing Set to the setmethod",retriveRecordResp)
-      // setReservationAfterTicketing(airReservation); // This is just for saving state
-      // console.log("Working with airReservation directly:", airReservation); // ✅ will print the value
-      // console.log("Retrival After Ticketing Set to the setmethod",airReservation)
-      const BookingTravelersSSR = retriveRecordResp?.data?.["UniversalRecordRetrieveRsp"]?.["universal:UniversalRecord"]?.["common_v52_0:BookingTraveler"]
-      console.log(BookingTravelersSSR)
-
-      if (!airReservation) {
-        throw new Error("AirReservation not found in the response.")
-      }
-
-      let segments = airReservation["air:AirSegment"]
-      const optionalServices = airReservation["air:OptionalServices"]?.["air:OptionalService"]
-
-      // Ensure segments is always an array
-      if (segments && !Array.isArray(segments)) {
-        segments = [segments]
-      }
-
-      if (!segments || segments.length === 0) {
-        throw new Error("No AirSegments found in the reservation.")
-      }
-      const hasAddOns = Object.keys(addOns).some((key) => {
-        if (key === "insurance") return addOns.insurance !== null
-        return addOns[key] && addOns[key].length > 0
-      })
-      
-      console.log("Saving to sessionStorage:", retriveRecordResp);
-      sessionStorage.setItem("ticketResponse", JSON.stringify(retriveRecordResp));
-
-      if (hasAddOns) {
-        await handleEmdInssuanceReq(
-          SupplierCode,
-          segments,
-          CreditCardAuth,
-          FormOfPayment,
-          ticketsAndTravelers,
-          optionalServices,
-          BookingTravelersSSR,
-        )
-      }
-      // return airReservation
-    } catch (error) {
-      console.error("Error fetching or processing retrieve record:", error.message || error)
-      setError("Error retrieving record after ticketing: " + (error.message || "Unknown error"))
-      throw error
     }
   }
 
@@ -1632,7 +1154,6 @@ const FlightBookingPage = () => {
       setIsLoading(false)
     }
   }
-
   // =============   
 
   const handleSeatModalSkip = () => {
@@ -1688,61 +1209,9 @@ const FlightBookingPage = () => {
       console.log("skipped adds ons is true")
       setAddOnsSkipped(true)
     }
+
+    handleNavigateAddMarkUpPage();
     setShowSummaryView(true)
-  }
-
-  const handleFinalBooking = async () => {
-    setButtonLoading((prev) => ({ ...prev, completeBooking: true }))
-    setError(null)
-    try {
-      // Only run fulfillment and EMD issuance if seats or add-ons were selected
-      if (!seatsSkipped || !addOnsSkipped) {
-        try {
-          // Run fulfillment functions
-          await handleSubmitAddOns()
-        } catch (err) {
-          console.error("Error processing add-ons:", err)
-          setError("Error processing add-ons: " + (err.message || "Unknown error"))
-          setButtonLoading((prev) => ({ ...prev, completeBooking: false }))
-          return // Stop execution if add-ons processing fails
-        }
-      } else {
-        try {
-          console.log("Else")
-          // Always run air ticketing
-          await handleAirTickingReq()
-        } catch (err) {
-          console.error("Error in air ticketing:", err)
-          setError("Air ticketing failed: " + (err.message || "Unknown error"))
-          setButtonLoading((prev) => ({ ...prev, completeBooking: false }))
-          return // Stop execution if air ticketing fails
-        }
-      }
-      setSuccessMessage("Booking completed successfully!")
-      setShowSuccessMessage(true)  
-      navigate("/ticket-success", {
-        state: {
-          supplierLocatorCode: universalLocatorCode,
-          traceId: data.traceId,
-        },
-      });
-      // Navigate to success page after a delay
-    //  setTimeout(() => {
-    //   navigate("/ticket-success", {
-    //     state: {
-    //       supplierLocatorCode: universalLocatorCode,
-    //       traceId: data.traceId,
-    //       response: response?.data || null, // Only serializable parts
-    //     },
-    //   })
-    // }, 3000)
-
-    } catch (err) {
-      console.error("Error completing booking:", err)
-      setError("Failed to complete booking: " + (err.message || "Unknown error"))
-    } finally {
-      setButtonLoading((prev) => ({ ...prev, completeBooking: false }))
-    }
   }
 
   const navigateToSeatSelection = (segmentId = null) => {
@@ -1765,34 +1234,6 @@ const FlightBookingPage = () => {
     handleAddOnsModalContinue()
     setShowSummaryView(false)
     setCurrentStep(4)
-  }
-
-  const handleSubmitAddOns = async () => {
-    const hasAddOns = Object.keys(addOns).some((key) => {
-      if (key === "insurance") return addOns.insurance !== null
-      return addOns[key] && addOns[key].length > 0
-    })
-
-    if (hasAddOns) {
-      try {
-        setIsLoading(true)
-        await handleMerchandisingFullFillmentMap()
-        // Show success message
-        setSuccessMessage("Add-ons processed successfully!")
-        setShowSuccessMessage(true)
-        setTimeout(() => setShowSuccessMessage(false), 3000)
-      } catch (err) {
-        console.error("Failed to add selected add-ons:", err)
-        setError("Failed to add selected add-ons: " + (err.message || "Unknown error"))
-        throw err
-      } finally {
-        setIsLoading(false)
-      }
-    } else {
-      setSuccessMessage("No add-ons to process")
-      setShowSuccessMessage(true)
-      setTimeout(() => setShowSuccessMessage(false), 3000)
-    }
   }
 
   const editTravelerDetails = () => {
@@ -1924,53 +1365,6 @@ const FlightBookingPage = () => {
 
       return total
     }, 0)
-    
-  // const calculateAddOnsTotal = () => {
-  //   console.log(addOns)
-  //   console.log(totalAddOnsSelected)
-  //   let total = 0
-  //   let totals = 0;
-    
-  //   Object.keys(addOns).forEach((serviceType) => {
-  //     if (serviceType === "insurance" || serviceType === "seats") {
-  //       if (addOns.insurance) {
-  //         totals += addOns.insurance.price || 0
-  //       }
-  //     } else {
-  //       console.log(serviceType)
-  //       const services = addOns[serviceType] || []
-  //       const servcice = Array.isArray(services) ? services : [services];
-  //       servcice.forEach((service) => {
-  //         console.log(service)
-  //         total += service.price || 0
-  //       })
-  //     }
-  //   })
-
-  //   console.log(total)
-
-  //   // if(totalAddOnsSelected > 0){
-  //   // {Object.keys(addOns).map((category) => {
-  //   //    if (category === "insurance" && addOns?.insurance) {
-  //   //       return null;
-  //   //      }
-
-  //   //      console.log(category)
-  //   //      console.log(addOns[category])
-  //   //      const itemsObj = addOns[category];
-  //   //      console.log(itemsObj)
-  //   //     {Object.entries(itemsObj).map(([travelerKey, item]) => (
-
-  //   //       console.log(travelerKey),
-  //   //       console.log(item),
-  //   //       total =+ stripCurrency(item?.optionalService?.ApproximateTotalPrice)
-  //   //     ))}
-  //   //   })}
-  //   // }        
-
-  //   return total
-
-  // }
 
   const calculateAddOnsTotal = (addOns) => {
       let total = 0
@@ -2171,131 +1565,6 @@ const FlightBookingPage = () => {
     return duplicates;
   }
 
-  // const validateForm = () => {
-  //   const newErrors = {
-  //     adults: Array(localPassengerDetails.adults.length).fill({}),
-  //     children: Array(localPassengerDetails.children.length).fill({}),
-  //     infants: Array(localPassengerDetails.infants.length).fill({}),
-  //     contact: {},
-  //   };
-
-  //   // Validate adults
-  //   localPassengerDetails.adults.forEach((adult, index) => {
-  //     const adultErrors = {};
-
-  //     console.log(data)
-  //     if (!adult.title) adultErrors.title = "Title is required";
-  //     if (!adult.firstName) adultErrors.firstName = "First name is required";
-  //     if (!adult.lastName) adultErrors.lastName = "Last name is required";
-  //     if (!adult.dob) adultErrors.dob = "Date of birth is required";
-  //      else if (!validateAdultAge(adult.dob, data?.searchParams?.departureDate))
-  //       adultErrors.dob = "Adult must be greater than 12 years old on travel date";
-  //     if (adult.email && !validateEmail(adult.email)) adultErrors.email = "Invalid email format";
-  //     if (adult.frequentFlyerNo && !validateFrequentFlyerNumber(adult.frequentFlyerNo))
-  //       adultErrors.frequentFlyerNo = "Invalid frequent flyer number (6-20 alphanumeric characters)";
-  //     if (isInternational) {
-  //       if (!adult.passportNumber) adultErrors.passportNumber = "Passport number is required";
-  //       else if (!validatePassportNumber(adult.passportNumber))
-  //         adultErrors.passportNumber = "Invalid passport number (6-12 alphanumeric characters)";
-  //       if (!adult.nationality) adultErrors.nationality = "Nationality is required";
-  //       if (!adult.expiryDate) adultErrors.expiryDate = "Passport expiry date is required";
-  //       else if (!validateExpiryDate(adult.expiryDate, data?.searchParams?.departureDate))
-  //       adultErrors.expiryDate = "Expiry date must be after 6 months of the travel date";
-  //     }
-  //     newErrors.adults[index] = adultErrors;
-  //   });
-
-  //   // Validate children
-  //   localPassengerDetails.children.forEach((child, index) => {
-  //     const childErrors = {};
-  //     if (!child.title) childErrors.title = "Title is required";
-  //     if (!child.firstName) childErrors.firstName = "First name is required";
-  //     if (!child.lastName) childErrors.lastName = "Last name is required";
-  //     if (!child.dob) childErrors.dob = "Date of birth is required";
-  //     else if (!validateChildAge(child.dob, data?.searchParams?.departureDate))
-  //       childErrors.dob = "Child must be between 2 and 12 years old on travel date";
-  //     if (child.email && !validateEmail(child.email)) childErrors.email = "Invalid email format";
-  //     if (child.frequentFlyerNo && !validateFrequentFlyerNumber(child.frequentFlyerNo))
-  //       childErrors.frequentFlyerNo = "Invalid frequent flyer number (6-20 alphanumeric characters)";
-  //     if (isInternational) {
-  //       if (!child.passportNumber) childErrors.passportNumber = "Passport number is required";
-  //       else if (!validatePassportNumber(child.passportNumber))
-  //         childErrors.passportNumber = "Invalid passport number (6-12 alphanumeric characters)";
-  //       if (!child.nationality) childErrors.nationality = "Nationality is required";
-  //       if (!child.expiryDate) childErrors.expiryDate = "Passport expiry date is required";
-  //        else if (!validateExpiryDate(child.expiryDate, data?.searchParams?.departureDate))
-  //       childErrors.expiryDate = "Expiry date must be after 6 months of the travel date";
-  //     }
-  //     newErrors.children[index] = childErrors;
-  //   });
-
-  //   // Validate infants
-  //   localPassengerDetails.infants.forEach((infant, index) => {
-  //     const infantErrors = {};
-  //     if (!infant.title) infantErrors.title = "Title is required";
-  //     if (!infant.firstName) infantErrors.firstName = "First name is required";
-  //     if (!infant.lastName) infantErrors.lastName = "Last name is required";
-  //     if (!infant.dob) infantErrors.dob = "Date of birth is required";
-  //     else if (!validateInfantAge(infant.dob, data?.searchParams?.departureDate))
-  //       infantErrors.dob = "Infant must be under 2 years old on travel date";
-  //     if (infant.email && !validateEmail(infant.email)) infantErrors.email = "Invalid email format";
-  //     if (infant.frequentFlyerNo && !validateFrequentFlyerNumber(infant.frequentFlyerNo))
-  //       infantErrors.frequentFlyerNo = "Invalid frequent flyer number (6-20 alphanumeric characters)";
-  //     if (isInternational) {
-  //       if (!infant.passportNumber) infantErrors.passportNumber = "Passport number is required";
-  //       else if (!validatePassportNumber(infant.passportNumber))
-  //         infantErrors.passportNumber = "Invalid passport number (6-12 alphanumeric characters)";
-  //       if (!infant.nationality) infantErrors.nationality = "Nationality is required";
-  //       if (!infant.expiryDate) infantErrors.expiryDate = "Passport expiry date is required";
-  //        else if (!validateExpiryDate(infant.expiryDate, data?.searchParams?.departureDate))
-  //       infantErrors.expiryDate = "Expiry date must be after 6 months of the travel date";
-  //     }
-  //     newErrors.infants[index] = infantErrors;
-  //   });
-
-  //   // Validate contact information
-  //   const contactErrors = {};
-  //   if (!localPassengerDetails.contact.email) contactErrors.email = "Email is required";
-  //   else if (!validateEmail(localPassengerDetails.contact.email)) contactErrors.email = "Invalid email format";
-  //   if (!localPassengerDetails.contact.phone) contactErrors.phone = "Phone number is required";
-  //   if (useGST) {
-  //     if (!localPassengerDetails.contact.gstNumber) contactErrors.gstNumber = "GST number is required";
-  //     else if (!validateGSTNumber(passengerDetails.contact.gstNumber))
-  //       contactErrors.gstNumber = "Invalid GST number (15 characters, e.g., 27ABCDE1234F1Z5)";
-  //     if (!localPassengerDetails.contact.gstCompanyName) contactErrors.gstCompanyName = "Company name is required";
-  //     if (!localPassengerDetails.contact.gstAddress) contactErrors.gstAddress = "GST address is required";
-  //     if (!localPassengerDetails.contact.gstArea) contactErrors.gstAddress = "GST area is required";
-  //     if (!localPassengerDetails.contact.gstCity) contactErrors.gstAddress = "GST city is required";
-  //     if (!localPassengerDetails.contact.gstPostalCode) contactErrors.gstAddress = "GST postal code is required";
-  //     if (!localPassengerDetails.contact.gstEmail) contactErrors.gstEmail = "GST email is required";
-  //     else if (!validateEmail(localPassengerDetails.contact.gstEmail)) contactErrors.gstEmail = "Invalid GST email format";
-  //   }
-  //   newErrors.contact = contactErrors;
-
-  //   // Validate unique names
-  //   const duplicates = validateUniqueNames(localPassengerDetails);
-  //   duplicates.forEach(({ type, index }) => {
-  //     newErrors[type][index] = {
-  //       ...newErrors[type][index],
-  //       firstName: "This name is already used by another passenger",
-  //       lastName: "This name is already used by another passenger",
-  //     };
-  //   });
-
-  //   setErrors(newErrors);
-
-  //   // Check if there are any errors
-  //   const hasErrors = [
-  //     ...newErrors.adults,
-  //     ...newErrors.children,
-  //     ...newErrors.infants,
-  //     newErrors.contact,
-  //   ].some((errorObj) => Object.keys(errorObj).length > 0);
-
-  //   return !hasErrors;
-  // }
-
-
   const validateForm = () => {
     const newErrors = {
       adults: Array(localPassengerDetails.adults.length).fill({}),
@@ -2446,194 +1715,6 @@ const FlightBookingPage = () => {
     }, 3000)
   }
 
-  // Passenger Card Component for modal
-  // const PassengerCard = ({ passenger, type, index }) => {
-  //   const typeColors = {
-  //     adult: "border-amber-200 bg-gradient-to-br from-amber-50 to-orange-50",
-  //     child: "border-sky-200 bg-gradient-to-br from-sky-50 to-blue-50",
-  //     infant: "border-purple-200 bg-gradient-to-br from-purple-50 to-pink-50",
-  //   }
-
-  //   const iconColors = {
-  //     adult: "bg-amber-100 text-amber-600",
-  //     child: "bg-sky-100 text-sky-600",
-  //     infant: "bg-purple-100 text-purple-600",
-  //   }
-
-  //   return (
-  //     <div
-  //       className={`border-2 rounded-2xl p-6 ${typeColors[type]} shadow-lg hover:shadow-xl transition-all duration-300 min-w-[320px] max-w-[380px]`}
-  //     >
-  //       {/* Header */}
-  //       <div className="flex items-center justify-between mb-6">
-  //         <div className="flex items-center">
-  //           <div className={`w-12 h-12 rounded-full ${iconColors[type]} flex items-center justify-center mr-3`}>
-  //             <User className="w-6 h-6" />
-  //           </div>
-  //           <div>
-  //             <h3 className="text-lg font-bold text-gray-800 capitalize">
-  //               {type} {index + 1}
-  //             </h3>
-  //             <p className="text-sm text-gray-600">
-  //               {type === "child" ? "(2-11 yrs)" : type === "infant" ? "(under 2 yrs)" : ""}
-  //             </p>
-  //           </div>
-  //         </div>
-  //       </div>
-
-  //       {/* Name Section */}
-  //       <div className="mb-6">
-  //         <div className="bg-white/70 rounded-xl p-4 border border-white/50">
-  //           <h4 className="text-xl font-bold text-gray-800 mb-1">
-  //             {passenger.firstName} {passenger.lastName}
-  //           </h4>
-  //           <div className="flex items-center text-gray-600 text-sm">
-  //             <Calendar className="w-4 h-4 mr-2" />
-  //             <span>DOB: {passenger.dob}</span>
-  //           </div>
-  //         </div>
-  //       </div>
-
-  //       {/* Passport Info (if available) */}
-  //       {isInternational && passenger.passportNumber && (
-  //         <div className="mt-4 pt-4 border-t border-white/50">
-  //           <div className="flex items-center text-gray-700">
-  //             <div className="bg-white/70 rounded-lg p-2 mr-3">
-  //               <Briefcase className="w-4 h-4 text-gray-600" />
-  //             </div>
-  //             <div className="flex-1">
-  //               <p className="text-xs text-gray-500 uppercase tracking-wide">Passport</p>
-  //               <p className="text-sm font-medium">{passenger.passportNumber}</p>
-  //             </div>
-  //           </div>
-  //         </div>
-  //       )}
-
-  //       {/* Travel Preferences (if available) */}
-  //       {(passenger.mealPreference || passenger.seatPreference) && (
-  //         <div className="mt-4 pt-4 border-t border-white/50">
-  //           <p className="text-xs text-gray-500 uppercase tracking-wide mb-2">Preferences</p>
-  //           <div className="space-y-1">
-  //             {passenger.mealPreference && (
-  //               <span className="inline-block bg-white/70 text-gray-700 text-xs px-2 py-1 rounded-full mr-2">
-  //                 🍽️ {passenger.mealPreference}
-  //               </span>
-  //             )}
-  //             {passenger.seatPreference && (
-  //               <span className="inline-block bg-white/70 text-gray-700 text-xs px-2 py-1 rounded-full">
-  //                 💺 {passenger.seatPreference}
-  //               </span>
-  //             )}
-  //           </div>
-  //         </div>
-  //       )}
-  //     </div>
-  //   )
-  // }
-
-  // const PassengerCard = ({ passenger, type, index }) => {
-
-  //   const typeColors = {
-  //     adult: "border-amber-200 bg-gradient-to-br from-amber-50 to-orange-50",
-  //     child: "border-sky-200 bg-gradient-to-br from-sky-50 to-blue-50",
-  //     infant: "border-purple-200 bg-gradient-to-br from-purple-50 to-pink-50",
-  //   }
-
-  //   const iconColors = {
-  //     adult: "bg-amber-100 text-amber-600",
-  //     child: "bg-sky-100 text-sky-600",
-  //     infant: "bg-purple-100 text-purple-600",
-  //   }
-
-  //   return (
-  //     <div
-  //       className={`border-2 rounded-2xl p-6 ${typeColors[type]} shadow-lg hover:shadow-xl transition-all duration-300 min-w-[320px] max-w-[380px]`}
-  //     >
-  //       {/* Header */}
-  //       <div className="flex items-center justify-between mb-6">
-  //         <div className="flex items-center">
-  //           <div className={`w-12 h-12 rounded-full ${iconColors[type]} flex items-center justify-center mr-3`}>
-  //             <User className="w-6 h-6" />
-  //           </div>
-  //           <div>
-  //             <h3 className="text-lg font-bold text-gray-800 capitalize">
-  //               {type} {index + 1}
-  //             </h3>
-  //             <p className="text-sm text-gray-600">
-  //               {type === "child" ? "(2-11 yrs)" : type === "infant" ? "(under 2 yrs)" : ""}
-  //             </p>
-  //           </div>
-  //         </div>
-  //       </div>
-
-  //       {/* Name Section */}
-  //       <div className="mb-6">
-  //         <div className="bg-white/70 rounded-xl p-4 border border-white/50">
-  //           <h4 className="text-xl font-bold text-gray-800 mb-1">
-  //             {passenger.title} {passenger.firstName} {passenger.lastName}
-  //           </h4>
-  //           <div className="flex items-center text-gray-600 text-sm">
-  //             <Calendar className="w-4 h-4 mr-2" />
-  //             <span>DOB: {passenger.dob}</span>
-  //           </div>
-  //           {passenger.email && (
-  //             <div className="flex items-center text-gray-600 text-sm mt-2">
-  //               <Mail className="w-4 h-4 mr-2" />
-  //               <span>Email: {passenger.email}</span>
-  //             </div>
-  //           )}
-  //           {passenger.phone && (
-  //             <div className="flex items-center text-gray-600 text-sm mt-2">
-  //               <Phone className="w-4 h-4 mr-2" />
-  //               <span>Phone: {passenger.phone}</span>
-  //             </div>
-  //           )}
-  //           {passenger.frequentFlyerNo && (
-  //             <div className="flex items-center text-gray-600 text-sm mt-2">
-  //               <Award className="w-4 h-4 mr-2" />
-  //               <span>Frequent Flyer No.: {passenger.frequentFlyerNo}</span>
-  //             </div>
-  //           )}
-  //         </div>
-  //       </div>
-
-  //       {/* Passport Info (if available and international) */}
-  //       {isInternational && passenger.passportNumber && (
-  //         <div className="mt-4 pt-4 border-t border-white/50">
-  //           <div className="flex items-center text-gray-700">
-  //             <div className="bg-white/70 rounded-lg p-2 mr-3">
-  //               <Briefcase className="w-4 h-4 text-gray-600" />
-  //             </div>
-  //             <div className="flex-1">
-  //               <p className="text-xs text-gray-500 uppercase tracking-wide">Passport</p>
-  //               <p className="text-sm font-medium">{passenger.passportNumber}</p>
-  //             </div>
-  //           </div>
-  //         </div>
-  //       )}
-
-  //       {/* Travel Preferences (if available) */}
-  //       {(passenger.mealPreference || passenger.seatPreference) && (
-  //         <div className="mt-4 pt-4 border-t border-white/50">
-  //           <p className="text-xs text-gray-500 uppercase tracking-wide mb-2">Preferences</p>
-  //           <div className="space-y-1">
-  //             {passenger.mealPreference && (
-  //               <span className="inline-block bg-white/70 text-gray-700 text-xs px-2 py-1 rounded-full mr-2">
-  //                 🍽️ {passenger.mealPreference}
-  //               </span>
-  //             )}
-  //             {passenger.seatPreference && (
-  //               <span className="inline-block bg-white/70 text-gray-700 text-xs px-2 py-1 rounded-full">
-  //                 💺 {passenger.seatPreference}
-  //               </span>
-  //             )}
-  //           </div>
-  //         </div>
-  //       )}
-  //     </div>
-  //   )
-  // }
-  
   const getCountryName = (code) => {
     const countries = {
       IN: "India",
@@ -2767,7 +1848,7 @@ const FlightBookingPage = () => {
     )
   }
 
-  const handleNavigateToPayment = () => {
+  const handleNavigateToPayment = () => {    
     navigate("/payment-gateway", {
       state: {
         data,
@@ -2786,577 +1867,31 @@ const FlightBookingPage = () => {
     })
   }
 
-  // const SummaryCards = () => (
-  //   <div className="space-y-6">
-  //     {/* Flight Information Card   border border-blue-200*/}
-  //     <div className="rounded-xl shadow-md p-6 bg-gradient-to-br from-blue-50 to-indigo-100 ">
-  //       <div className="flex items-center justify-between mb-4">
-  //         <h3 className="text-xl font-semibold text-blue-900 flex items-center">
-  //           <div className="bg-blue-500 p-2 rounded-full mr-3">
-  //             <Plane className="w-5 h-5 text-white" />
-  //           </div>
-  //           Flight Details
-  //         </h3>
-  //         <div className="bg-blue-500 text-white px-3 py-1 rounded-full text-xs font-medium">
-  //           {tripType.toUpperCase()}
-  //         </div>
-  //       </div>
+  const handleNavigateAddMarkUpPage = () => {    
+    navigate("/reviewmarkupPage", {
+      state: {
+        data,
+        passengerDetails,
+        totalPrice,
+        traceId: data.traceId,
+        seatsSkipped,
+        addOnsSkipped,
+        selectedSeats,
+        addOns,
+        alloptionalServicesBaggage,
+        travelers,
+        airSegmentsReserv,
+        carrierInfoList,
+        flightTotal,
+        savedTravelerDetails,
+        totalSelectedSeats,
+        // setAddOnsSkipped,
+        // handleAddOnsModalContinue,
+        totalAddOnsSelected
+      },
+    })
+  }
 
-  //       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-  //         {/* Outbound Flight */}
-  //         {outboundFlights?.airSegments?.length > 0 && (
-  //           <div className="bg-white/80 rounded-lg p-4 border border-blue-100">
-  //             <h4 className="font-semibold text-blue-800 mb-3 flex items-center">
-  //               <div className="w-2 h-2 bg-green-500 rounded-full mr-2"></div>
-  //               Outbound Flight
-  //             </h4>
-  //             {outboundFlights?.airSegments.map((segment, idx) => (
-  //               <div key={idx} className="mb-3 last:mb-0">
-  //                 <div className="flex justify-between items-center mb-1">
-  //                   <span className="font-medium text-base">
-  //                     {segment.Origin} → {segment.Destination}
-  //                   </span>
-  //                   <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded-full text-xs font-medium">
-  //                     {segment.Carrier} {segment.FlightNumber}
-  //                   </span>
-  //                 </div>
-  //                 <div className="flex items-center text-xs text-gray-600 space-x-3">
-  //                   <div className="flex items-center">
-  //                     <Clock className="w-3 h-3 mr-1" />
-  //                     <span>
-  //                       {new Date(segment.DepartureTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-  //                     </span>
-  //                   </div>
-  //                   <div className="flex items-center">
-  //                     <Calendar className="w-3 h-3 mr-1" />
-  //                     <span>{new Date(segment.DepartureTime).toLocaleDateString()}</span>
-  //                   </div>
-  //                 </div>
-  //               </div>
-  //             ))}
-  //           </div>
-  //         )}
-
-  //         {/* Return Flight */}
-  //         {returnFlights?.airSegments?.length > 0 && (
-  //           <div className="bg-white/80 rounded-lg p-4 border border-blue-100">
-  //             <h4 className="font-semibold text-blue-800 mb-3 flex items-center">
-  //               <div className="w-2 h-2 bg-orange-500 rounded-full mr-2"></div>
-  //               Return Flight
-  //             </h4>
-  //             {returnFlights.airSegments.map((segment, idx) => (
-  //               <div key={idx} className="mb-3 last:mb-0">
-  //                 <div className="flex justify-between items-center mb-1">
-  //                   <span className="font-medium text-base">
-  //                     {segment.Origin} → {segment.Destination}
-  //                   </span>
-  //                   <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded-full text-xs font-medium">
-  //                     {segment.Carrier} {segment.FlightNumber}
-  //                   </span>
-  //                 </div>
-  //                 <div className="flex items-center text-xs text-gray-600 space-x-3">
-  //                   <div className="flex items-center">
-  //                     <Clock className="w-3 h-3 mr-1" />
-  //                     <span>
-  //                       {new Date(segment.DepartureTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-  //                     </span>
-  //                   </div>
-  //                   <div className="flex items-center">
-  //                     <Calendar className="w-3 h-3 mr-1" />
-  //                     <span>{new Date(segment.DepartureTime).toLocaleDateString()}</span>
-  //                   </div>
-  //                 </div>
-  //               </div>
-  //             ))}
-  //           </div>
-  //         )}
-  //       </div>
-
-  //       <div className="mt-4 bg-white/50 rounded-lg p-3">
-  //         <div className="flex items-center justify-between">
-  //           <div className="flex items-center">
-  //             <Users className="w-4 h-4 text-blue-600 mr-2" />
-  //             <span className="font-medium text-blue-800 text-sm">
-  //               {travelers.adults} Adult{travelers.adults > 1 ? "s" : ""}
-  //               {travelers.children > 0 && `, ${travelers.children} Child${travelers.children > 1 ? "ren" : ""}`}
-  //               {travelers.infants > 0 && `, ${travelers.infants} Infant${travelers.infants > 1 ? "s" : ""}`}
-  //             </span>
-  //           </div>
-  //           <div className="text-right">
-  //             <div className="text-xl font-semibold text-blue-900">₹{flightTotal.toLocaleString()}</div>
-  //             <div className="text-xs text-blue-600">Base Fare</div>
-  //           </div>
-  //         </div>
-  //       </div>
-  //     </div>
-
-  //     {/* Traveler Details Card  border border-amber-200*/}
-  //     <div className="rounded-xl shadow-md p-6 bg-gradient-to-br from-amber-50 to-orange-100 ">
-  //       <div className="flex justify-between items-center mb-4">
-  //         <h3 className="text-xl font-semibold text-amber-900 flex items-center">
-  //           <div className="bg-amber-500 p-2 rounded-full mr-3">
-  //             <UserCircle className="w-5 h-5 text-white" />
-  //           </div>
-  //           Traveler Details
-  //         </h3>
-  //         <button
-  //           onClick={editTravelerDetails}
-  //           className="flex items-center bg-amber-500 hover:bg-amber-600 text-white px-3 py-1 rounded-lg transition-colors text-sm"
-  //         >
-  //           <Edit className="w-3 h-3 mr-1" />
-  //           Edit
-  //         </button>
-  //       </div>
-
-  //       <div className="space-y-4">
-  //         {/* Adults */}
-  //         {savedTravelerDetails?.adults?.length > 0 && (
-  //           <div className="bg-white/80 rounded-lg p-4 border border-amber-100">
-  //             <h4 className="font-semibold text-amber-800 mb-3 flex items-center">
-  //               <div className="w-6 h-6 rounded-full bg-amber-200 text-amber-800 flex items-center justify-center mr-2 text-xs font-semibold">
-  //                 A
-  //               </div>
-  //               Adults ({savedTravelerDetails.adults.length})
-  //             </h4>
-  //             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-  //               {savedTravelerDetails.adults.map((adult, index) => (
-  //                 <div key={index} className="bg-white rounded-md p-3 border border-amber-50">
-  //                   <div className="flex items-center justify-between mb-1">
-  //                     <span className="font-medium text-gray-800 text-base">
-  //                       {adult.firstName} {adult.lastName}
-  //                     </span>
-  //                     <span className="text-xs bg-amber-200 text-amber-800 px-2 py-1 rounded-full">
-  //                       Adult {index + 1}
-  //                     </span>
-  //                   </div>
-  //                   <div className="text-xs text-gray-600 space-y-1">
-  //                     <div className="flex items-center">
-  //                       <Calendar className="w-3 h-3 mr-1" />
-  //                       DOB: {adult.dob}
-  //                     </div>
-  //                     {adult.passportNumber && (
-  //                       <div className="flex items-center">
-  //                         <Briefcase className="w-3 h-3 mr-1" />
-  //                         Passport: {adult.passportNumber}
-  //                       </div>
-  //                     )}
-  //                   </div>
-  //                 </div>
-  //               ))}
-  //             </div>
-  //           </div>
-  //         )}
-
-  //         {/* Children */}
-  //         {savedTravelerDetails?.children?.length > 0 && (
-  //           <div className="bg-white/80 rounded-lg p-4 border border-sky-100">
-  //             <h4 className="font-semibold text-sky-800 mb-3 flex items-center">
-  //               <div className="w-6 h-6 rounded-full bg-sky-200 text-sky-800 flex items-center justify-center mr-2 text-xs font-semibold">
-  //                 C
-  //               </div>
-  //               Children ({savedTravelerDetails.children.length})
-  //             </h4>
-  //             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-  //               {savedTravelerDetails.children.map((child, index) => (
-  //                 <div key={index} className="bg-white rounded-md p-3 border border-sky-50">
-  //                   <div className="flex items-center justify-between mb-1">
-  //                     <span className="font-medium text-gray-800 text-base">
-  //                       {child.firstName} {child.lastName}
-  //                     </span>
-  //                     <span className="text-xs bg-sky-200 text-sky-800 px-2 py-1 rounded-full">
-  //                       Child {index + 1}
-  //                     </span>
-  //                   </div>
-  //                   <div className="text-xs text-gray-600 space-y-1">
-  //                     <div className="flex items-center">
-  //                       <Calendar className="w-3 h-3 mr-1" />
-  //                       DOB: {child.dob}
-  //                     </div>
-  //                     {child.age && (
-  //                       <div className="flex items-center">
-  //                         <User className="w-3 h-3 mr-1" />
-  //                         Age: {child.age}
-  //                       </div>
-  //                     )}
-  //                     {child.passportNumber && (
-  //                       <div className="flex items-center">
-  //                         <Briefcase className="w-3 h-3 mr-1" />
-  //                         Passport: {child.passportNumber}
-  //                       </div>
-  //                     )}
-  //                   </div>
-  //                 </div>
-  //               ))}
-  //             </div>
-  //           </div>
-  //         )}
-
-  //         {/* Infants */}
-  //         {savedTravelerDetails?.infants?.length > 0 && (
-  //           <div className="bg-white/80 rounded-lg p-4 border border-purple-100">
-  //             <h4 className="font-semibold text-purple-800 mb-3 flex items-center">
-  //               <div className="w-6 h-6 rounded-full bg-purple-200 text-purple-800 flex items-center justify-center mr-2 text-xs font-semibold">
-  //                 I
-  //               </div>
-  //               Infants ({savedTravelerDetails.infants.length})
-  //             </h4>
-  //             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-  //               {savedTravelerDetails.infants.map((infant, index) => (
-  //                 <div key={index} className="bg-white rounded-md p-3 border border-purple-50">
-  //                   <div className="flex items-center justify-between mb-1">
-  //                     <span className="font-medium text-gray-800 text-base">
-  //                       {infant.firstName} {infant.lastName}
-  //                     </span>
-  //                     <span className="text-xs bg-purple-200 text-purple-800 px-2 py-1 rounded-full">
-  //                       Infant {index + 1}
-  //                     </span>
-  //                   </div>
-  //                   <div className="text-xs text-gray-600 space-y-1">
-  //                     <div className="flex items-center">
-  //                       <Calendar className="w-3 h-3 mr-1" />
-  //                       DOB: {infant.dob}
-  //                     </div>
-  //                     {infant.passportNumber && (
-  //                       <div className="flex items-center">
-  //                         <Briefcase className="w-3 h-3 mr-1" />
-  //                         Passport: {infant.passportNumber}
-  //                       </div>
-  //                     )}
-  //                   </div>
-  //                 </div>
-  //               ))}
-  //             </div>
-  //           </div>
-  //         )}
-
-  //         {/* Contact Information */}
-  //         <div className="bg-white/80 rounded-lg p-4 border border-blue-100">
-  //           <h4 className="font-semibold text-blue-800 mb-3 flex items-center">
-  //             <div className="w-6 h-6 rounded-full bg-blue-200 text-blue-800 flex items-center justify-center mr-2 text-xs font-semibold">
-  //               @
-  //             </div>
-  //             Contact Information
-  //           </h4>
-  //           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-  //             <div className="bg-white rounded-md p-3 border border-blue-50">
-  //               <div className="flex items-center mb-1">
-  //                 <Mail className="w-3 h-3 text-blue-600 mr-1" />
-  //                 <span className="font-medium text-gray-700">Email:</span>
-  //               </div>
-  //               <div className="text-gray-600">{savedTravelerDetails.contact?.email}</div>
-  //             </div>
-  //             <div className="bg-white rounded-md p-3 border border-blue-50">
-  //               <div className="flex items-center mb-1">
-  //                 <Phone className="w-3 h-3 text-green-600 mr-1" />
-  //                 <span className="font-medium text-gray-700">Phone:</span>
-  //               </div>
-  //               <div className="text-gray-600">{savedTravelerDetails.contact?.phone}</div>
-  //             </div>
-  //             <div className="md:col-span-2 bg-white rounded-md p-3 border border-blue-50">
-  //               <div className="flex items-center mb-1">
-  //                 <MapPin className="w-3 h-3 text-purple-600 mr-1" />
-  //                 <span className="font-medium text-gray-700">Address:</span>
-  //               </div>
-  //               <div className="text-gray-600">
-  //                 {savedTravelerDetails.contact?.addressLine}, {savedTravelerDetails.contact?.city},{" "}
-  //                 {savedTravelerDetails.contact?.state} {savedTravelerDetails.contact?.postalCode},{" "}
-  //                 {savedTravelerDetails.contact?.country}
-  //               </div>
-  //             </div>
-  //             {savedTravelerDetails.contact?.gstNumber && (
-  //               <div className="md:col-span-2 bg-white rounded-md p-3 border border-blue-50">
-  //                 <div className="flex items-center mb-1">
-  //                   <Briefcase className="w-3 h-3 text-amber-600 mr-1" />
-  //                   <span className="font-medium text-gray-700">GST Number:</span>
-  //                 </div>
-  //                 <div className="text-gray-600">{savedTravelerDetails.contact.gstNumber}</div>
-  //               </div>
-  //             )}
-  //           </div>
-  //         </div>
-  //       </div>
-  //     </div>
-
-  //     {/* Seat Selection Card border border-green-200*/}
-  //     <div className=" rounded-xl shadow-md p-6 bg-gradient-to-br from-green-50 to-emerald-100  ">
-  //       <div className="flex justify-between items-center mb-4">
-  //         <h3 className="text-xl font-semibold text-green-900 flex items-center">
-  //           <div className="bg-green-500 p-2 rounded-full mr-3">
-  //             <Armchair className="w-5 h-5 text-white" />
-  //           </div>
-  //           Seat Selection
-  //         </h3>
-  //         <button
-  //           onClick={() => navigateToSeatSelection()}
-  //           className="flex items-center bg-green-500 hover:bg-green-600 text-white px-3 py-1 rounded-lg transition-colors text-sm"
-  //         >
-  //           {totalSelectedSeats > 0 ? (
-  //             <>
-  //               <Edit className="w-3 h-3 mr-1" />
-  //               Edit
-  //             </>
-  //           ) : (
-  //             <>
-  //               <Armchair className="w-3 h-3 mr-1" />
-  //               Choose
-  //             </>
-  //           )}
-  //         </button>
-  //       </div>
-
-  //       {totalSelectedSeats > 0 ? (
-  //         <div className="space-y-3">
-  //           <div className="bg-white/80 rounded-lg p-4 border border-green-100">
-  //             <div className="flex items-center justify-between mb-3">
-  //               <span className="text-green-800 font-semibold text-base flex items-center">
-  //                 <CheckCircle2 className="w-4 h-4 mr-2" />
-  //                 {totalSelectedSeats} seats selected
-  //               </span>
-  //               <span className="text-xl font-semibold text-green-900">₹{seatsTotal.toLocaleString()}</span>
-  //             </div>
-
-  //             {Object.keys(selectedSeats).map((segmentId) => {
-  //               const segmentSeats = selectedSeats[segmentId];
-  //               if (!segmentSeats || segmentSeats.length === 0) return null;
-
-  //               const firstSeat = segmentSeats[0];
-  //               const flightInfo = firstSeat.segmentInfo || {};
-
-  //               return (
-  //                 <div key={segmentId} className="bg-white rounded-md p-3 border border-green-50 mb-3 last:mb-0">
-  //                   <div className="flex items-center justify-between mb-2">
-  //                     <div className="flex items-center">
-  //                       <Plane className="w-3 h-3 text-green-600 mr-1" />
-  //                       <span className="font-medium text-green-800 text-sm">
-  //                         {flightInfo.origin} → {flightInfo.destination}
-  //                       </span>
-  //                     </div>
-  //                     <span className="bg-green-100 text-green-800 px-2 py-1 rounded-full text-xs font-medium">
-  //                       {flightInfo.carrier} {flightInfo.flightNumber}
-  //                     </span>
-  //                   </div>
-  //                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-  //                     {segmentSeats.map((seat, idx) => (
-  //                       <div key={idx} className="flex justify-between items-center bg-green-50 rounded-md p-2">
-  //                         <div className="flex items-center">
-  //                           <div className="w-6 h-6 bg-green-200 rounded-full flex items-center justify-center mr-2">
-  //                             <User className="w-3 h-3 text-green-700" />
-  //                           </div>
-  //                           <div>
-  //                             <div className="font-medium text-gray-800 text-sm">{seat.passengerName}</div>
-  //                             <div className="text-xs text-gray-600">Seat {seat.seatNumber}</div>
-  //                           </div>
-  //                         </div>
-  //                         <span className="font-semibold text-green-700 text-sm">₹{seat.price}</span>
-  //                       </div>
-  //                     ))}
-  //                   </div>
-  //                 </div>
-  //               );
-  //             })}
-  //           </div>
-  //         </div>
-  //       ) : (
-  //         <div className="bg-white/80 rounded-lg p-4 border border-green-100 text-center">
-  //           <Armchair className="w-12 h-12 text-green-400 mx-auto mb-2" />
-  //           <h4 className="font-semibold text-green-800 mb-1">No seats selected</h4>
-  //           <p className="text-green-600 text-sm mb-3">
-  //             Select your preferred seats for a better travel experience.
-  //           </p>
-  //           <button
-  //             className="bg-green-500 hover:bg-green-600 text-white font-medium py-2 px-4 rounded-lg transition-colors text-sm"
-  //             onClick={() => navigateToSeatSelection()}
-  //           >
-  //             Select Seats
-  //           </button>
-  //         </div>
-  //       )}
-  //     </div>
-
-  //     {/* Add-ons Card  border border-purple-200*/}
-  //     <div className="rounded-xl shadow-md p-6 bg-gradient-to-br from-purple-50 to-pink-100">
-  //       <div className="flex justify-between items-center mb-4">
-  //         <h3 className="text-xl font-semibold text-purple-900 flex items-center">
-  //           <div className="bg-purple-500 p-2 rounded-full mr-3">
-  //             <ShoppingBag className="w-5 h-5 text-white" />
-  //           </div>
-  //           Add-ons & Extras
-  //         </h3>
-  //         <button
-  //           onClick={navigateToAddOns}
-  //           className="flex items-center bg-purple-500 hover:bg-purple-600 text-white px-3 py-1 rounded-lg transition-colors text-sm"
-  //         >
-  //           {totalAddOnsSelected > 0 ? (
-  //             <>
-  //               <Edit className="w-3 h-3 mr-1" />
-  //               Edit
-  //             </>
-  //           ) : (
-  //             <>
-  //               <ShoppingBag className="w-3 h-3 mr-1" />
-  //               Choose
-  //             </>
-  //           )}
-  //         </button>
-  //       </div>
-
-  //       {totalAddOnsSelected > 0 ? (
-  //         <div className="space-y-3">
-  //           <div className="bg-white/80 rounded-lg p-4 border border-purple-100">
-  //             <div className="flex items-center justify-between mb-3">
-  //               <span className="text-purple-800 font-semibold text-base flex items-center">
-  //                 <CheckCircle2 className="w-4 h-4 mr-2" />
-  //                 {totalAddOnsSelected} add-ons selected
-  //               </span>
-  //               {/* {Object.keys(addOns).map((category) => {
-  //               const itemsObj = addOns[category];
-  //               {Object.entries(itemsObj).map(([travelerKey, item]) => ( */}
-  //               <span className="text-xl font-semibold text-purple-900">₹{totalAddons}</span>
-  //               {/* // ₹{stripCurrency(item?.optionalService?.ApproximateTotalPrice)}
-  //               // ))} */}
-  //                 {/* })} */}
-  //             </div>
-
-  //             {Object.keys(addOns).map((category) => {
-  //               if (category === "insurance" && addOns.insurance) {
-  //                 return (
-  //                   <div key={category} className="bg-white rounded-md p-3 border border-purple-50 mb-3 last:mb-0">
-  //                     <div className="flex items-center justify-between mb-1">
-  //                       <div className="flex items-center">
-  //                         <Shield className="w-4 h-4 text-purple-600 mr-1" />
-  //                         <span className="font-medium text-purple-800 text-sm">Travel Insurance</span>
-  //                       </div>
-  //                       <span className="font-semibold text-purple-700 text-sm">₹{addOns.insurance.price}</span>
-  //                     </div>
-  //                     <div className="text-xs text-gray-600">{addOns.insurance.name}</div>
-  //                   </div>
-  //                 );
-  //               }
-  //               const itemsObj = addOns[category];
-  //               if (category !== "seats" && itemsObj && typeof itemsObj === "object" && Object.keys(itemsObj).length > 0) {
-  //                 return (
-  //                   <div key={category} className="bg-white rounded-md p-3 border border-purple-50 mb-3 last:mb-0">
-  //                     <div className="flex items-center mb-2">
-  //                       <Gift className="w-4 h-4 text-purple-600 mr-1" />
-  //                       <span className="font-medium text-purple-800 text-sm capitalize">
-  //                         {category.charAt(0).toUpperCase() + category.slice(1)}
-  //                       </span>
-  //                     </div>
-  //                     <div className="space-y-2">
-  //                       {Object.entries(itemsObj).map(([travelerKey, item]) => (
-  //                         <div key={travelerKey} className="flex justify-between items-center bg-purple-50 rounded-md p-2">
-  //                           <div>
-  //                             <div className="font-medium text-gray-800 text-sm">{item?.optionalService?.['common_v52_0:ServiceInfo']?.['common_v52_0:Description']}</div>
-  //                             {item.passenger && (
-  //                               <div className="text-xs text-gray-600">For: {item.passenger}</div>
-  //                             )}
-  //                           </div>
-  //                           <span className="font-semibold text-purple-700 text-sm">₹{stripCurrency(item?.optionalService?.ApproximateTotalPrice)}</span>
-  //                         </div>
-  //                       ))}
-  //                     </div>
-  //                   </div>
-  //                 );
-  //               }
-  //               return null;
-  //             })}
-  //           </div>
-  //         </div>
-  //       ) : (
-  //         <div className="bg-white/80 rounded-lg p-4 border border-purple-100 text-center">
-  //           <ShoppingBag className="w-12 h-12 text-purple-400 mx-auto mb-2" />
-  //           <h4 className="font-semibold text-purple-800 mb-1">No add-ons selected</h4>
-  //           <p className="text-purple-600 text-sm mb-3">
-  //             Add meals, baggage, or insurance to enhance your trip.
-  //           </p>
-  //           <button
-  //             className="bg-purple-500 hover:bg-purple-600 text-white font-medium py-2 px-4 rounded-lg transition-colors text-sm"
-  //             onClick={navigateToAddOns}
-  //           >
-  //             Browse Add-ons
-  //           </button>
-  //         </div>
-  //       )}
-  //     </div>
-
-  //     {/* Complete Booking Card border border-green-200*/}
-  //     <div className="rounded-xl shadow-md p-6 bg-gradient-to-br from-green-50 to-emerald-100">
-  //       <h3 className="text-xl font-semibold text-green-900 flex items-center mb-4">
-  //         <div className="bg-green-500 p-2 rounded-full mr-3">
-  //           <CheckCircle2 className="w-5 h-5 text-white" />
-  //         </div>
-  //         Complete Your Booking
-  //       </h3>
-
-  //       <div className="bg-white/80 rounded-lg p-4 border border-green-100 mb-4">
-  //         <h4 className="font-semibold text-green-800 mb-2">Booking Summary</h4>
-  //         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-center">
-  //           <div className="bg-white rounded-md p-2 border border-green-50">
-  //             <div className="text-xl font-semibold text-green-700">{travelers.adults + travelers.children}</div>
-  //             <div className="text-xs text-gray-600">Passengers</div>
-  //           </div>
-  //           <div className="bg-white rounded-md p-2 border border-green-50">
-  //             <div className="text-xl font-semibold text-blue-700">{totalSelectedSeats}</div>
-  //             <div className="text-xs text-gray-600">Seats</div>
-  //           </div>
-  //           <div className="bg-white rounded-md p-2 border border-green-50">
-  //             <div className="text-xl font-semibold text-purple-700">{totalAddOnsSelected}</div>
-  //             <div className="text-xs text-gray-600">Add-ons</div>
-  //           </div>
-  //           <div className="bg-white rounded-md p-2 border border-green-50">
-  //             <div className="text-xl font-semibold text-green-700">₹{totalPrice.toLocaleString()}</div>
-  //             <div className="text-xs text-gray-600">Total</div>
-  //           </div>
-  //         </div>
-  //       </div>
-
-  //       {/* <button
-  //         onClick={handleFinalBooking}
-  //         disabled={buttonLoading.completeBooking}
-  //         className={`w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-3 px-6 rounded-lg transition duration-200 flex items-center justify-center text-base ${
-  //           buttonLoading.completeBooking ? "opacity-70 cursor-not-allowed" : ""
-  //         }`}
-  //       >
-  //         {buttonLoading.completeBooking ? (
-  //           <>
-  //             <Loader2 className="animate-spin mr-2 h-5 w-5" />
-  //             Processing...
-  //           </>
-  //         ) : (
-  //           <>
-  //             <CreditCard className="mr-2 w-5 h-5" />
-  //             Pay ₹{totalPrice.toLocaleString()}
-  //           </>
-  //         )}
-  //       </button> */}
-
-  //        <button
-  //             onClick={handleNavigateToPayment}
-  //             disabled={buttonLoading.completeBooking}
-  //             className={`flex items-center justify-center bg-green-600 hover:bg-green-700 text-white font-semibold py-3 px-6 rounded-lg transition-colors text-base w-full md:w-auto ${
-  //               buttonLoading.completeBooking ? "opacity-50 cursor-not-allowed" : ""
-  //             }`}
-  //           >
-  //             {buttonLoading.completeBooking ? (
-  //               <>
-  //                 <Loader2 className="w-5 h-5 mr-2 animate-spin" />
-  //                 Processing...
-  //               </>
-  //             ) : (
-  //               <>
-  //                 <CreditCard className="w-5 h-5 mr-2" />
-  //                 Proceed to Payment
-  //               </>
-  //             )}
-  //           </button>
-
-  //       <div className="mt-3 text-center text-xs text-green-700">
-  //         <Shield className="w-3 h-3 inline mr-1" />
-  //         Secure payment • 24-hour refund
-  //       </div>
-  //     </div>
-  //   </div>
-  // );
   const SummaryCards = () => {
     // Helper function to render flight segments
     const renderFlightSegment = (segment, idx, title) => {
@@ -3561,7 +2096,7 @@ const FlightBookingPage = () => {
               Flight Details
             </h3>
             <div className="bg-blue-500 text-white px-3 py-1 rounded-full text-xs font-medium">
-              {tripType.toUpperCase()}
+              {tripType}
             </div>
           </div>
 
@@ -3740,14 +2275,14 @@ const FlightBookingPage = () => {
                     <Mail className="w-3 h-3 text-blue-600 mr-1" />
                     <span className="font-medium text-gray-700">Email:</span>
                   </div>
-                  <div className="text-gray-600">{savedTravelerDetails.contact?.email}</div>
+                  <div className="text-gray-600">{savedTravelerDetails.contact?.email ? savedTravelerDetails.contact?.email : ''}</div>
                 </div>
                 <div className="bg-white rounded-md p-3 border border-blue-50">
                   <div className="flex items-center mb-1">
                     <Phone className="w-3 h-3 text-green-600 mr-1" />
                     <span className="font-medium text-gray-700">Phone:</span>
                   </div>
-                  <div className="text-gray-600">{savedTravelerDetails.contact?.phone}</div>
+                  <div className="text-gray-600">{savedTravelerDetails.contact?.phone ? savedTravelerDetails.contact?.phone : ''}</div>
                 </div>
                 <div className="md:col-span-2 bg-white rounded-md p-3 border border-blue-50">
                   <div className="flex items-center mb-1">
@@ -3934,7 +2469,9 @@ const FlightBookingPage = () => {
                           </span>
                         </div>
                         <div className="space-y-2">
-                          {Object.entries(itemsObj).map(([travelerKey, item]) => (
+                          {Object.entries(itemsObj).map(([travelerKey, item]) =>{
+                            console.log(item)
+                            return  (
                             <div key={travelerKey} className="flex justify-between items-center bg-purple-50 rounded-md p-2">
                               <div>
                                 <div className="font-medium text-gray-800 text-sm">{item?.optionalService?.['common_v52_0:ServiceInfo']?.['common_v52_0:Description']}</div>
@@ -3944,7 +2481,8 @@ const FlightBookingPage = () => {
                               </div>
                               <span className="font-semibold text-purple-700 text-sm">₹{stripCurrency(item?.optionalService?.ApproximateTotalPrice)}</span>
                             </div>
-                          ))}
+                          )
+                          })}
                         </div>
                       </div>
                     );
@@ -4001,7 +2539,7 @@ const FlightBookingPage = () => {
             </div>
           </div>
 
-          <button
+          {/* <button
             onClick={handleNavigateToPayment}
             disabled={buttonLoading.completeBooking}
             className={`flex items-center justify-center bg-green-600 hover:bg-green-700 text-white font-semibold py-3 px-6 rounded-lg transition-colors text-base w-full md:w-auto ${
@@ -4019,8 +2557,69 @@ const FlightBookingPage = () => {
                 Proceed to Payment
               </>
             )}
+          </button> */}
+
+        <div className="flex justify-between">
+          <button
+            onClick={handlePrevStep}
+            disabled={buttonLoading.prevStep}
+            className={`border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 font-medium py-3 px-6 rounded-lg transition duration-200 flex items-center shadow-sm hover:shadow ${
+              buttonLoading.prevStep ? "opacity-70 cursor-not-allowed" : ""
+            }`}
+          >
+            {buttonLoading.prevStep ? (
+              <>
+                <Loader2 className="animate-spin mr-2 h-4 w-4" />
+                Loading...
+              </>
+            ) : (
+              <>
+                <ChevronLeft className="mr-2 w-5 h-5" />
+                Back
+              </>
+            )}
           </button>
 
+          <button
+            onClick={handleNavigateAddMarkUpPage}
+            disabled={buttonLoading.completeBooking}
+            className={`flex items-center justify-center bg-purple-600 hover:bg-purple-700 text-white font-semibold py-3 px-6 rounded-lg transition-colors text-base ${
+              buttonLoading.completeBooking ? "opacity-50 cursor-not-allowed" : ""
+            }`}
+          >
+            {buttonLoading.completeBooking ? (
+              <>
+                <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+                Processing...
+              </>
+            ) : (
+              <>
+                <Plus className="w-5 h-5 mr-2" />
+                Add Markup
+              </>
+            )}
+          </button>
+
+          <button
+            onClick={handleNavigateToPayment}
+            disabled={buttonLoading.completeBooking}
+            className={`flex items-center justify-center bg-green-600 hover:bg-green-700 text-white font-semibold py-3 px-6 rounded-lg transition-colors text-base ${
+              buttonLoading.completeBooking ? "opacity-50 cursor-not-allowed" : ""
+            }`}
+          >
+            {buttonLoading.completeBooking ? (
+              <>
+                <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+                Processing...
+              </>
+            ) : (
+              <>
+                <CreditCard className="w-5 h-5 mr-2" />
+                Proceed to Payment
+              </>
+            )}
+          </button>
+        </div>
           <div className="mt-3 text-center text-xs text-green-700">
             <Shield className="w-3 h-3 inline mr-1" />
             Secure payment • 24-hour refund
@@ -4029,6 +2628,7 @@ const FlightBookingPage = () => {
       </div>
     );
   };
+
   return (
     <div className="min-h-screen bg-gray-50 mt-24">
       {/* Success Message */}
@@ -4424,7 +3024,7 @@ const FlightBookingPage = () => {
               <div className="bg-white rounded-lg shadow-lg p-8 mb-6 border border-gray-100">
                 <h2 className="text-2xl font-bold mb-6 text-gray-800 flex items-center">
                   <div className="bg-blue-600 text-white rounded-full w-10 h-10 inline-flex items-center justify-center mr-3 shadow-md">
-                    <CheckCircle2 className="w-5 h-5" />
+                    <CheckCircle2 className="w-5 h-5"/>
                   </div>
                   Booking Summary
                 </h2>
@@ -4877,7 +3477,6 @@ const FlightBookingPage = () => {
           </div>
         </div>
       )}
-
     </div>
   )
 }

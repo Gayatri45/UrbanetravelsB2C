@@ -34,7 +34,7 @@ function CooperateProductions() {
 
     const fetchProductions = async () => {
       try {
-        const url = `${API_URL}/api/cooperate/productions?cooperateUniqueKey=${cooperateUniqueKey}`
+        const url = `${API_URL}/cooperate/productions?cooperateUniqueKey=${cooperateUniqueKey}`
         console.log(`Sending request to: ${url}`)
         const config = {
           headers: {

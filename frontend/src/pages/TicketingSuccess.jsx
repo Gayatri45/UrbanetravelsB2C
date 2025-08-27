@@ -747,6 +747,7 @@ const TicketingSuccess = () => {
             const data = recordData[locatorCode] || {}
             const { airReservations = [], bookingTravelers = [], airlinepnr = "N/A", formOfPayment = null, optionalServices = [], optionalServiceTotal = null, isCancelled = false, isCancelling = false } = data
 
+            console.log(airReservations)
             return bookingTravelers.map((traveler, travelerIndex) => {
               const segments = airReservations.reduce((acc, reservation) => {
                 const reservationSegments = Array.isArray(reservation?.["air:AirSegment"])
@@ -961,7 +962,7 @@ const TicketingSuccess = () => {
                         <h3 className="text-2xl font-bold text-slate-800">Pricing Details</h3>
                       </div>
 
-                      <div className="grid md:grid-cols-3 gap-6">
+                      {/* <div className="grid md:grid-cols-3 gap-6">
                         <div className="bg-white rounded-xl p-4 border border-emerald-200">
                           <p className="text-sm text-slate-500 mb-1">Base Price</p>
                           <p className="text-xl font-bold text-slate-800">
@@ -980,7 +981,88 @@ const TicketingSuccess = () => {
                             {airReservations[0]?.["air:AirPricingInfo"]?.TotalPrice || "N/A"}
                           </p>
                         </div>
+                      </div> */}
+
+                       <div className="grid md:grid-cols-3 gap-6">
+                        {/* <div className="bg-white rounded-xl p-4 border border-emerald-200">
+                          <p className="text-sm text-slate-500 mb-1">Base Price</p>
+                          <p className="text-xl font-bold text-slate-800">
+                            {`INR${airReservations.reduce((sum, reservation) => {
+                              const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"])
+                                ? reservation["air:AirPricingInfo"]
+                                : reservation?.["air:AirPricingInfo"]
+                                  ? [reservation["air:AirPricingInfo"]]
+                                  : [];
+                              return sum + pricingInfos.reduce((acc, pricing) => acc + (parseFloat(pricing?.BasePrice?.replace("INR", "")) || 0), 0);
+                            }, 0).toFixed(2)}`}
+                          </p>
+                        </div>
+                        <div className="bg-white rounded-xl p-4 border border-emerald-200">
+                          <p className="text-sm text-slate-500 mb-1">Taxes & Fees</p>
+                          <p className="text-xl font-bold text-slate-800">
+                            {`INR${airReservations.reduce((sum, reservation) => {
+                              const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"])
+                                ? reservation["air:AirPricingInfo"]
+                                : reservation?.["air:AirPricingInfo"]
+                                  ? [reservation["air:AirPricingInfo"]]
+                                  : [];
+                              return sum + pricingInfos.reduce((acc, pricing) => acc + (parseFloat(pricing?.Taxes?.replace("INR", "")) || 0), 0);
+                            }, 0).toFixed(2)}`}
+                          </p>
+                        </div>
+                        <div className="bg-white rounded-xl p-4 border border-emerald-200">
+                          <p className="text-sm text-slate-500 mb-1">Total Amount</p>
+                          <p className="text-2xl font-bold text-emerald-600">
+                            {`INR${airReservations.reduce((sum, reservation) => {
+                              const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"])
+                                ? reservation["air:AirPricingInfo"]
+                                : reservation?.["air:AirPricingInfo"]
+                                  ? [reservation["air:AirPricingInfo"]]
+                                  : [];
+                              return sum + pricingInfos.reduce((acc, pricing) => acc + (parseFloat(pricing?.TotalPrice?.replace("INR", "")) || 0), 0);
+                            }, 0).toFixed(2)}`}
+                          </p>
+                        </div> */}
+
+                      {/* Find pricing info for the current traveler's passenger type */}
+                        {(() => {
+                          const travelerType = traveler?.TravelerType || "ADT"; // Default to ADT if not specified
+                          let pricingInfo = null;
+                          for (const reservation of airReservations) {
+                            const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"])
+                              ? reservation["air:AirPricingInfo"]
+                              : reservation?.["air:AirPricingInfo"]
+                                ? [reservation["air:AirPricingInfo"]]
+                                : [];
+                            pricingInfo = pricingInfos.find(p => p?.['air:PassengerType'].Code === travelerType);
+                            // console.log(pricingInfo)
+                            if (pricingInfo) break; // Found the matching pricing info
+                          }
+                          return (
+                            <>
+                              <div className="bg-white rounded-xl p-4 border border-emerald-200">
+                                <p className="text-sm text-slate-500 mb-1">Base Price</p>
+                                <p className="text-xl font-bold text-slate-800">
+                                  {pricingInfo?.BasePrice || "INR0.00"}
+                                </p>
+                              </div>
+                              <div className="bg-white rounded-xl p-4 border border-emerald-200">
+                                <p className="text-sm text-slate-500 mb-1">Taxes & Fees</p>
+                                <p className="text-xl font-bold text-slate-800">
+                                  {pricingInfo?.Taxes || "INR0.00"}
+                                </p>
+                              </div>
+                              <div className="bg-white rounded-xl p-4 border border-emerald-200">
+                                <p className="text-sm text-slate-500 mb-1">Total Amount</p>
+                                <p className="text-2xl font-bold text-emerald-600">
+                                  {pricingInfo?.TotalPrice || "INR0.00"}
+                                </p>
+                              </div>
+                            </>
+                          );
+                        })()}
                       </div>
+               
                     </div>
 
                     {optionalServices.length > 0 && (

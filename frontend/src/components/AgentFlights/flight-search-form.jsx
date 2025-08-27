@@ -57,13 +57,13 @@ export default function FlightSearchForm() {
     connecting: true,
     bookingClass: "Economy",
     multiCity: [
-      // {
-      //   origin: "",
-      //   destination: "",
-      //   departureDate: new Date(),
-      //   originAirport: null,
-      //   destinationAirport: null,
-      // },
+      {
+        origin: "",
+        destination: "",
+        departureDate: new Date(),
+        originAirport: null,
+        destinationAirport: null,
+      },
     ]
   });
 

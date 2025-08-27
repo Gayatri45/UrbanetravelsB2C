@@ -1,7 +1,7 @@
 "use client"
 import { useState, useEffect } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
-import { CreditCard, Wallet, CheckCircle2, AlertCircle, Loader2 } from "lucide-react"
+import { CreditCard, Wallet, CheckCircle2, AlertCircle, Loader2, ChevronLeft } from "lucide-react"
 import {
   createReservation,
   saveCreateReservation,
@@ -13,7 +13,7 @@ import {
   AirTicketingReq,
   EmdIssuanceReq,
   saveRequestLogId
-} from "../api/api" // Adjust the path as needed
+} from "../../api/api" // Adjust the path as needed
 
 // Mock API function to simulate wallet payment processing
 const processWalletPayment = async (totalPrice, walletBalance) => {
@@ -511,6 +511,107 @@ const PaymentGatewayPage = () => {
     }
   }, [totalPrice, data, passengerDetails])
 
+  // const handlePrev = () => {
+  //   // Set flags in sessionStorage to indicate we're returning from payment
+  //   sessionStorage.setItem("returnedFromPayment", "true")
+  //   sessionStorage.setItem("paymentAttempted", "true")
+  //   sessionStorage.setItem("showSummaryView", "true")
+  //   sessionStorage.setItem("step", 4)
+  //   // Preserve all the current booking data
+  //   const bookingData = {
+  //     data,
+  //     passengerDetails,
+  //     totalPrice,
+  //     traceId,
+  //     seatsSkipped,
+  //     addOnsSkipped,
+  //     selectedSeats,
+  //     alloptionalServicesBaggage,
+  //      // Flag to show summary cards directly
+  //   }
+
+  //   console.log(bookingData)
+  //   sessionStorage.setItem("preservedBookingData", JSON.stringify(bookingData))
+
+  //   // Navigate back to flight booking page
+  //   navigate("/travelerDetails", {
+  //     state: {
+  //       returnFromPayment: true,
+  //       showSummaryView: true,
+  //       ...bookingData,
+  //     },
+  //   })
+  // }
+
+  // const handlePrevStep = () => {
+
+  //   setCurrentStep(4)
+  //   setShowSummaryView(true);
+  //   navigate("/travelerDetails?step=4")
+  
+  //   // setButtonLoading((prev) => ({ ...prev, prevStep: true }));
+
+  //   // if (showSummaryView && currentStep === 4) {
+  //   //   // If in summary view, go back to Add-ons (step 4) if not skipped, else to Seat Selection (step 3)
+  //   //   setShowSummaryView(false);
+  //   //   if (addOnsSkipped) {
+  //   //     setCurrentStep(3); // Go to Seat Selection if add-ons were skipped
+  //   //     if (seatsSkipped) {
+  //   //       setCurrentStep(2); // Go to Traveler Details if both add-ons and seats were skipped
+  //   //     }
+  //   //   } else {
+  //   //     setCurrentStep(4); // Go to Add-ons
+  //   //   }
+  //   // } else if (showSeatModal) {
+  //   //   // If seat modal is open, close it and stay on step 2
+  //   //   setShowSeatModal(false);
+  //   //   setCurrentStep(2);
+  //   // } else if (showAddOnsModal) {
+  //   //   // If add-ons modal is open, close it and go to step 2 (Traveler Details) or 3 (Seat Selection)
+  //   //   setShowAddOnsModal(false);
+  //   //   setCurrentStep(seatsSkipped ? 2 : 3);
+  //   // } else {
+  //   //   // Default case: go to previous step, but not below step 1
+  //   //   setCurrentStep((prev) => Math.max(prev - 1, 1));
+  //   // }
+  //   // setTimeout(() => {
+  //   //   setButtonLoading((prev) => ({ ...prev, prevStep: false }));
+  //   // }, 500);
+  // };
+
+    // <CHANGE> Enhanced navigation back to flight booking with proper state preservation
+  const handlePrevStep = () => {
+    // Set flags in sessionStorage to indicate we're returning from payment
+    sessionStorage.setItem("returnedFromPayment", "true")
+    sessionStorage.setItem("paymentAttempted", "true")
+    sessionStorage.setItem("showSummaryView", "true")
+    sessionStorage.setItem("step", "4")
+    
+    // Preserve all the current booking data
+    const paymentData = {
+      data,
+      passengerDetails,
+      totalPrice,
+      traceId,
+      seatsSkipped,
+      addOnsSkipped,
+      selectedSeats,
+      alloptionalServicesBaggage,
+    }
+
+    console.log(paymentData)
+    sessionStorage.setItem("preservedBookingData", JSON.stringify(paymentData))
+
+    // Navigate back to flight booking page with step=4 and summary view
+    navigate("/reviewmarkupPage", {
+      state: {
+        returnFromPayment: true,
+        showSummaryView: true,
+        bookingData: paymentData,
+      },
+    })
+  }
+
   return (
     <div className="min-h-screen bg-gray-100">
       <div className="container mx-auto px-4 py-8 max-w-4xl">
@@ -530,6 +631,27 @@ const PaymentGatewayPage = () => {
             {error}
           </div>
         )}
+
+       <div className="flex justify-between">
+          <button
+            onClick={handlePrevStep}
+            // disabled={buttonLoading.prevStep}
+            className={`border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 font-medium py-3 px-6 rounded-lg transition duration-200 flex items-center shadow-sm hover:shadow 
+            `}
+          >
+            {/* {buttonLoading.prevStep ? (
+              <>
+                <Loader2 className="animate-spin mr-2 h-4 w-4" />
+                Loading...
+              </>
+            ) : ( */}
+              <>
+                <ChevronLeft className="mr-2 w-5 h-5" />
+                Back
+              </>
+            {/* )} */}
+          </button>         
+        </div>
         <div className="bg-white rounded-xl shadow-md p-6">
           <div className="mb-6">
             <h2 className="text-xl font-semibold text-gray-800 mb-4">Payment Summary</h2>
@@ -621,6 +743,8 @@ const PaymentGatewayPage = () => {
 }
 
 export default PaymentGatewayPage
+
+
 
 
 // Mock API function to simulate wallet payment processing

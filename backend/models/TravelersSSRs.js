@@ -19,7 +19,7 @@ const TravelersSSRs = agentsequelize.define('TravelersSSRs', {
   },
   agentId: {
     type: DataTypes.INTEGER,
-    allowNull: false,
+    allowNull: true,
     references: {
       model: Agents,
       key: 'agentId',
@@ -27,7 +27,7 @@ const TravelersSSRs = agentsequelize.define('TravelersSSRs', {
   },
   agentUniqueKey: {
     type: DataTypes.STRING,
-    allowNull: false,
+    allowNull: true,
   },
   corporateId: {
     type: DataTypes.INTEGER,

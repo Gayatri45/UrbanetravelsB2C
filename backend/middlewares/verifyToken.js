@@ -109,11 +109,12 @@ const verifyToken = async (req, res, next) => {
     }
 
     // Ensure role matches the route
-    if (req.originalUrl.includes('/api/cooperate') && role !== 'cooperate') {
-      return res.status(403).json({ 
-        message: 'Forbidden: Cooperate access required', 
-      });
-    }
+    // if (req.originalUrl.includes('/api/cooperate') && role !== 'cooperate') {
+    //   return res.status(403).json({ 
+    //     message: 'Forbidden: Cooperate access required', 
+    //   });
+    // }
+
     if (req.originalUrl.includes('/api/agents') && role !== 'agent') {
       return res.status(403).json({ 
         message: 'Forbidden: Agent access required', 

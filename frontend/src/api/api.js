@@ -356,62 +356,80 @@ export const retriveRecords = async (searchParams) => {
 };
 
 export const saveRequestLogId = async (requestData) => {
-  // console.log("Original requestData:", requestData);
+  // Fetch agent or corporate staff info
+  const agentInfo = JSON.parse(localStorage.getItem("agentInfo") || "null");
+  const cooperateInfo = JSON.parse(localStorage.getItem("cooperateInfo") || "null");
 
-  // Fetch agent data and searchParams from localStorage/sessionStorage
-  const agentInfo = JSON.parse(localStorage.getItem('agentInfo')) || {};
-
-  // console.log(agentInfo)
-
-  // Validate agent data
-  if (!agentInfo.agentId || !agentInfo.agentUniqueKey || !agentInfo.orgName) {
-    console.error("Missing agent data in localStorage:", agentInfo);
-    throw new Error("Agent data is incomplete in localStorage");
-  }
-
-  // Validate searchParams
+  // Validate requestData
   if (!requestData) {
     console.error("Missing searchParams in sessionStorage:", requestData);
     throw new Error("searchParams is missing in sessionStorage");
   }
 
-  // Merge agent data and searchParams into requestData
-  const updatedRequestData = {
-    ...requestData,
-    agentInfo: {
+  let updatedRequestData = { ...requestData };
+
+  if (agentInfo) {
+    if (!agentInfo.agentId || !agentInfo.agentUniqueKey || !agentInfo.orgName) {
+      console.error("Missing agent data in localStorage:", agentInfo);
+      throw new Error("Agent data is incomplete in localStorage");
+    }
+
+    updatedRequestData.agentInfo = {
       agentId: agentInfo.agentId,
       agentUniqueKey: agentInfo.agentUniqueKey,
       orgName: agentInfo.orgName,
-    },
-  };
+    };
+  } else if (cooperateInfo) {
+    if (!cooperateInfo.id || !cooperateInfo.cooperateUniqueKey || !cooperateInfo.email) {
+      console.error("Missing Corporate Staff data in localStorage:", cooperateInfo);
+      throw new Error("Corporate data is incomplete in localStorage");
+    }
+
+    updatedRequestData.corporateInfo = {
+      corporateId: cooperateInfo.id,
+      cooperateUniqueKey: cooperateInfo.cooperateUniqueKey,
+      email: cooperateInfo.email,
+    };
+  } else {
+    throw new Error("Neither agentInfo nor cooperateInfo found in localStorage");
+  }
+
+  console.log(updatedRequestData)
   try {
     const response = await axios.post(`${API_URL}/saveSearchRequest`, updatedRequestData, {
-      headers: { 'Content-Type': 'application/json' },
+      headers: { "Content-Type": "application/json" },
     });
-    // console.log("saveSearchRequest response:", response);
     return response;
   } catch (error) {
-    console.error(
-      'API error in createReservation:',
-      error.response?.data || error.message
-    );
+    console.error("API error in saveRequestLogId:", error.response?.data || error.message);
     throw error;
   }
 };
 
 export const createReservation = async (requestData) => {
-  // console.log("Original requestData:", requestData);
-
-  // Fetch agent data and searchParams from localStorage/sessionStorage
-  const agentInfo = JSON.parse(localStorage.getItem('agentInfo')) || {};
-  const flights = JSON.parse(sessionStorage.getItem('flightSearchData'));
+  // Fetch stored data
+  const agentInfo = JSON.parse(localStorage.getItem("agentInfo") || "null");
+  const corporateInfo = JSON.parse(localStorage.getItem("cooperateInfo") || "null");
+  const flights = JSON.parse(sessionStorage.getItem("flightSearchData") || "null");
   const searchParams = flights?.searchParams;
-  // console.log("fig", searchParams);
 
-  // Validate agent data
-  if (!agentInfo.agentId || !agentInfo.agentUniqueKey || !agentInfo.orgName) {
-    console.error("Missing agent data in localStorage:", agentInfo);
-    throw new Error("Agent data is incomplete in localStorage");
+  // Validate requester identity
+  if (!agentInfo && !corporateInfo) {
+    throw new Error("Missing agentInfo or corporateInfo in localStorage");
+  }
+
+  if (agentInfo) {
+    if (!agentInfo.agentId || !agentInfo.agentUniqueKey || !agentInfo.orgName) {
+      console.error("Missing agent data in localStorage:", agentInfo);
+      throw new Error("Agent data is incomplete in localStorage");
+    }
+  }
+
+  if (corporateInfo) {
+    if (!corporateInfo.id || !corporateInfo.cooperateUniqueKey || !corporateInfo.email) {
+      console.error("Missing Corporate Staff data in localStorage:", corporateInfo);
+      throw new Error("Corporate data is incomplete in localStorage");
+    }
   }
 
   // Validate searchParams
@@ -420,27 +438,39 @@ export const createReservation = async (requestData) => {
     throw new Error("searchParams is missing in sessionStorage");
   }
 
-  // Merge agent data and searchParams into requestData
+  // Build request payload
   const updatedRequestData = {
     ...requestData,
-    agentInfo: {
-      agentId: agentInfo.agentId,
-      agentUniqueKey: agentInfo.agentUniqueKey,
-      agentName: agentInfo.orgName,
-    },
-    searchParams, // Add searchParams to the request
+    ...(agentInfo
+      ? {
+          agentInfo: {
+            agentId: agentInfo.agentId,
+            agentUniqueKey: agentInfo.agentUniqueKey,
+            orgName: agentInfo.orgName, // keep same naming as backend
+          },
+        }
+      : {
+          corporateInfo: {
+            corporateId: corporateInfo.id,
+            cooperateUniqueKey: corporateInfo.cooperateUniqueKey,
+            email: corporateInfo.email,
+          },
+        }),
+    searchParams,
   };
 
-  // console.log("Updated requestData with agentInfo and searchParams:", updatedRequestData);
   try {
-    const response = await axios.post(`${API_URL}/create-reservation`, updatedRequestData, {
-      headers: { 'Content-Type': 'application/json' },
-    });
-    // console.log("Reservation response:", response.data);
+    const response = await axios.post(
+      `${API_URL}/create-reservation`,
+      updatedRequestData,
+      {
+        headers: { "Content-Type": "application/json" },
+      }
+    );
     return response;
   } catch (error) {
     console.error(
-      'API error in createReservation:',
+      "❌ API error in createReservation:",
       error.response?.data || error.message
     );
     throw error;
@@ -448,48 +478,62 @@ export const createReservation = async (requestData) => {
 };
 
 export const saveCreateReservation = async (requestData) => {
-  // console.log("Original requestData:", requestData);
+  // Fetch stored data
+  const agentInfo = JSON.parse(localStorage.getItem("agentInfo") || "null");
+  const corporateInfo = JSON.parse(localStorage.getItem("cooperateInfo") || "null");
 
-  // Fetch agent data and searchParams from localStorage/sessionStorage
-  const agentInfo = JSON.parse(localStorage.getItem('agentInfo')) || {};
-  // const flights = JSON.parse(sessionStorage.getItem('flightSearchData'));
-  // const searchParams = flights?.searchParams;
-  // console.log("fig", searchParams);
-
-  // Validate agent data
-  if (!agentInfo.agentId || !agentInfo.agentUniqueKey || !agentInfo.orgName) {
-    console.error("Missing agent data in localStorage:", agentInfo);
-    throw new Error("Agent data is incomplete in localStorage");
+  // Validate requester identity
+  if (!agentInfo && !corporateInfo) {
+    throw new Error("Missing agentInfo or corporateInfo in localStorage");
   }
 
-  // Validate searchParams
-  // if (!searchParams) {
-  //   console.error("Missing searchParams in sessionStorage:", flights);
-  //   throw new Error("searchParams is missing in sessionStorage");
-  // }
+  if (agentInfo) {
+    if (!agentInfo.agentId || !agentInfo.agentUniqueKey || !agentInfo.orgName) {
+      console.error("❌ Missing agent data in localStorage:", agentInfo);
+      throw new Error("Agent data is incomplete in localStorage");
+    }
+  }
 
-  // Merge agent data and searchParams into requestData
+  if (corporateInfo) {
+    if (!corporateInfo.id || !corporateInfo.cooperateUniqueKey || !corporateInfo.email) {
+      console.error("❌ Missing Corporate Staff data in localStorage:", corporateInfo);
+      throw new Error("Corporate data is incomplete in localStorage");
+    }
+  }
+
+  // Merge agent/corporate data into requestData
   const updatedRequestData = {
     ...requestData,
-    agentInfo: {
-      agentId: agentInfo.agentId,
-      agentUniqueKey: agentInfo.agentUniqueKey,
-      orgName: agentInfo.orgName,
-    },
-    // searchParams, // Add searchParams to the request
+    ...(agentInfo
+      ? {
+          agentInfo: {
+            agentId: agentInfo.agentId,
+            agentUniqueKey: agentInfo.agentUniqueKey,
+            orgName: agentInfo.orgName,
+          },
+        }
+      : {
+          corporateInfo: {
+            corporateId: corporateInfo.id,
+            cooperateUniqueKey: corporateInfo.cooperateUniqueKey,
+            email: corporateInfo.email,
+          },
+        }),
   };
 
-  // console.log("Updated requestData with agentInfo and searchParams:", updatedRequestData);
-
+  // Send request
   try {
-    const response = await axios.post(`${API_URL}/saveCreateReservation`, updatedRequestData, {
-      headers: { 'Content-Type': 'application/json' },
-    });
-    // console.log("saveCreateReservation response:", response.data);
+    const response = await axios.post(
+      `${API_URL}/saveCreateReservation`,
+      updatedRequestData,
+      {
+        headers: { "Content-Type": "application/json" },
+      }
+    );
     return response;
   } catch (error) {
     console.error(
-      'API error in createReservation:',
+      "❌ API error in saveCreateReservation:",
       error.response?.data || error.message
     );
     throw error;

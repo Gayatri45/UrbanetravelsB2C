@@ -154,8 +154,8 @@ const getUserBookings = async (req, res) => {
             const AirSegmentIds = booking?.AirSegmentIds || [];
             const FlightTravelersIds = booking?.FlightTravelersIds || [];
             const SSRsIds = booking?.SSRsIds || [];
-            const AirPricingInfoId = booking?.AirPricingInfoId;
-            const OptionalServicesId = booking?.OptionalServicesId;
+            const AirPricingInfoIds = booking?.AirPricingInfoId || [];
+            const OptionalServicesId = booking?.OptionalServicesId || [];
 
             // Air Segments
             const AirSegmentList = await Promise.all(
@@ -254,52 +254,61 @@ const getUserBookings = async (req, res) => {
               }
             }
 
-            // Air Pricing Info
-            let AirPricingInfoData = null;
-            if (AirPricingInfoId) {
-              const AirPricingInfoList = await AirPricingInfo.findOne({
-                where: { airPricingInfoId: AirPricingInfoId },
-              });
+         // Air Pricing Info
+          let AirPricingInfoData = [];
 
-              if (AirPricingInfoList) {
-                const BookingInfoIds = AirPricingInfoList?.BookingInfoIds || [];
-                const FareInfoIds = AirPricingInfoList?.FareInfoIds || [];
-                const PassengerTypeIds = AirPricingInfoList?.PassengerTypeIds || [];
-                const TaxInfoIds = AirPricingInfoList?.TaxInfoIds || [];
+          if (AirPricingInfoIds && AirPricingInfoIds.length > 0) {
+            const AirPricingInfoLists = await Promise.all(
+              AirPricingInfoIds.map((AirPricingInfoId) =>
+                AirPricingInfo.findOne({
+                  where: { airPricingInfoId: AirPricingInfoId },
+                })
+              )
+            );
 
-                const BookingInfoList = await Promise.all(
-                  BookingInfoIds.map((bookingInfoId) =>
-                    BookingInfo.findOne({ where: { bookingInfoId } })
-                  )
-                );
+            if (Array.isArray(AirPricingInfoLists)) {
+              AirPricingInfoData = await Promise.all(
+                AirPricingInfoLists.filter(Boolean).map(async (AirPricingInfoItem) => {
+                  const BookingInfoIds = AirPricingInfoItem?.BookingInfoIds || [];
+                  const FareInfoIds = AirPricingInfoItem?.FareInfoIds || [];
+                  const PassengerTypeIds = AirPricingInfoItem?.PassengerTypeIds || [];
+                  const TaxInfoIds = AirPricingInfoItem?.TaxInfoIds || [];
 
-                const FareInfoList = await Promise.all(
-                  FareInfoIds.map((fareInfoId) =>
-                    FareInfo.findOne({ where: { fareInfoId } })
-                  )
-                );
+                  const BookingInfoList = await Promise.all(
+                    BookingInfoIds.map((bookingInfoId) =>
+                      BookingInfo.findOne({ where: { bookingInfoId } })
+                    )
+                  );
 
-                const PassengerTypeList = await Promise.all(
-                  PassengerTypeIds.map((passengerTypeId) =>
-                    PassengerType.findOne({ where: { passengerTypeId } })
-                  )
-                );
+                  const FareInfoList = await Promise.all(
+                    FareInfoIds.map((fareInfoId) =>
+                      FareInfo.findOne({ where: { fareInfoId } })
+                    )
+                  );
 
-                const TaxInfoList = await Promise.all(
-                  TaxInfoIds.map((taxInfoId) =>
-                    TaxInfo.findOne({ where: { taxInfoId } })
-                  )
-                );
+                  const PassengerTypeList = await Promise.all(
+                    PassengerTypeIds.map((passengerTypeId) =>
+                      PassengerType.findOne({ where: { passengerTypeId } })
+                    )
+                  );
 
-                AirPricingInfoData = {
-                  ...AirPricingInfoList.toJSON(),
-                  BookingInfoList: BookingInfoList.filter(Boolean),
-                  FareInfoList: FareInfoList.filter(Boolean),
-                  PassengerTypeList: PassengerTypeList.filter(Boolean),
-                  TaxInfoList: TaxInfoList.filter(Boolean),
-                };
-              }
+                  const TaxInfoList = await Promise.all(
+                    TaxInfoIds.map((taxInfoId) =>
+                      TaxInfo.findOne({ where: { taxInfoId } })
+                    )
+                  );
+
+                  return {
+                    ...AirPricingInfoItem.toJSON(),
+                    BookingInfoList: BookingInfoList.filter(Boolean),
+                    FareInfoList: FareInfoList.filter(Boolean),
+                    PassengerTypeList: PassengerTypeList.filter(Boolean),
+                    TaxInfoList: TaxInfoList.filter(Boolean),
+                  };
+                })
+              );
             }
+          }
 
             return {
               ...booking.toJSON(),

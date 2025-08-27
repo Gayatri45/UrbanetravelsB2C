@@ -64,7 +64,15 @@ const FlightFilterationFormSearch = () => {
         console.error("Storage error:", error.message);
       }
     }
-  }, [searchData])
+    if(searchParams){
+      const totalPassengers = {
+        adults: searchParams.adults,
+        children: searchParams.children,
+        infants: searchParams.infants,
+      }
+      setTotalPassengers(totalPassengers)
+    }
+  }, [searchData, searchParams])
 
   const [tripType, setTripType] = useState((searchData?.searchParams?.tripType))
 
@@ -661,6 +669,8 @@ const FlightFilterationFormSearch = () => {
     }));
     setTripType(newTripType)
   };
+
+  // console.log(totalPassengers)
 
   // console.log(flights)
   return (

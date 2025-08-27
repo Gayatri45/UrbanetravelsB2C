@@ -170,7 +170,7 @@ const AirPricingInfo = agentsequelize.define('AirPricingInfo', {
   timestamps: true,
 });
 
-FlightBooking.hasOne(AirPricingInfo, { foreignKey: 'flightBookingId' });
+FlightBooking.hasMany(AirPricingInfo, { foreignKey: 'flightBookingId' });
 AirPricingInfo.belongsTo(FlightBooking, { foreignKey: 'flightBookingId' });
 
 module.exports = {

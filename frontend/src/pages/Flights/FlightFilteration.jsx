@@ -10,7 +10,7 @@ export default function FlightsFilteration() {
       <Navbar />
       {/* <div className="min-h-screen bg-gray-50 mt-24"> */}
         {/* <BookingHome /> */}
-        <section className="flights min-h-screen mt-24 bg-gray-50">
+        <section className="flights min-h-screen bg-gray-50">
           <FlightFilterationFormSearch />
         </section>
       {/* </div> */}

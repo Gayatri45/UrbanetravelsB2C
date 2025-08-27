@@ -1,4 +1,6 @@
-const { adminsequelize, agentsequelize } = require('../config/db');
+const { adminsequelize } = require('../config/db');
+const { agentsequelize } = require('../config/agentdb');
+
 const { Cooperate, B2BCooperate, CooperateProduction, B2BCooperateProduction, CooperateProject, B2BCooperateProject, CooperateProductionStaffs, B2BCooperateProductionStaffs } = require('../models/Cooperate');
 const { decryptPassword } = require('../utils/Utils');
 const jwt = require('jsonwebtoken');
@@ -52,7 +54,7 @@ const login = async (req, res) => {
 
     return res.status(200).json({
       message: 'Login successful',
-      cooperate: { id: user.id, cooperateUniqueKey: user.cooperateUniqueKey, name: user.name, email: user.email, role: 'cooperate' }
+      cooperate: { id: user.id, cooperateUniqueKey: "C1",  name: user.name, email: user.email, role: 'cooperate' } // user.cooperateUniqueKey,
     });
   } catch (error) {
     console.error('Login error:', error);
@@ -81,6 +83,8 @@ const getProductionsByCooperate = async (req, res) => {
         error: 'Cooperate not found',
       });
     }
+
+    console.log("cooperate ",cooperate)
 
     console.log(`Fetching productions for cooperateUniqueKey: ${cooperateUniqueKey}`);
 
@@ -127,7 +131,7 @@ const getProductionsByCooperate = async (req, res) => {
       email: prod.email,
       ownerName: prod.ownerName,
       cooperateMembers: prod.CooperateMembers.map(c => c.name),
-      cooperateIds: prod.CooperateMembers.map(c => c.cooperateUniqueKey),
+      ids: prod.CooperateMembers.map(c => c.cooperateUniqueKey),
       CooperateMembers: prod.CooperateMembers,
       Projects: prod.Projects,
     }));
@@ -220,8 +224,8 @@ const updateProjectByCooperate = async (req, res) => {
     }
 
     const [cooperateProductionStaff, b2bCooperateProductionStaff] = await Promise.all([
-      CooperateProductionStaffs.findOne({ where: { productionId: project.productionId, cooperateId: cooperate.id } }),
-      B2BCooperateProductionStaffs.findOne({ where: { productionId: b2bProject.productionId, cooperateId: cooperate.id } })
+      CooperateProductionStaffs.findOne({ where: { productionId: project.productionId, id: cooperate.id } }),
+      B2BCooperateProductionStaffs.findOne({ where: { productionId: b2bProject.productionId, id: cooperate.id } })
     ]);
 
     if (!cooperateProductionStaff || !b2bCooperateProductionStaff) {
@@ -249,6 +253,8 @@ const getProjects = async (req, res) => {
     if (!productionId || !cooperateUniqueKey) {
       return res.status(400).json({ error: 'productionId and cooperateUniqueKey are required' });
     }
+    console.log(productionId)
+    console.log(cooperateUniqueKey)
 
     const cooperate = await Cooperate.findOne({ where: { cooperateUniqueKey } });
     if (!cooperate) {
@@ -372,7 +378,7 @@ module.exports = {
 
 //     return res.status(200).json({
 //       message: 'Login successful',
-//       cooperate: { id: user.id, cooperateId: user.cooperateId, name: user.name, email: user.email, role: 'cooperate' }
+//       cooperate: { id: user.id, id: user.id, name: user.name, email: user.email, role: 'cooperate' }
 //     });
 //   } catch (error) {
 //     console.error('Login error:', error);
@@ -393,12 +399,12 @@ module.exports = {
 //       });
 //     }
 
-//     const cooperateId = req.cooperate.id;
-//     console.log(`Fetching productions for cooperateId: ${cooperateId}`);
+//     const id = req.cooperate.id;
+//     console.log(`Fetching productions for id: ${id}`);
 
 //     const [cooperateProductionStaffs, b2bCooperateProductionStaffs] = await Promise.all([
-//       CooperateProductionStaffs.findAll({ where: { cooperateId } }),
-//       B2BCooperateProductionStaffs.findAll({ where: { cooperateId } })
+//       CooperateProductionStaffs.findAll({ where: { id } }),
+//       B2BCooperateProductionStaffs.findAll({ where: { id } })
 //     ]);
 
 //     const productionIds = cooperateProductionStaffs.map(ps => ps.productionId);
@@ -421,7 +427,7 @@ module.exports = {
 //           model: Cooperate,
 //           as: 'CooperateMembers',
 //           through: { attributes: [] },
-//           attributes: ['id', 'cooperateId', 'name', 'email', 'phone'],
+//           attributes: ['id', 'id', 'name', 'email', 'phone'],
 //         },
 //         {
 //           model: CooperateProject,
@@ -439,7 +445,7 @@ module.exports = {
 //       email: prod.email,
 //       ownerName: prod.ownerName,
 //       cooperateMembers: prod.CooperateMembers.map(c => c.name),
-//       cooperateIds: prod.CooperateMembers.map(c => c.id),
+//       ids: prod.CooperateMembers.map(c => c.id),
 //       CooperateMembers: prod.CooperateMembers,
 //       Projects: prod.Projects,
 //     }));
@@ -471,7 +477,7 @@ module.exports = {
 //       });
 //     }
 
-//     const cooperateId = req.cooperate.id;
+//     const id = req.cooperate.id;
 
 //     const [production, b2bProduction] = await Promise.all([
 //       CooperateProduction.findByPk(productionId),
@@ -483,8 +489,8 @@ module.exports = {
 //     }
 
 //     const [cooperateProductionStaff, b2bCooperateProductionStaff] = await Promise.all([
-//       CooperateProductionStaffs.findOne({ where: { productionId, cooperateId } }),
-//       B2BCooperateProductionStaffs.findOne({ where: { productionId, cooperateId } })
+//       CooperateProductionStaffs.findOne({ where: { productionId, id } }),
+//       B2BCooperateProductionStaffs.findOne({ where: { productionId, id } })
 //     ]);
 
 //     if (!cooperateProductionStaff || !b2bCooperateProductionStaff) {
@@ -527,7 +533,7 @@ module.exports = {
 //       });
 //     }
 
-//     const cooperateId = req.cooperate.id;
+//     const id = req.cooperate.id;
 
 //     const [project, b2bProject] = await Promise.all([
 //       CooperateProject.findByPk(id),
@@ -539,8 +545,8 @@ module.exports = {
 //     }
 
 //     const [cooperateProductionStaff, b2bCooperateProductionStaff] = await Promise.all([
-//       CooperateProductionStaffs.findOne({ where: { productionId: project.productionId, cooperateId } }),
-//       B2BCooperateProductionStaffs.findOne({ where: { productionId: b2bProject.productionId, cooperateId } })
+//       CooperateProductionStaffs.findOne({ where: { productionId: project.productionId, id } }),
+//       B2BCooperateProductionStaffs.findOne({ where: { productionId: b2bProject.productionId, id } })
 //     ]);
 
 //     if (!cooperateProductionStaff || !b2bCooperateProductionStaff) {
@@ -575,7 +581,7 @@ module.exports = {
 //       });
 //     }
 
-//     const cooperateId = req.cooperate.id;
+//     const id = req.cooperate.id;
 
 //     const [production, b2bProduction] = await Promise.all([
 //       CooperateProduction.findByPk(productionId, {
@@ -605,8 +611,8 @@ module.exports = {
 //     }
 
 //     const [cooperateProductionStaff, b2bCooperateProductionStaff] = await Promise.all([
-//       CooperateProductionStaffs.findOne({ where: { productionId, cooperateId } }),
-//       B2BCooperateProductionStaffs.findOne({ where: { productionId, cooperateId } })
+//       CooperateProductionStaffs.findOne({ where: { productionId, id } }),
+//       B2BCooperateProductionStaffs.findOne({ where: { productionId, id } })
 //     ]);
 
 //     if (!cooperateProductionStaff || !b2bCooperateProductionStaff) {

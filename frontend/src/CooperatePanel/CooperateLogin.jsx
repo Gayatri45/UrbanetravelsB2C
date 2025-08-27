@@ -8,8 +8,8 @@ import { Lock, User, Building, Sparkles } from "lucide-react"
 import { API_URL } from "../api/api"
 
 const CooperateLogin = () => {
-  const [username, setUsername] = useState("")
-  const [password, setPassword] = useState("")
+  const [username, setUsername] = useState("Urbane-GAYATRI KUMARI-269")
+  const [password, setPassword] = useState("12345")
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
 
@@ -29,13 +29,15 @@ const CooperateLogin = () => {
 
     try {
       const response = await axios.post(
-        `${API_URL}/api/cooperate/login`,
+        `${API_URL}/cooperate/login`,
         {
           username,
           password,
         },
         { withCredentials: true },
       )
+
+      // console.log(response)
 
       // Store cooperate data for UI purposes (including cooperateUniqueKey)
       localStorage.setItem(

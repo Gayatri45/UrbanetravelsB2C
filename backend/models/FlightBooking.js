@@ -95,7 +95,7 @@ const FlightBooking = agentsequelize.define('FlightBooking', {
     type: DataTypes.STRING,
     allowNull: true,
   },
-  AirPricingInfoId: DataTypes.INTEGER,
+  AirPricingInfoId: DataTypes.JSON,
   AirSegmentIds: DataTypes.JSON,
   FlightTravelersIds: DataTypes.JSON,
   SSRsIds: DataTypes.JSON,

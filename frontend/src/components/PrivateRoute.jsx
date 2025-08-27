@@ -64,9 +64,54 @@
 
 // export default PrivateRoute;
 
+// import { useState, useEffect } from "react";
+// import { useNavigate } from "react-router-dom";
+// import Loader from "../common/Loader";
+
+// const PrivateRoute = ({ children }) => {
+//   const [isAuthenticated, setIsAuthenticated] = useState(null); // null = loading, true = authenticated, false = not authenticated
+//   const navigate = useNavigate();
+
+//   useEffect(() => {
+//     const checkAuth = async () => {
+//       const role = localStorage.getItem("userRole");
+
+//       if (!role) {
+//         setIsAuthenticated(false);
+//         localStorage.removeItem("userRole");
+//         localStorage.removeItem("agentInfo");
+//         navigate("/login");
+//         return;
+//       }
+
+//       if (role === "agent" || role === "staff") {
+//         // For both agent and staff, rely on userRole in localStorage
+//         setIsAuthenticated(true);
+//       } else {
+//         setIsAuthenticated(false);
+//         localStorage.removeItem("userRole");
+//         localStorage.removeItem("agentInfo");
+//         navigate("/login");
+//       }
+//     };
+
+//     checkAuth();
+//   }, [navigate]);
+
+//   if (isAuthenticated === null) {
+//     return <Loader />;
+//   }
+
+//   return isAuthenticated ? children : null;
+// };
+
+// export default PrivateRoute;
+
+'use client'
+
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import Loader from "../common/Loader";
+import Loader from "../common/Loader/index";
 
 const PrivateRoute = ({ children }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(null); // null = loading, true = authenticated, false = not authenticated
@@ -80,18 +125,20 @@ const PrivateRoute = ({ children }) => {
         setIsAuthenticated(false);
         localStorage.removeItem("userRole");
         localStorage.removeItem("agentInfo");
-        navigate("/login");
+        localStorage.removeItem("cooperateInfo");
+        navigate("/"); // Default to agent login as fallback
         return;
       }
 
-      if (role === "agent" || role === "staff") {
-        // For both agent and staff, rely on userRole in localStorage
+      if (role === "agent" || role === "cooperate") {
         setIsAuthenticated(true);
       } else {
         setIsAuthenticated(false);
         localStorage.removeItem("userRole");
         localStorage.removeItem("agentInfo");
-        navigate("/login");
+        localStorage.removeItem("cooperateInfo");
+        // Redirect based on role (or default to agent login if role is invalid)
+        navigate(role === "cooperate" ? "/cooperate" : "/agents");
       }
     };
 

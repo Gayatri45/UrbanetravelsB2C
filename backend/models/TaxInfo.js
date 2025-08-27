@@ -20,7 +20,7 @@ const TaxInfo = agentsequelize.define('TaxInfo', {
     },
     agentId: {
       type: DataTypes.INTEGER,
-      allowNull: false,
+      allowNull: true,
       references: {
         model: Agents,
         key: 'agentId',
@@ -28,7 +28,7 @@ const TaxInfo = agentsequelize.define('TaxInfo', {
     },
     agentUniqueKey: {
       type: DataTypes.STRING,
-      allowNull: false,
+      allowNull: true,
     },
     corporateId: {
       type: DataTypes.INTEGER,
