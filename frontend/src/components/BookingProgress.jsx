@@ -1,6 +1,6 @@
 "use client"
 
-import { Plane, UserCheck, Armchair, ShoppingBag, Clock, CheckCircle2 } from "lucide-react"
+import { Plane, UserCheck, Armchair, ShoppingBag, Clock, CheckCircle2, Eye } from "lucide-react"
 import { motion, AnimatePresence } from "framer-motion"
 
 function BookingProgress({ currentStep, totalSteps }) {
@@ -60,6 +60,16 @@ function BookingProgress({ currentStep, totalSteps }) {
       lightColor: "bg-orange-100",
       borderColor: "border-orange-500",
       textColor: "text-orange-700",
+    },
+    {
+      number: 5,
+      label: "Review",
+      icon: <Eye className="w-5 h-5" />,
+      description: "Review the services.",
+      color: "bg-yellow-500",
+      lightColor: "bg-yellow-100",
+      borderColor: "border-yellow-500",
+      textColor: "text-yellow-700",
     },
   ]
 
@@ -149,7 +159,7 @@ function BookingProgress({ currentStep, totalSteps }) {
                     ${currentStep > step.number 
                       ? `${step.color} text-white shadow-lg` 
                       : currentStep === step.number
-                        ? `bg-white border-3 ${step.borderColor} text-gray-700 shadow-lg ring-4 ${step.lightColor} ring-opacity-40`
+                        ? `bg-white border-3 ${step.borderColor} text-gray-700 shadow-lg  ${step.lightColor} `
                         : `bg-white border ${step.borderColor} text-gray-400`
                     } transition-all duration-300`}
                   >

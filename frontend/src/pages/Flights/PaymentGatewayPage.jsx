@@ -603,7 +603,7 @@ const PaymentGatewayPage = () => {
     sessionStorage.setItem("preservedBookingData", JSON.stringify(paymentData))
 
     // Navigate back to flight booking page with step=4 and summary view
-    navigate("/reviewmarkupPage", {
+    navigate("/travelerDetails?step=5", {
       state: {
         returnFromPayment: true,
         showSummaryView: true,

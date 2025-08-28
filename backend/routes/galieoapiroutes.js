@@ -3653,51 +3653,53 @@ router.post('/create-reservation', async (req, res) => {
 });
 
 router.post('/saveCreateReservation', async (req, res) => {
-  const t = await agentsequelize.transaction({ isolationLevel: Sequelize.Transaction.ISOLATION_LEVELS.READ_COMMITTED });
-  try {
-    const { agentInfo, corporateInfo, ...requestData } = req.body;
-    const searchId = requestData?.searchId;
-    const AirCreateReservationRsp = requestData?.AirCreateReservationRsp;
+    const t = await agentsequelize.transaction({ isolationLevel: Sequelize.Transaction.ISOLATION_LEVELS.READ_COMMITTED });
+    try {
+      const { agentInfo, corporateInfo, ...requestData } = req.body;
+      const searchId = requestData?.searchId;
+      const AirCreateReservationRsp = requestData?.AirCreateReservationRsp;
 
-    // 1. Validate requester (must be either Agent or Corporate)
-    if (!agentInfo && !corporateInfo) {
-      return res.status(400).json({ error: 'Missing agentInfo or corporateInfo in request' });
-    }
-    // Basic validation
-    let requester = {
-      agentId: null,
-      agentUniqueKey: null,
-      corporateId: null,
-      corporateUniqueKey: null,
-      orgName: null,
-      email: null
-    };
+      // 1. Validate requester (must be either Agent or Corporate)
+      if (!agentInfo && !corporateInfo) {
+        return res.status(400).json({ error: 'Missing agentInfo or corporateInfo in request' });
+      }
+      // Basic validation
+      let requester = {
+        agentId: null,
+        agentUniqueKey: null,
+        corporateId: null,
+        corporateUniqueKey: null,
+        orgName: null,
+        email: null
+      };
 
-    if (agentInfo) {
-      // validate agent
-      const agent = await Agents.findOne({
-        where: { agentId: agentInfo.agentId, agentUniqueKey: agentInfo.agentUniqueKey },
-        transaction: t
-      });
-      if (!agent) {
-        return res.status(404).json({ error: 'Agent not found in database' });
+      if (agentInfo) {
+        // validate agent
+        const agent = await Agents.findOne({
+          where: { agentId: agentInfo.agentId, agentUniqueKey: agentInfo.agentUniqueKey },
+          transaction: t
+        });
+        if (!agent) {
+          return res.status(404).json({ error: 'Agent not found in database' });
+        }
+
+        requester = {
+          ...requester,
+          agentId: agent.agentId,
+          agentUniqueKey: agent.agentUniqueKey,
+          orgName: agent.orgName
+        };
+      } else if (corporateInfo) {
+        requester = {
+          ...requester,
+          corporateId: corporateInfo.corporateId,
+          corporateUniqueKey: corporateInfo.cooperateUniqueKey,
+          email: corporateInfo.email,
+          orgName: "URBANE TRAVELS LLP"
+        };
       }
 
-      requester = {
-        ...requester,
-        agentId: agent.agentId,
-        agentUniqueKey: agent.agentUniqueKey,
-        orgName: agent.orgName
-      };
-    } else if (corporateInfo) {
-      requester = {
-        ...requester,
-        corporateId: corporateInfo.corporateId,
-        corporateUniqueKey: corporateInfo.cooperateUniqueKey,
-        email: corporateInfo.email,
-        orgName: "URBANE TRAVELS LLP"
-      };
-    }
+      console.log("requester ", requester)
           
       // Verify agent exists
             // const agent = await Agents.findOne({ where: { agentId: agentInfo.agentId, agentUniqueKey: agentInfo.agentUniqueKey } });
@@ -3747,7 +3749,7 @@ router.post('/saveCreateReservation', async (req, res) => {
         updatedAt: new Date(),
         }, { transaction: t });                  
 
-      // console.log("flightBooking Response ",flightBooking);
+      console.log("flightBooking Response ",flightBooking);
       // ===== Booking Travelers SAVED DATA WITH SSR START =============== //
       // Save BookingTraveler
       const travelerIds = [];              
@@ -3784,6 +3786,8 @@ router.post('/saveCreateReservation', async (req, res) => {
           Street: traveler['common_v52_0:Address']?.['common_v52_0:Street'] || '',
           ProviderReservationInfoRef: traveler['common_v52_0:Address']?.['common_v52_0:ProviderReservationInfoRef']?.Key || '',            
         }, { transaction: t });
+
+        console.log("travelers ", travelers)
         //========= Traveler SSRs SAVED DATA START =====//
         const travelerSSRsIds = [];
         //Save Travelers SSRs of Booking Traveler
@@ -3804,9 +3808,10 @@ router.post('/saveCreateReservation', async (req, res) => {
               ProviderReservationInfoRef: SSR?.ProviderReservationInfoRef || '',
               Status: SSR?.Status || '',
               Type: SSR?.Type || '',          
-            }, { transaction: t });                 
-              travelerSSRsIds.push(travelerSSR.travelersSSRsId);
-            }
+            }, { transaction: t });  
+            console.log("travelerSSR ", travelerSSR)               
+            travelerSSRsIds.push(travelerSSR.travelersSSRsId);
+          }
         } else {
           logInfo('No travelerSSRsDetails data found in response, skipping creation', { travelerSSRsDetails: travelerSSRsDetails });
         }    
@@ -3831,7 +3836,8 @@ router.post('/saveCreateReservation', async (req, res) => {
               SegmentRef: seat?.SegmentRef || '',
               FlightDetailsRef: seat?.FlightDetailsRef || '',
               Status: seat?.Status || '',      
-            }, { transaction: t });                 
+            }, { transaction: t });  
+            console.log("seatAssignment ", seatAssignment)               
             FreeSeatsAssignmentIds.push(seatAssignment.freeSeatAssignmentId);
           }
         } else {
@@ -3852,6 +3858,7 @@ router.post('/saveCreateReservation', async (req, res) => {
       if (!airSegmentsData.length) {
         throw new Error('No AirSegment data found in response', {airSegmentsData: airSegmentsData});
       }
+      // console.log("requester air Segment : ",requester)
       for (const segment of airSegmentsData) {               
         const airSegment =  await AirSegment.create({
           flightBookingId: flightBooking.flightBookingId,
@@ -3897,6 +3904,7 @@ router.post('/saveCreateReservation', async (req, res) => {
           ? segment['common_v52_0:SellMessage']
           : [segment['common_v52_0:SellMessage']].filter(Boolean)[0] || null,
         }, { transaction: t });
+        console.log("airSegment ", airSegment);
         airSegmentIds.push(airSegment.segmentId);
       }
       // ===== AIR SEGMENT SAVED DATA END =============== //
@@ -3907,8 +3915,11 @@ router.post('/saveCreateReservation', async (req, res) => {
       const SSRsDetails = Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:SSR'])
       ? AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:SSR']
       : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:SSR']].filter(Boolean);
+      
       if (SSRsDetails.length > 0) {
-        for (const SSR of SSRsDetails) {            
+        console.log("SSRsDetails ", SSRsDetails)
+        for (const SSR of SSRsDetails) {               
+          console.log("SSR ", SSR)
           const ssr = await SSRs.create({
             flightBookingId: flightBooking.flightBookingId,
             // agentId: agentInfo.agentId,
@@ -3922,6 +3933,7 @@ router.post('/saveCreateReservation', async (req, res) => {
             Status: SSR?.Status || '',
             Type: SSR?.Type || '',          
           }, { transaction: t });  
+          console.log("ssr ", ssr)
           SSRsIds.push(ssr.ssrsId);
         }
       } else {
@@ -3962,270 +3974,293 @@ router.post('/saveCreateReservation', async (req, res) => {
             ProviderReservationInfoRef: pricingInfo?.ProviderReservationInfoRef || null,
             AirPricingInfoGroup: pricingInfo?.AirPricingInfoGroup || null,
             PricingType: pricingInfo?.PricingType || null,
-            FareCalculationInd: pricingInfo?.FareCalculationInd || null,
-            // FareInfoIds: Array.isArray(pricingInfo?.['air:FareInfo'])
-            //   ? pricingInfo?.['air:FareInfo']
-            //   : [pricingInfo?.['air:FareInfo']].filter(Boolean)[0] || null,
-            // BookingInfoIds: Array.isArray(pricingInfo?.['air:BookingInfo'])
-            //   ? pricingInfo?.['air:BookingInfo']
-            //   : [pricingInfo?.['air:BookingInfo']].filter(Boolean)[0] || null,
-            // TaxInfoIds: Array.isArray(pricingInfo?.['air:TaxInfo'])
-            //   ? pricingInfo?.['air:TaxInfo']
-            //   : [pricingInfo?.['air:TaxInfo']].filter(Boolean)[0] || null,
-            FareCalc: pricingInfo?.['air:FareCalc'] || null,
-            // PassengerTypeIds: Array.isArray(pricingInfo?.['air:PassengerType'])
-            //   ? pricingInfo?.['air:PassengerType']
-            //   : [pricingInfo?.['air:PassengerType']].filter(Boolean)[0] || null,
+            FareCalculationInd: pricingInfo?.FareCalculationInd || null,         
+            FareCalc: pricingInfo?.['air:FareCalc'] || null,         
             BookingTravelerRef: Array.isArray(pricingInfo?.['common_v52_0:BookingTravelerRef'])
-              ? pricingInfo?.['common_v52_0:BookingTravelerRef']
-              : [pricingInfo?.['common_v52_0:BookingTravelerRef']].filter(Boolean)[0] || null,
+            ? pricingInfo?.['common_v52_0:BookingTravelerRef']
+            : [pricingInfo?.['common_v52_0:BookingTravelerRef']].filter(Boolean)[0] || null,
             ChangePenalty: pricingInfo?.['air:ChangePenalty'] || null,
             CancelPenalty: pricingInfo?.['air:CancelPenalty'] || null,
             AirPricingModifiers: pricingInfo?.['air:AirPricingModifiers'] || null,
             TicketingModifiersRef: pricingInfo?.['air:TicketingModifiersRef'] || null,
           },{ transaction: t } );
 
-        //============= BOOKING INFO OF THE PRINCING INFO SAVED START ==================//
-        const bookingInfosId = []
-        // Save Booking Info of AirPrincingInfo 
-        const BookingInfos = Array.isArray(pricingInfo?.['air:BookingInfo'])
-          ? pricingInfo?.['air:BookingInfo']
-          : [pricingInfo?.['air:BookingInfo']].filter(Boolean);
-        if (BookingInfos.length > 0) {
-          for (const bookingInfo of BookingInfos) {                 
-            const booking = await BookingInfo.create({
-              airPricingInfoId: airPricingInfo?.airPricingInfoId,
-              // agentId: agentInfo?.agentId,
-              // agentUniqueKey: agentInfo?.agentUniqueKey,
-              ...requester,
-              BookingCode: bookingInfo?.BookingCode || '',
-              CabinClass: bookingInfo?.CabinClass || '',
-              FareInfoRef: bookingInfo?.FareInfoRef || '',
-              SegmentRef: bookingInfo?.SegmentRef || null,                   
-            },{ transaction: t });
-            bookingInfosId.push(booking.bookingInfoId);
-          }  
-          await airPricingInfo.update({ BookingInfoIds: bookingInfosId }, { transaction: t }); 
-        } else {
-          logInfo('No BookingInfos data found in response, skipping creation', { BookingInfos: BookingInfos });
-        }
-        //============= BOOKING INFO OF THE PRINCING INFO SAVED END ==================//  
-                  
-        //============= Passenger Type OF THE PRINCING INFO SAVED START ==================//
-        const passengerTypeIds = [];
-        // Save Passenger Type of AirPrincingInfo 
-        const passengerTypes = Array.isArray(pricingInfo?.['air:PassengerType']) ? pricingInfo?.['air:PassengerType'] : [pricingInfo?.['air:PassengerType']].filter(Boolean);
-        if (passengerTypes.length > 0) {
-          for (const passengerType of passengerTypes) {                 
-            const passenger = await PassengerType.create({
-              airPricingInfoId: airPricingInfo.airPricingInfoId,
-              // agentId: agentInfo.agentId,
-              // agentUniqueKey: agentInfo.agentUniqueKey,
-              ...requester,
-              Age: passengerType.Age || '',
-              Code: passengerType.Code || '',
-              BookingTravelerRef: passengerType.BookingTravelerRef || '',
-              FareGuaranteeInfo: passengerType?.['air:FareGuaranteeInfo'] || null,                   
-            },{ transaction: t });
-            passengerTypeIds.push(passenger.passengerTypeId);
+          console.log("airPricingInfo ", airPricingInfo)
+          //============= BOOKING INFO OF THE PRINCING INFO SAVED START ==================//
+          const bookingInfosId = []
+          // Save Booking Info of AirPrincingInfo 
+          const BookingInfos = Array.isArray(pricingInfo?.['air:BookingInfo'])
+            ? pricingInfo?.['air:BookingInfo']
+            : [pricingInfo?.['air:BookingInfo']].filter(Boolean);
+          if (BookingInfos.length > 0) {
+            for (const bookingInfo of BookingInfos) {                 
+              const booking = await BookingInfo.create({
+                airPricingInfoId: airPricingInfo?.airPricingInfoId,
+                // agentId: agentInfo?.agentId,
+                // agentUniqueKey: agentInfo?.agentUniqueKey,
+                ...requester,
+                BookingCode: bookingInfo?.BookingCode || '',
+                CabinClass: bookingInfo?.CabinClass || '',
+                FareInfoRef: bookingInfo?.FareInfoRef || '',
+                SegmentRef: bookingInfo?.SegmentRef || null,                   
+              },{ transaction: t });
+              console.log("booking ", booking)
+              bookingInfosId.push(booking.bookingInfoId);
+            }  
+            await airPricingInfo.update({ BookingInfoIds: bookingInfosId }, { transaction: t }); 
+          } else {
+            logInfo('No BookingInfos data found in response, skipping creation', { BookingInfos: BookingInfos });
           }
-          await airPricingInfo.update({ PassengerTypeIds: passengerTypeIds },{ transaction: t }); 
-        } else {
-          logInfo('No passengerTypes data found in response, skipping creation', { passengerTypes: passengerTypes });
-        }
-        //============= Passenger Type OF THE PRINCING INFO SAVED END ==================//
+          //============= BOOKING INFO OF THE PRINCING INFO SAVED END ==================//  
+                    
+          //============= Passenger Type OF THE PRINCING INFO SAVED START ==================//
+          const passengerTypeIds = [];
+          // Save Passenger Type of AirPrincingInfo 
+          const passengerTypes = Array.isArray(pricingInfo?.['air:PassengerType']) ? pricingInfo?.['air:PassengerType'] : [pricingInfo?.['air:PassengerType']].filter(Boolean);
+          if (passengerTypes.length > 0) {
+            for (const passengerType of passengerTypes) {                 
+              const passenger = await PassengerType.create({
+                airPricingInfoId: airPricingInfo.airPricingInfoId,
+                // agentId: agentInfo.agentId,
+                // agentUniqueKey: agentInfo.agentUniqueKey,
+                ...requester,
+                Age: passengerType.Age || '',
+                Code: passengerType.Code || '',
+                BookingTravelerRef: passengerType.BookingTravelerRef || '',
+                FareGuaranteeInfo: passengerType?.['air:FareGuaranteeInfo'] || null,                   
+              },{ transaction: t });
 
-        //============= TAX INFO OF THE PRINCING INFO SAVED START ==================//
-        const taxInfoIds = [];
-        // Save Taxes Info of AirPrincingInfo 
-        const taxesInfos = Array.isArray(pricingInfo?.['air:TaxInfo']) ? pricingInfo?.['air:TaxInfo'] : [pricingInfo?.['air:TaxInfo']].filter(Boolean);
-        if (taxesInfos.length > 0) {
-          for (const taxInfo of taxesInfos) {                 
-            const tax = await TaxInfo.create({
-              airPricingInfoId: airPricingInfo.airPricingInfoId,
-              // agentId: agentInfo.agentId,                    
-              // agentUniqueKey: agentInfo.agentUniqueKey,
-              ...requester,
-              key: taxInfo?.Key,
-              amount: taxInfo?.Amount ? String(taxInfo.Amount) : '0',   // never empty
-              category: taxInfo?.Category || 'TAX',                     // default category             
-            },{ transaction: t });
-            console.log("airPricingInfo : ", airPricingInfo);
-            console.log("TaxINfo : ", taxInfo)
-            //  const tax = await TaxInfo.create({
-            //  airPricingInfoId: airPricingInfo.airPricingInfoId,
-            //  agentId: agentInfo.agentId,
-            //  agentUniqueKey: agentInfo.agentUniqueKey,
-            //  key: taxInfo?.Key,
-            //  amount: taxInfo?.Amount ? taxInfo.Amount : '0',
-            //  category: taxInfo?.Category || 'TAX',
-            //  corporateId: agentInfo?.corporateId || null,
-            //  corporateUniqueKey: agentInfo?.corporateUniqueKey || null,
-            //   }, { transaction: t });
-            taxInfoIds.push(tax.taxInfoId);
+              console.log("passenger ", passenger)
+              passengerTypeIds.push(passenger.passengerTypeId);
+            }
+            await airPricingInfo.update({ PassengerTypeIds: passengerTypeIds },{ transaction: t }); 
+          } else {
+            logInfo('No passengerTypes data found in response, skipping creation', { passengerTypes: passengerTypes });
           }
-          await airPricingInfo.update({ TaxInfoIds: taxInfoIds }, { transaction: t }); 
-        } else {
-          logInfo('No taxesInfos data found in response, skipping creation', { taxesInfos: taxesInfos });
-        }
-        //============= TAX INFO OF THE PRINCING INFO SAVED END ==================//
+          //============= Passenger Type OF THE PRINCING INFO SAVED END ==================//
 
-        //============= FARE INFO OF THE PRINCING INFO SAVED START ==================//
-        const fareInfoIds = [];
-        // Save Fare Info of AirPrincingInfo 
-        const fareInfos = Array.isArray(pricingInfo?.['air:FareInfo'])
-        ? pricingInfo?.['air:FareInfo']
-        : [pricingInfo?.['air:FareInfo']].filter(Boolean);
-        if (fareInfos.length > 0) {
-          for (const fareInfo of fareInfos) {                
-            const fareInfos = await FareInfo.create({
-              airPricingInfoId: airPricingInfo.airPricingInfoId,
-              // agentId: agentInfo.agentId,
-              // agentUniqueKey: agentInfo.agentUniqueKey,
-              ...requester,
-              Key: fareInfo?.Key,
-              FareBasis: fareInfo?.FareBasis || '',
-              PassengerTypeCode: fareInfo?.PassengerTypeCode || '',
-              Origin: fareInfo?.Origin || '',
-              Destination: fareInfo?.Destination || '',
-              EffectiveDate: fareInfo?.EffectiveDate || '',
-              NotValidBefore: fareInfo?.NotValidBefore || 0,
-              NotValidAfter: fareInfo?.NotValidAfter || 0,
-              PseudoCityCode: fareInfo?.PseudoCityCode || '',
-              ElStat: fareInfo?.ElStat || '',
-              // BaggageAllowanceIds: fareInfo?.['air:BaggageAllowance'] || null,    
-              // EndorsementIds: fareInfo?.['common_v52_0:Endorsement'] || null,               
-              // BrandId: fareInfo?.['air:Brand'] || null,               
-            },{ transaction: t });
+          //============= TAX INFO OF THE PRINCING INFO SAVED START ==================//
+          const taxInfoIds = [];
+          // Save Taxes Info of AirPrincingInfo 
+          const taxesInfos = Array.isArray(pricingInfo?.['air:TaxInfo']) ? pricingInfo?.['air:TaxInfo'] : [pricingInfo?.['air:TaxInfo']].filter(Boolean);
+          if (taxesInfos.length > 0) {
+            // for (const taxInfo of taxesInfos) {                
+            //   console.log('taxInfo', taxInfo)
+            //   const tax = await TaxInfo.create({
+            //     airPricingInfoId: airPricingInfo.airPricingInfoId,
+            //     // agentId: agentInfo.agentId,                    
+            //     // agentUniqueKey: agentInfo.agentUniqueKey,
+            //     ...requester,
+            //     key: taxInfo?.Key,
+            //     amount: taxInfo?.Amount ? String(taxInfo.Amount) : '0',   // never empty
+            //     category: taxInfo?.Category || 'TAX',                     // default category             
+            //   },{ transaction: t });
 
-            //============= BAGGAGE ALLOWANCE OF FARE INFO OF THE PRINCING INFO SAVED START ==================//
-            // Save Baggage Allowance of Fare Info of AirPrincingInfo 
-            const baggageAllowanceIds = [];
-            const baggageAllowances = Array.isArray(fareInfo?.['air:BaggageAllowance'])
-              ? fareInfo?.['air:BaggageAllowance']
-              : [fareInfo?.['air:BaggageAllowance']].filter(Boolean);
-              if (baggageAllowances.length > 0) {
-                for (const baggageAllowance of baggageAllowances) {               
-                 const BaggageAllowances =  await BaggageAllowance.create({
-                  fareInfoId: fareInfos?.fareInfoId,
-                  // agentId: agentInfo.agentId,
-                  // agentUniqueKey: agentInfo.agentUniqueKey,
-                  ...requester,
-                  MaxWeightValue: baggageAllowance?.['air:MaxWeight']?.Value,
-                  MaxWeightUnit: baggageAllowance?.['air:MaxWeight']?.Unit || '',             
-                }, { transaction: t });
-                baggageAllowanceIds.push(BaggageAllowances.baggageAllowanceId);
-                }
-                await fareInfos.update({ BaggageAllowanceIds: baggageAllowanceIds }, { transaction: t }); 
-              } else {
-                logInfo('No baggageAllowanceIds data found in response, skipping creation', { baggageAllowanceIds: baggageAllowanceIds});
-              }
-              //============= BAGGAGE ALLOWANCE OF FARE INFO OF THE PRINCING INFO SAVED END ==================//
+            //   console.log("TaxInfo saved ", tax)     
+            //   taxInfoIds.push(tax.taxInfoId);
+            // }            
+            // await airPricingInfo.update({ TaxInfoIds: taxInfoIds }, { transaction: t }); 
 
-              //============= ENDORSEMENT OF FARE INFO OF THE PRINCING INFO SAVED START ==================//
-              // Save Endorsment of Fare Info of AirPrincingInfo 
-              const endorsementIds = [];
-              const endorsements = Array.isArray(fareInfo?.['common_v52_0:Endorsement'])
-                ? fareInfo?.['common_v52_0:Endorsement']
-                : [fareInfo?.['common_v52_0:Endorsement']].filter(Boolean);
-              if (endorsements.length > 0) {
-                for (const endorsement of endorsements) {                 
-                 const Endorsemet = await Endorsement.create({
-                  fareInfoId: fareInfos?.fareInfoId,
-                  // agentId: agentInfo.agentId,
-                  // agentUniqueKey: agentInfo.agentUniqueKey,
-                  ...requester,
-                  Value: endorsement?.Value,              
-                },{ transaction: t });
-                endorsementIds.push(Endorsemet.endorsementId);
-                }
-                await fareInfos.update({ EndorsementIds: endorsementIds }, { transaction: t }); 
-              } else {
-                logInfo('No endorsements data found in response, skipping creation', {endorsements:endorsements });
-              }
-              //============= ENDORSEMENT OF FARE INFO OF THE PRINCING INFO SAVED END ==================//
+            for (const taxInfo of taxesInfos) {
+              console.log('taxInfo', taxInfo);
+              // Clean amount: always a string, default '0'
+              const amountValue = taxInfo?.Amount ? String(taxInfo.Amount) : '0';
+              // Build data with only allowed model fields
+              const taxData = {
+                airPricingInfoId: airPricingInfo.airPricingInfoId,
+                agentId: requester.agentId,
+                agentUniqueKey: requester.agentUniqueKey,
+                corporateId: requester.corporateId,
+                corporateUniqueKey: requester.corporateUniqueKey,
+                category: taxInfo?.Category || 'TAX',
+                amount: amountValue,
+                key: taxInfo?.Key, // must be unique
+              };
 
-              //============= BRAND OF FARE INFO OF THE PRINCING INFO SAVED START ==================//
-              const brandIds = []
-              // Save Brand of Fare Info of AirPrincingInfo 
-              const brands = Array.isArray(fareInfo?.['air:Brand']) ? fareInfo?.['air:Brand'] : [fareInfo?.['air:Brand']].filter(Boolean);
-              if (brands.length > 0) {
-              for (const brand of brands) {                 
-                const resBrand = await Brand.create({
-                  fareInfoId: fareInfos?.fareInfoId,
-                  // agentId: agentInfo.agentId,
-                  // agentUniqueKey: agentInfo.agentUniqueKey,
-                  ...requester,
-                  Key: brand?.Key,
-                  BrandID: brand?.BrandID || '',    
-                  Name: brand?.Name || '',             
-                  Carrier: brand?.Carrier || '',             
-                  BrandTier: brand?.BrandTier || '',             
-                  // BrandTextIds: brands?.Unit || '',             
-                  // BrandTitleIds: brands?.Unit || '',             
-                }, { transaction: t });
-                //============= BRAND TEXTS OF BRAND OF FARE INFO OF THE PRINCING INFO SAVED START ==================//
-                // Save Brand Text of Brand of Fare Info of AirPrincingInfo 
-                const brandTextIds = [];
-                const brandTexts = Array.isArray(brand?.['air:Text']) ? brand?.['air:Text'] : [brand?.['air:Text']].filter(Boolean);
-                if (brandTexts.length > 0) {
-                  for (const brandText of brandTexts) {                
-                    const Brandtext = await BrandText.create({
-                      fareBrandId: resBrand?.fareBrandId,
-                      // agentId: agentInfo.agentId,
-                      // agentUniqueKey: agentInfo.agentUniqueKey,
-                        ...requester,
-                      text: brandText?._,
-                      Type: brandText?.Type || '',                
-                      },{ transaction: t });
-                    brandTextIds.push(Brandtext.brandTextId);
-                  }
-                  await resBrand.update({ BrandTextIds: brandTextIds }, { transaction: t }); 
+              console.log("taxData ", taxData)
+              try {
+                const tax = await TaxInfo.create(taxData, { transaction: t });
+                console.log("✅ TaxInfo saved ", tax.taxInfoId);
+                taxInfoIds.push(tax.taxInfoId);
+              } catch (err) {
+                console.error("❌ Failed to save TaxInfo", err.message);
+                // Optional: skip duplicates gracefully
+                if (err.name === 'SequelizeUniqueConstraintError') {
+                  console.warn("Duplicate tax key skipped:", taxInfo?.Key);
                 } else {
-                  logInfo('No brandTexts data found in response, skipping creation', { brandTexts: brandTexts });
+                  throw err; // rethrow other errors
                 }
-                //============= BRAND TEXTS OF BRAND OF FARE INFO OF THE PRINCING INFO SAVED END ==================//
+              }
+            }
+            // update AirPricingInfo with tax ids
+            await airPricingInfo.update({ TaxInfoIds: taxInfoIds }, { transaction: t });
+          } else {
+            logInfo('No taxesInfos data found in response, skipping creation', { taxesInfos: taxesInfos });
+          }
+          //============= TAX INFO OF THE PRINCING INFO SAVED END ==================//
 
-                //============= BRAND TITLES OF BRAND OF FARE INFO OF THE PRINCING INFO SAVED START ==================//
-                // Save Brand Title of Brand of Fare Info of AirPrincingInfo 
-                const brandTitleIds = [];
-                const brandTitles = Array.isArray(brand?.['air:Title']) ? brand?.['air:Title'] : [brand?.['air:Title']].filter(Boolean);
-                if (brandTitles.length > 0) {
-                  for (const brandTitle of brandTitles) {                
-                    const Brandtitles = await BrandTitle.create({
-                      fareBrandId: resBrand?.fareBrandId,
-                      // agentId: agentInfo.agentId,
-                      // agentUniqueKey: agentInfo.agentUniqueKey,
-                        ...requester,
-                      text: brandTitle?._,
-                      Type: brandTitle?.Type || '',                
+          //============= FARE INFO OF THE PRINCING INFO SAVED START ==================//
+          const fareInfoIds = [];
+          // Save Fare Info of AirPrincingInfo 
+          const fareInfos = Array.isArray(pricingInfo?.['air:FareInfo'])
+          ? pricingInfo?.['air:FareInfo']
+          : [pricingInfo?.['air:FareInfo']].filter(Boolean);
+          if (fareInfos.length > 0) {
+            for (const fareInfo of fareInfos) {                
+              const fareInfos = await FareInfo.create({
+                airPricingInfoId: airPricingInfo.airPricingInfoId,
+                // agentId: agentInfo.agentId,
+                // agentUniqueKey: agentInfo.agentUniqueKey,
+                ...requester,
+                Key: fareInfo?.Key,
+                FareBasis: fareInfo?.FareBasis || '',
+                PassengerTypeCode: fareInfo?.PassengerTypeCode || '',
+                Origin: fareInfo?.Origin || '',
+                Destination: fareInfo?.Destination || '',
+                EffectiveDate: fareInfo?.EffectiveDate || '',
+                NotValidBefore: fareInfo?.NotValidBefore || 0,
+                NotValidAfter: fareInfo?.NotValidAfter || 0,
+                PseudoCityCode: fareInfo?.PseudoCityCode || '',
+                ElStat: fareInfo?.ElStat || '',
+                // BaggageAllowanceIds: fareInfo?.['air:BaggageAllowance'] || null,    
+                // EndorsementIds: fareInfo?.['common_v52_0:Endorsement'] || null,               
+                // BrandId: fareInfo?.['air:Brand'] || null,               
+              },{ transaction: t });
+              console.log("fareInfos ", fareInfos)
+              //============= BAGGAGE ALLOWANCE OF FARE INFO OF THE PRINCING INFO SAVED START ==================//
+              // Save Baggage Allowance of Fare Info of AirPrincingInfo 
+              const baggageAllowanceIds = [];
+              const baggageAllowances = Array.isArray(fareInfo?.['air:BaggageAllowance'])
+                ? fareInfo?.['air:BaggageAllowance']
+                : [fareInfo?.['air:BaggageAllowance']].filter(Boolean);
+                if (baggageAllowances.length > 0) {
+                  for (const baggageAllowance of baggageAllowances) {               
+                  const BaggageAllowances =  await BaggageAllowance.create({
+                    fareInfoId: fareInfos?.fareInfoId,
+                    // agentId: agentInfo.agentId,
+                    // agentUniqueKey: agentInfo.agentUniqueKey,
+                    ...requester,
+                    MaxWeightValue: baggageAllowance?.['air:MaxWeight']?.Value,
+                    MaxWeightUnit: baggageAllowance?.['air:MaxWeight']?.Unit || '',             
                   }, { transaction: t });
-                  brandTitleIds.push(Brandtitles.brandTitleId);
+
+                  console.log("BaggageAllowances ", BaggageAllowances)
+                  baggageAllowanceIds.push(BaggageAllowances.baggageAllowanceId);
                   }
-                  await resBrand.update({ BrandTitleIds: brandTitleIds }, { transaction: t }); 
+                  await fareInfos.update({ BaggageAllowanceIds: baggageAllowanceIds }, { transaction: t }); 
                 } else {
-                  logInfo('No resBrand data found in response, skipping creation', { resBrand: resBrand });
+                  logInfo('No baggageAllowanceIds data found in response, skipping creation', { baggageAllowanceIds: baggageAllowanceIds});
                 }
-                //============= BRAND TITLES OF BRAND OF FARE INFO OF THE PRINCING INFO SAVED END ==================//
-                brandIds.push(resBrand.fareBrandId);             
-              }
-                await fareInfos.update({ BrandId: brandIds }, { transaction: t }); 
-                fareInfoIds.push(fareInfos.fareInfoId);                
-              } else {
-                logInfo('No fareInfos data found in response, skipping creation', { fareInfos: fareInfos });
-              }
-              //============= BRAND OF FARE INFO OF THE PRINCING INFO SAVED END ==================//                
+                //============= BAGGAGE ALLOWANCE OF FARE INFO OF THE PRINCING INFO SAVED END ==================//
+
+                //============= ENDORSEMENT OF FARE INFO OF THE PRINCING INFO SAVED START ==================//
+                // Save Endorsment of Fare Info of AirPrincingInfo 
+                const endorsementIds = [];
+                const endorsements = Array.isArray(fareInfo?.['common_v52_0:Endorsement'])
+                  ? fareInfo?.['common_v52_0:Endorsement']
+                  : [fareInfo?.['common_v52_0:Endorsement']].filter(Boolean);
+                if (endorsements.length > 0) {
+                  for (const endorsement of endorsements) {                 
+                  const Endorsemet = await Endorsement.create({
+                    fareInfoId: fareInfos?.fareInfoId,
+                    // agentId: agentInfo.agentId,
+                    // agentUniqueKey: agentInfo.agentUniqueKey,
+                    ...requester,
+                    Value: endorsement?.Value,              
+                  },{ transaction: t });
+                  console.log("Endorsemet ", Endorsemet)
+                  endorsementIds.push(Endorsemet.endorsementId);
+                  }
+                  await fareInfos.update({ EndorsementIds: endorsementIds }, { transaction: t }); 
+                } else {
+                  logInfo('No endorsements data found in response, skipping creation', {endorsements:endorsements });
+                }
+                //============= ENDORSEMENT OF FARE INFO OF THE PRINCING INFO SAVED END ==================//
+
+                //============= BRAND OF FARE INFO OF THE PRINCING INFO SAVED START ==================//
+                const brandIds = []
+                // Save Brand of Fare Info of AirPrincingInfo 
+                const brands = Array.isArray(fareInfo?.['air:Brand']) ? fareInfo?.['air:Brand'] : [fareInfo?.['air:Brand']].filter(Boolean);
+                if (brands.length > 0) {
+                for (const brand of brands) {                 
+                  const resBrand = await Brand.create({
+                    fareInfoId: fareInfos?.fareInfoId,
+                    // agentId: agentInfo.agentId,
+                    // agentUniqueKey: agentInfo.agentUniqueKey,
+                    ...requester,
+                    Key: brand?.Key,
+                    BrandID: brand?.BrandID || '',    
+                    Name: brand?.Name || '',             
+                    Carrier: brand?.Carrier || '',             
+                    BrandTier: brand?.BrandTier || '',             
+                    // BrandTextIds: brands?.Unit || '',             
+                    // BrandTitleIds: brands?.Unit || '',             
+                  }, { transaction: t });
+                  console.log("resBrand ", resBrand)
+                  //============= BRAND TEXTS OF BRAND OF FARE INFO OF THE PRINCING INFO SAVED START ==================//
+                  // Save Brand Text of Brand of Fare Info of AirPrincingInfo 
+                  const brandTextIds = [];
+                  const brandTexts = Array.isArray(brand?.['air:Text']) ? brand?.['air:Text'] : [brand?.['air:Text']].filter(Boolean);
+                  if (brandTexts.length > 0) {
+                    for (const brandText of brandTexts) {                
+                      const Brandtext = await BrandText.create({
+                        fareBrandId: resBrand?.fareBrandId,
+                        // agentId: agentInfo.agentId,
+                        // agentUniqueKey: agentInfo.agentUniqueKey,
+                          ...requester,
+                        text: brandText?._,
+                        Type: brandText?.Type || '',                
+                        },{ transaction: t });
+                        console.log("Brandtext ", Brandtext)
+                      brandTextIds.push(Brandtext.brandTextId);
+                    }
+                    await resBrand.update({ BrandTextIds: brandTextIds }, { transaction: t }); 
+                  } else {
+                    logInfo('No brandTexts data found in response, skipping creation', { brandTexts: brandTexts });
+                  }
+                  //============= BRAND TEXTS OF BRAND OF FARE INFO OF THE PRINCING INFO SAVED END ==================//
+
+                  //============= BRAND TITLES OF BRAND OF FARE INFO OF THE PRINCING INFO SAVED START ==================//
+                  // Save Brand Title of Brand of Fare Info of AirPrincingInfo 
+                  const brandTitleIds = [];
+                  const brandTitles = Array.isArray(brand?.['air:Title']) ? brand?.['air:Title'] : [brand?.['air:Title']].filter(Boolean);
+                  if (brandTitles.length > 0) {
+                    for (const brandTitle of brandTitles) {                
+                      const Brandtitles = await BrandTitle.create({
+                        fareBrandId: resBrand?.fareBrandId,
+                        // agentId: agentInfo.agentId,
+                        // agentUniqueKey: agentInfo.agentUniqueKey,
+                          ...requester,
+                        text: brandTitle?._,
+                        Type: brandTitle?.Type || '',                
+                    }, { transaction: t });
+                    console.log("Brandtitles ", Brandtitles)
+                    brandTitleIds.push(Brandtitles.brandTitleId);
+                    }
+                    await resBrand.update({ BrandTitleIds: brandTitleIds }, { transaction: t }); 
+                  } else {
+                    logInfo('No resBrand data found in response, skipping creation', { resBrand: resBrand });
+                  }
+                  //============= BRAND TITLES OF BRAND OF FARE INFO OF THE PRINCING INFO SAVED END ==================//
+                  brandIds.push(resBrand.fareBrandId);             
+                }
+                  await fareInfos.update({ BrandId: brandIds }, { transaction: t }); 
+                  fareInfoIds.push(fareInfos.fareInfoId);                
+                } else {
+                  logInfo('No fareInfos data found in response, skipping creation', { fareInfos: fareInfos });
+                }
+                //============= BRAND OF FARE INFO OF THE PRINCING INFO SAVED END ==================//                
+            }
+            await airPricingInfo.update({ FareInfoIds: fareInfoIds }, { transaction: t }); 
+          } else {
+            logInfo('No AirPricingInfo data found in response, skipping creation', { airPricingInfo: airPricingInfo });
           }
-          await airPricingInfo.update({ FareInfoIds: fareInfoIds }, { transaction: t }); 
-        } else {
-          logInfo('No AirPricingInfo data found in response, skipping creation', { airPricingInfo: airPricingInfo });
+          //============= FARE INFO OF THE PRINCING INFO SAVED END ==================//
+          airPricingInfoIds.push(airPricingInfo.airPricingInfoId);               
         }
-        //============= FARE INFO OF THE PRINCING INFO SAVED END ==================//
-        airPricingInfoIds.push(airPricingInfo.airPricingInfoId);               
+      } else {
+        logInfo('No AirPricingInfo data found in response, skipping creation', { airPricingInfos: airPricingInfos });
       }
-    } else {
-      logInfo('No AirPricingInfo data found in response, skipping creation', { airPricingInfos: airPricingInfos });
-    }
 
     let OptionalServicesId = null;
     await flightBooking.update({ FlightTravelersIds: travelerIds, AirSegmentIds: airSegmentIds, SSRsIds: SSRsIds, AirPricingInfoId: airPricingInfoIds, OptionalServicesId: OptionalServicesId, }, { transaction: t });          
@@ -4385,16 +4420,35 @@ router.post('/saveCreateReservation', async (req, res) => {
 
 router.post('/updateSearchRequest', async (req, res) => {
   try {
-    const { agentInfo, searchId, flightBookingIds, locatorCodes, airlineLocatorCodes, gdsLocatorCodes } = req.body;
+    const { agentInfo, corporateInfo, searchId, flightBookingIds, locatorCodes, airlineLocatorCodes, gdsLocatorCodes} = req.body;
+
+    // Basic validation for requester identity
+    if (!agentInfo && !corporateInfo) {
+      return res.status(400).json({ error: "Missing agentInfo or corporateInfo" });
+    }
+
+    if (agentInfo) {
+      if (!agentInfo.agentId || !agentInfo.agentUniqueKey || !agentInfo.orgName) {
+        return res.status(400).json({ error: "Incomplete agentInfo data" });
+      }
+    }
+
+    if (corporateInfo) {
+      if (!corporateInfo.corporateId || !corporateInfo.cooperateUniqueKey || !corporateInfo.email) {
+        return res.status(400).json({ error: "Incomplete corporateInfo data" });
+      }
+    }
+
+    // const { agentInfo,  } = req.body;
     console.log(searchId)
     console.log(flightBookingIds)
     console.log(locatorCodes)
     console.log(airlineLocatorCodes)
     console.log(gdsLocatorCodes)
     // Basic validation
-    if (!agentInfo || !agentInfo.agentId || !agentInfo.agentUniqueKey || !agentInfo.orgName) {
-      return res.status(400).json({ error: 'Missing agentInfo data' });
-    }
+    // if (!agentInfo || !agentInfo.agentId || !agentInfo.agentUniqueKey || !agentInfo.orgName) {
+    //   return res.status(400).json({ error: 'Missing agentInfo data' });
+    // }
     console.log("retrivalORUpdateReqData ",flightBookingIds)
     await agentsequelize.transaction({ isolationLevel: Sequelize.Transaction.ISOLATION_LEVELS.READ_COMMITTED }, async (t) => {
       if(searchId){
@@ -4420,242 +4474,285 @@ router.post('/updateSearchRequest', async (req, res) => {
 });
 
 router.post('/updateCreateReservation', async (req, res) => {
+  const t = await agentsequelize.transaction({ isolationLevel: Sequelize.Transaction.ISOLATION_LEVELS.READ_COMMITTED });
   try {
-    const { agentInfo, ...requestData } = req.body;
-    // console.log("requestData. sasdf",requestData)
-
-    const retriveReqData = requestData?.retrivaldetails;
-    // const retrivalResponse = requestData?.retrivalResponse;
-    console.log(retriveReqData)
-    // console.log(retrivalResponse)
+    const { agentInfo, corporateInfo, ...requestData } = req.body;
     const searchId = requestData?.searchId;
-    // const retrivalORUpdateReqData = retriveReqData?.retrivalORUpdateReqData;
-    // const flightBookingIds = retriveReqData?.flightBookingIds;
-    // const locatorCodes = retriveReqData?.locatorCodes;
-    // const airlineLocatorCodes = retriveReqData?.airlineLocatorCodes;
-    // const gdsLocatorCodes = retriveReqData?.gdsLocatorCodes;
-
-    // Basic validation
-    if (!agentInfo || !agentInfo.agentId || !agentInfo.agentUniqueKey || !agentInfo.orgName) {
-      return res.status(400).json({ error: 'Missing agentInfo data' });
+    // const AirCreateReservationRsp = requestData?.AirCreateReservationRsp;
+    const retriveReqData = requestData?.retrivaldetails;
+    // 1. Validate requester (must be either Agent or Corporate)
+    if (!agentInfo && !corporateInfo) {
+      return res.status(400).json({ error: 'Missing agentInfo or corporateInfo in request' });
     }
-        (async () => {
-          try {
-            // Verify agent exists
-            const agent = await Agents.findOne({ where: { agentId: agentInfo.agentId, agentUniqueKey: agentInfo.agentUniqueKey } });
-            // console.log("agent ",agent)
-            if (!agent) {
-              logError('Agent not found in database', { agentId: agentInfo.agentId, agentUniqueKey: agentInfo.agentUniqueKey });
-              // return res.status(404).json({ error: 'Agent not found in database' });
-            }
-            // console.log("AirCreateReservationRsp ", AirCreateReservationRsp)
-            await agentsequelize.transaction({ isolationLevel: Sequelize.Transaction.ISOLATION_LEVELS.READ_COMMITTED }, async (t) => {
+    // Basic validation
+    let requester = {
+      agentId: null,
+      agentUniqueKey: null,
+      corporateId: null,
+      corporateUniqueKey: null,
+      orgName: null,
+      email: null
+    };
+    let request = {
+      agentId: null,
+      agentUniqueKey: null,
+      corporateId: null,
+      corporateUniqueKey: null
+    };
 
-              for(const details of retriveReqData){                  
-                const AirCreateReservationRsp = details?.retrivalResponse?.UniversalRecordRetrieveRsp;            
-                const flightBookingData = await FlightBooking.findOne({ where: { flightBookingId: details?.flightBookingId, LocatorCode: details?.locatorCodes, searchRequestId: searchId,  agentId: agentInfo.agentId, agentUniqueKey: agentInfo.agentUniqueKey} });
+    if (agentInfo) {
+      // validate agent
+      const agent = await Agents.findOne({
+        where: { agentId: agentInfo.agentId, agentUniqueKey: agentInfo.agentUniqueKey },
+        transaction: t
+      });
+      if (!agent) {
+        return res.status(404).json({ error: 'Agent not found in database' });
+      }
+      requester = {
+        ...requester,
+        agentId: agent.agentId,
+        agentUniqueKey: agent.agentUniqueKey,
+        orgName: agent.orgName
+      };
 
-                if(!flightBookingData){
-                  logInfo("No FlightBooking data find", flightBookingData)
-                }
-                // Create Flight Booking
-                const flightBooking = await flightBookingData.update({
-                    flightBookingId: details?.flightBookingId,
-                    agentId: agent.agentId,
-                    agentUniqueKey: agent.agentUniqueKey,
-                    orgName: agent.orgName,
-                    searchRequestId: searchId,
-                    TraceId: AirCreateReservationRsp?.TraceId || '',
-                    TransactionId: AirCreateReservationRsp?.TransactionId || '',
-                    ResponseTime: AirCreateReservationRsp?.ResponseTime || '',
-                    ResponseMessage: Array.isArray(AirCreateReservationRsp?.['common_v52_0:ResponseMessage'])
+      request = {
+        ...request,
+        agentId: agent.agentId,
+        agentUniqueKey: agent.agentUniqueKey,
+      }
+    } else if (corporateInfo) {
+      requester = {
+        ...requester,
+        corporateId: corporateInfo.corporateId,
+        corporateUniqueKey: corporateInfo.cooperateUniqueKey,
+        email: corporateInfo.email,
+        orgName: "URBANE TRAVELS LLP"
+      };
+      request = {
+        ...request,
+        corporateId: corporateInfo.corporateId,
+        corporateUniqueKey: corporateInfo.cooperateUniqueKey,
+      }
+    }
+    try {
+      // Verify agent exists
+      // const agent = await Agents.findOne({ where: { agentId: agentInfo.agentId, agentUniqueKey: agentInfo.agentUniqueKey } });
+      // // console.log("agent ",agent)
+      // if (!agent) {
+      //   logError('Agent not found in database', { agentId: agentInfo.agentId, agentUniqueKey: agentInfo.agentUniqueKey });
+      //   // return res.status(404).json({ error: 'Agent not found in database' });
+      // }
+      // console.log("AirCreateReservationRsp ", AirCreateReservationRsp)
+      // await agentsequelize.transaction({ isolationLevel: Sequelize.Transaction.ISOLATION_LEVELS.READ_COMMITTED }, async (t) => {
+
+      for(const details of retriveReqData){                  
+        const AirCreateReservationRsp = details?.retrivalResponse?.UniversalRecordRetrieveRsp;            
+        const flightBookingData = await FlightBooking.findOne({ where: { 
+          flightBookingId: details?.flightBookingId, 
+          LocatorCode: details?.locatorCodes, 
+          searchRequestId: searchId,  
+          // agentId: agentInfo.agentId, 
+          // agentUniqueKey: agentInfo.agentUniqueKey
+          ...request
+        } });
+
+        if(!flightBookingData){
+          logInfo("No FlightBooking data find", flightBookingData)
+        }
+        // Create Flight Booking
+        const flightBooking = await flightBookingData.update({
+          flightBookingId: details?.flightBookingId,
+          // agentId: agent.agentId,
+          // agentUniqueKey: agent.agentUniqueKey,
+          // orgName: agent.orgName,
+          ...requester,
+          searchRequestId: searchId,
+          TraceId: AirCreateReservationRsp?.TraceId || '',
+          TransactionId: AirCreateReservationRsp?.TransactionId || '',
+          ResponseTime: AirCreateReservationRsp?.ResponseTime || '',
+          ResponseMessage: Array.isArray(AirCreateReservationRsp?.['common_v52_0:ResponseMessage'])
             ? AirCreateReservationRsp['common_v52_0:ResponseMessage']
             : [AirCreateReservationRsp?.['common_v52_0:ResponseMessage']].filter(Boolean)[0] || null,
-                    Version: AirCreateReservationRsp?.['universal:UniversalRecord']?.Version || '',
-                    Status: AirCreateReservationRsp?.['universal:UniversalRecord']?.Version || '',
-                    ActionStatus: Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:ActionStatus'])
+          Version: AirCreateReservationRsp?.['universal:UniversalRecord']?.Version || '',
+          Status: AirCreateReservationRsp?.['universal:UniversalRecord']?.Version || '',
+          ActionStatus: Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:ActionStatus'])
             ? AirCreateReservationRsp?.['universal:UniversalRecord']['common_v52_0:ActionStatus']
             : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:ActionStatus']].filter(Boolean)[0] || null,
-                    ProviderReservationInfo: Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['universal:ProviderReservationInfo'])
+          ProviderReservationInfo: Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['universal:ProviderReservationInfo'])
             ? AirCreateReservationRsp?.['universal:UniversalRecord']['universal:ProviderReservationInfo']
             : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['universal:ProviderReservationInfo']].filter(Boolean)[0] || null,
-                    GeneralRemark: Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:GeneralRemark'])
+          GeneralRemark: Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:GeneralRemark'])
             ? AirCreateReservationRsp?.['universal:UniversalRecord']['common_v52_0:GeneralRemark']
             : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:GeneralRemark']].filter(Boolean) || null,
-                    AgencyInfo: Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:AgencyInfo'])
+          AgencyInfo: Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:AgencyInfo'])
             ? AirCreateReservationRsp?.['universal:UniversalRecord']['common_v52_0:AgencyInfo']
             : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:AgencyInfo']].filter(Boolean)[0] || null,
-                    AgencyContactInfo: Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:AgencyContactInfo'])
+          AgencyContactInfo: Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:AgencyContactInfo'])
             ? AirCreateReservationRsp?.['universal:UniversalRecord']['common_v52_0:AgencyContactInfo']
             : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:AgencyContactInfo']].filter(Boolean)[0] || null,
-                    FormOfPayment: Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:FormOfPayment'])
+          FormOfPayment: Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:FormOfPayment'])
             ? AirCreateReservationRsp?.['universal:UniversalRecord']['common_v52_0:FormOfPayment']
             : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:FormOfPayment']].filter(Boolean)[0] || null,
-                    LocatorCode: AirCreateReservationRsp?.['universal:UniversalRecord']?.LocatorCode || '',
-                    createdAt: new Date(),
-                    updatedAt: new Date(),
-                  }, { transaction: t });
+          LocatorCode: AirCreateReservationRsp?.['universal:UniversalRecord']?.LocatorCode || '',
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        }, { transaction: t });
 
-                  // console.log("flightBooking Response ",flightBooking);
-                // ===== Booking Travelers SAVED DATA WITH SSR START =============== //
-                const travelerIds = []; 
-                const BookingTraveler = AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:BookingTraveler'];
-                const BookingTravelers = Array.isArray(BookingTraveler) ? BookingTraveler : [BookingTraveler].filter(Boolean);
+        // console.log("flightBooking Response ",flightBooking);
+        // ===== Booking Travelers SAVED DATA WITH SSR START =============== //
+        const travelerIds = []; 
+        const BookingTraveler = AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:BookingTraveler'];
+        const BookingTravelers = Array.isArray(BookingTraveler) ? BookingTraveler : [BookingTraveler].filter(Boolean);
 
-                const travelers = await FlightTravelers.findAll({
-                  where: { 
-                    flightBookingId: flightBookingData?.flightBookingId,
-                    agentId: agentInfo.agentId,
-                    agentUniqueKey: agentInfo.agentUniqueKey
-                  },
-                  transaction: t
-                });
+        const travelers = await FlightTravelers.findAll({ where: { 
+          flightBookingId: flightBookingData?.flightBookingId,
+          // agentId: agentInfo.agentId,
+          // agentUniqueKey: agentInfo.agentUniqueKey
+          ...request,
+        }, transaction: t });
 
-                if (!travelers.length) {
-                 logInfo(`No BookingTraveler data found for flightBookingId ${flightBookingData?.flightBookingId}`);
-                }
+        if (!travelers.length) {
+          logInfo(`No BookingTraveler data found for flightBookingId ${flightBookingData?.flightBookingId}`);
+        }
 
-                for (const bt of travelers) {  
-                  const matchingTraveler = BookingTravelers.find(traveler => traveler?.Key === bt?.Key);              
-                  if (!matchingTraveler) continue;
+        for (const bt of travelers) {  
+          const matchingTraveler = BookingTravelers.find(traveler => traveler?.Key === bt?.Key);              
+          if (!matchingTraveler) continue;
 
-                  const updatedTraveler = await bt.update({
-                    fightTravelersId: bt?.fightTravelersId,
-                    flightBookingId: flightBooking.flightBookingId,
-                    agentId: agentInfo.agentId,
-                    agentUniqueKey: agentInfo.agentUniqueKey,
-                    Key: matchingTraveler.Key || '',
-                    TravelerType: matchingTraveler.TravelerType || '',
-                    Prefix: matchingTraveler?.['common_v52_0:BookingTravelerName']?.Prefix || '',
-                    FirstName: matchingTraveler?.['common_v52_0:BookingTravelerName']?.First || '',
-                    LastName: matchingTraveler?.['common_v52_0:BookingTravelerName']?.Last || '',
-                    PhoneNumber: Array.isArray(matchingTraveler['common_v52_0:PhoneNumber'])
-            ? matchingTraveler['common_v52_0:PhoneNumber']
-            : [matchingTraveler['common_v52_0:PhoneNumber']].filter(Boolean),
-                    EmailID: Array.isArray(matchingTraveler['common_v52_0:Email'])
-            ? matchingTraveler['common_v52_0:Email']
-            : [matchingTraveler['common_v52_0:Email']].filter(Boolean),
-                    AddressName: matchingTraveler['common_v52_0:Address']?.['common_v52_0:AddressName'] || '',
-                    City: matchingTraveler['common_v52_0:Address']?.['common_v52_0:City'] || '',
-                    Country: matchingTraveler['common_v52_0:Address']?.['common_v52_0:Country'] || '',
-                    PostalCode: matchingTraveler['common_v52_0:Address']?.['common_v52_0:PostalCode'] || '',
-                    State: matchingTraveler['common_v52_0:Address']?.['common_v52_0:State'] || '',
-                    Street: matchingTraveler['common_v52_0:Address']?.['common_v52_0:Street'] || '',
-                    ProviderReservationInfoRef: matchingTraveler['common_v52_0:Address']?.['common_v52_0:ProviderReservationInfoRef']?.Key || '',            
-                  }, { transaction: t });
+          const updatedTraveler = await bt.update({
+            fightTravelersId: bt?.fightTravelersId,
+            flightBookingId: flightBooking.flightBookingId,
+            // agentId: agentInfo.agentId,
+            // agentUniqueKey: agentInfo.agentUniqueKey,
+            ...request,
+            Key: matchingTraveler.Key || '',
+            TravelerType: matchingTraveler.TravelerType || '',
+            Prefix: matchingTraveler?.['common_v52_0:BookingTravelerName']?.Prefix || '',
+            FirstName: matchingTraveler?.['common_v52_0:BookingTravelerName']?.First || '',
+            LastName: matchingTraveler?.['common_v52_0:BookingTravelerName']?.Last || '',
+            PhoneNumber: Array.isArray(matchingTraveler['common_v52_0:PhoneNumber'])
+              ? matchingTraveler['common_v52_0:PhoneNumber']
+              : [matchingTraveler['common_v52_0:PhoneNumber']].filter(Boolean),
+            EmailID: Array.isArray(matchingTraveler['common_v52_0:Email'])
+              ? matchingTraveler['common_v52_0:Email']
+              : [matchingTraveler['common_v52_0:Email']].filter(Boolean),
+            AddressName: matchingTraveler['common_v52_0:Address']?.['common_v52_0:AddressName'] || '',
+            City: matchingTraveler['common_v52_0:Address']?.['common_v52_0:City'] || '',
+            Country: matchingTraveler['common_v52_0:Address']?.['common_v52_0:Country'] || '',
+            PostalCode: matchingTraveler['common_v52_0:Address']?.['common_v52_0:PostalCode'] || '',
+            State: matchingTraveler['common_v52_0:Address']?.['common_v52_0:State'] || '',
+            Street: matchingTraveler['common_v52_0:Address']?.['common_v52_0:Street'] || '',
+            ProviderReservationInfoRef: matchingTraveler['common_v52_0:Address']?.['common_v52_0:ProviderReservationInfoRef']?.Key || '',            
+          }, { transaction: t });
 
-                  //========= Traveler SSRs SAVED DATA START =====//
-                  const travelerSSRIds = [];
-                  const travelerSSRs = await TravelersSSRs.findAll({
-                    where: { fightTravelersId: updatedTraveler.fightTravelersId, agentId: agentInfo.agentId, agentUniqueKey: agentInfo.agentUniqueKey },
-                    transaction: t
-                  });
+          //========= Traveler SSRs SAVED DATA START =====//
+          const travelerSSRIds = [];
+          const travelerSSRs = await TravelersSSRs.findAll({ where: {
+            fightTravelersId: updatedTraveler.fightTravelersId, 
+            // agentId: agentInfo.agentId, 
+            // agentUniqueKey: agentInfo.agentUniqueKey 
+            ...request,
+          }, transaction: t });
 
-                  const travelerSSRDetails = Array.isArray(matchingTraveler?.['common_v52_0:SSR'])
-                    ? matchingTraveler?.['common_v52_0:SSR']
-                    : [matchingTraveler?.['common_v52_0:SSR']].filter(Boolean);
+          const travelerSSRDetails = Array.isArray(matchingTraveler?.['common_v52_0:SSR']) ? matchingTraveler?.['common_v52_0:SSR'] : [matchingTraveler?.['common_v52_0:SSR']].filter(Boolean);
 
-                  if (travelerSSRDetails.length > 0) {
-                    for (const ssrRecord of travelerSSRs) {
-            const matchedSSR = travelerSSRDetails.find(ssr => ssr?.Key === ssrRecord?.Key);
-            if (!matchedSSR) continue;
+          if (travelerSSRDetails.length > 0) {
+            for (const ssrRecord of travelerSSRs) {
+              const matchedSSR = travelerSSRDetails.find(ssr => ssr?.Key === ssrRecord?.Key);
+              if (!matchedSSR) continue;
+              const updatedSSR = await ssrRecord.update({
+                travelersSSRsId: ssrRecord.travelersSSRsId,
+                fightTravelersId: updatedTraveler.fightTravelersId,
+                // agentId: agentInfo.agentId,
+                // agentUniqueKey: agentInfo.agentUniqueKey,
+                ...request,
+                Key: matchedSSR?.Key || '',                   
+                Carrier: matchedSSR?.Carrier || '',
+                ElStat: matchedSSR?.ElStat || '',
+                FreeText: matchedSSR?.FreeText || '',
+                ProviderReservationInfoRef: matchedSSR?.ProviderReservationInfoRef || '',
+                Status: matchedSSR?.Status || '',
+                Type: matchedSSR?.Type || '',  
+              }, { transaction: t });
+              travelerSSRIds.push(updatedSSR.travelersSSRsId);
+            }
+          } else {
+            logInfo('No travelerSSRsDetails found, skipping creation', { travelerSSRDetails });
+          }    
+          //========= Traveler SSRs SAVED DATA END ===== //
 
-            const updatedSSR = await ssrRecord.update({
-              travelersSSRsId: ssrRecord.travelersSSRsId,
-              fightTravelersId: updatedTraveler.fightTravelersId,
-              agentId: agentInfo.agentId,
-              agentUniqueKey: agentInfo.agentUniqueKey,
-              Key: matchedSSR?.Key || '',                   
-              Carrier: matchedSSR?.Carrier || '',
-              ElStat: matchedSSR?.ElStat || '',
-              FreeText: matchedSSR?.FreeText || '',
-              ProviderReservationInfoRef: matchedSSR?.ProviderReservationInfoRef || '',
-              Status: matchedSSR?.Status || '',
-              Type: matchedSSR?.Type || '',  
-            }, { transaction: t });
+          //========= Air Free Seats Assignment SAVED DATA START =====//
+          const freeSeatAssignmentIds = [];
+          const seatAssignments = await AirFreeSeatsAssigment.findAll({ where: { fightTravelersId: updatedTraveler.fightTravelersId, 
+            // agentId: agentInfo.agentId, 
+            // agentUniqueKey: agentInfo.agentUniqueKey
+            ...request,
+           }, transaction: t });
 
-            travelerSSRIds.push(updatedSSR.travelersSSRsId);
-                    }
-                  } else {
-                    logInfo('No travelerSSRsDetails found, skipping creation', { travelerSSRDetails });
-                  }    
-                  //========= Traveler SSRs SAVED DATA END ===== //
+          // console.log("seatAssignments ", seatAssignments)
+          // console.log("matchingTraveler ", matchingTraveler)
+          const airFreeSeatAssignments = Array.isArray(matchingTraveler?.['common_v52_0:AirSeatAssignment'])
+          ? matchingTraveler?.['common_v52_0:AirSeatAssignment']
+          : [matchingTraveler?.['common_v52_0:AirSeatAssignment']].filter(Boolean);
 
-                  //========= Air Free Seats Assignment SAVED DATA START =====//
-                  const freeSeatAssignmentIds = [];
-                  const seatAssignments = await AirFreeSeatsAssigment.findAll({
-                    where: { fightTravelersId: updatedTraveler.fightTravelersId, agentId: agentInfo.agentId, agentUniqueKey: agentInfo.agentUniqueKey },
-                    transaction: t
-                  });
+          if (airFreeSeatAssignments.length > 0) {
+            for (const seatRecord of seatAssignments) {
+              const matchedSeat = airFreeSeatAssignments.find(s => s?.Key === seatRecord?.Key);
+              if (!matchedSeat) continue;
+              const updatedSeat = await seatRecord.update({
+                freeSeatAssignmentId: seatRecord?.freeSeatAssignmentId,
+                fightTravelersId: updatedTraveler.fightTravelersId,
+                // agentId: agentInfo.agentId,
+                // agentUniqueKey: agentInfo.agentUniqueKey,
+                ...request,
+                Key: matchedSeat?.Key || '',                   
+                Seat: matchedSeat?.Seat || '',
+                ElStat: matchedSeat?.ElStat || '',
+                SegmentRef: matchedSeat?.SegmentRef || '',
+                FlightDetailsRef: matchedSeat?.FlightDetailsRef || '',
+                Status: matchedSeat?.Status || '',      
+              }, { transaction: t });
+              freeSeatAssignmentIds.push(updatedSeat.freeSeatAssignmentId);
+            }
+          } else {
+            logInfo('No airFreeSeatAssignments found, skipping creation', { airFreeSeatAssignments });
+          }    
+          //========= Air Free Seats Assignment SAVED DATA END ===== //    
+          await updatedTraveler.update({
+            freeSeatAssignmentIds: freeSeatAssignmentIds,
+            travelerSSRIds: travelerSSRIds
+          }, { transaction: t });
 
-                  // console.log("seatAssignments ", seatAssignments)
-                  // console.log("matchingTraveler ", matchingTraveler)
-                  const airFreeSeatAssignments = Array.isArray(matchingTraveler?.['common_v52_0:AirSeatAssignment'])
-                    ? matchingTraveler?.['common_v52_0:AirSeatAssignment']
-                    : [matchingTraveler?.['common_v52_0:AirSeatAssignment']].filter(Boolean);
+          travelerIds.push(updatedTraveler.fightTravelersId);
+        }            
+        // ===== Booking Travelers SAVED DATA WITH SSR END =============== //
 
-                  if (airFreeSeatAssignments.length > 0) {
-                    for (const seatRecord of seatAssignments) {
-            const matchedSeat = airFreeSeatAssignments.find(s => s?.Key === seatRecord?.Key);
-            if (!matchedSeat) continue;
-
-            const updatedSeat = await seatRecord.update({
-              freeSeatAssignmentId: seatRecord?.freeSeatAssignmentId,
-              fightTravelersId: updatedTraveler.fightTravelersId,
-              agentId: agentInfo.agentId,
-              agentUniqueKey: agentInfo.agentUniqueKey,
-              Key: matchedSeat?.Key || '',                   
-              Seat: matchedSeat?.Seat || '',
-              ElStat: matchedSeat?.ElStat || '',
-              SegmentRef: matchedSeat?.SegmentRef || '',
-              FlightDetailsRef: matchedSeat?.FlightDetailsRef || '',
-              Status: matchedSeat?.Status || '',      
-            }, { transaction: t });
-
-            freeSeatAssignmentIds.push(updatedSeat.freeSeatAssignmentId);
-                    }
-                  } else {
-                    logInfo('No airFreeSeatAssignments found, skipping creation', { airFreeSeatAssignments });
-                  }    
-                  //========= Air Free Seats Assignment SAVED DATA END ===== //    
-
-                  await updatedTraveler.update({
-                    status: 'confirmed',
-                    freeSeatAssignmentIds: freeSeatAssignmentIds,
-                    travelerSSRIds: travelerSSRIds
-                  }, { transaction: t });
-
-                  travelerIds.push(updatedTraveler.fightTravelersId);
-                }            
-                // ===== Booking Travelers SAVED DATA WITH SSR END =============== //
-
-                // ===== AIR SEGMENT SAVED DATA START =============== //
-                const airSegmentIds = [];
-                // Save AirSegment
-                const airSegmentsData = Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:AirSegment'])
-                  ? AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:AirSegment']
-                  : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:AirSegment']].filter(Boolean);
+        // ===== AIR SEGMENT SAVED DATA START =============== //
+        const airSegmentIds = [];
+        // Save AirSegment
+        const airSegmentsData = Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:AirSegment'])
+          ? AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:AirSegment']
+          : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:AirSegment']].filter(Boolean);
              
-                  const segments = await AirSegment.findAll({
-                    where: { 
-            flightBookingId: flightBookingData?.flightBookingId,
-            agentId: agentInfo.agentId,
-            agentUniqueKey: agentInfo.agentUniqueKey
-                    },
-                    transaction: t
-                  });
-                  if (!segments.length) {
-                   logInfo('No AirSegment data found in response', {airSegmentsData: airSegmentsData});
-                  }
-                  for (const segment of segments) {  
-                    const matchingSegment = airSegmentsData.find(seg => seg?.Key === segment?.Key);              
-                    if (!matchingSegment) continue;
-
-                    const airSegment =  await segment.update({
+        const segments = await AirSegment.findAll({ where: { 
+          flightBookingId: flightBookingData?.flightBookingId,
+          // agentId: agentInfo.agentId,
+          // agentUniqueKey: agentInfo.agentUniqueKey
+          ...request,
+        }, transaction: t });
+        if (!segments.length) {
+          logInfo('No AirSegment data found in response', {airSegmentsData: airSegmentsData});
+        }
+        for (const segment of segments) {  
+          const matchingSegment = airSegmentsData.find(seg => seg?.Key === segment?.Key);              
+          if (!matchingSegment) continue;
+          const airSegment =  await segment.update({
             segmentId: segment?.segmentId,
             flightBookingId: flightBooking.flightBookingId,
-            agentId: agentInfo.agentId,
-            agentUniqueKey: agentInfo.agentUniqueKey,
+            // agentId: agentInfo.agentId,
+            // agentUniqueKey: agentInfo.agentUniqueKey,
+            ...request,
             Key: matchingSegment?.Key || '',
             Group: matchingSegment?.Group || '',
             MarriageGroup: matchingSegment?.MarriageGroup || '',
@@ -4694,55 +4791,48 @@ router.post('/updateCreateReservation', async (req, res) => {
             SellMessage: Array.isArray(matchingSegment['common_v52_0:SellMessage'])
               ? matchingSegment['common_v52_0:SellMessage']
               : [matchingSegment['common_v52_0:SellMessage']].filter(Boolean)[0] || null,
-                    }, { transaction: t }
+          }, { transaction: t });
+          airSegmentIds.push(airSegment.segmentId);
+        }
+        // ===== AIR SEGMENT SAVED DATA END =============== //
 
-                    );
-            airSegmentIds.push(airSegment.segmentId);
-                  }
-                // ===== AIR SEGMENT SAVED DATA END =============== //
+        // ===== OPTIONAL SERVICES SAVED DATA START =============== //
+        const optionalServiceIds = [];
+        let OptionalServicesId = null;
+        // Save optional services
+        const optionalServices = Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:OptionalServices']?.['air:OptionalService'])
+          ? AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:OptionalServices']?.['air:OptionalService']
+          : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:OptionalServices']?.['air:OptionalService']].filter(Boolean);                  
+        console.log(optionalServices)
+        const optionalServiceTotal = AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:OptionalServices']?.['air:OptionalServicesTotal'];
 
-
-                 // ===== OPTIONAL SERVICES SAVED DATA START =============== //
-                const optionalServiceIds = [];
-                let OptionalServicesId = null;
-                // Save optional services
-                const optionalServices = Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:OptionalServices']?.['air:OptionalService'])
-                  ? AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:OptionalServices']?.['air:OptionalService']
-                  : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:OptionalServices']?.['air:OptionalService']].filter(Boolean);
-                  
-                  console.log(optionalServices)
-                 const optionalServiceTotal = AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:OptionalServices']?.['air:OptionalServicesTotal'];
-
-                  const optServices = await OptionalServices.findOne({
-                    where: { 
-            flightBookingId: flightBookingData?.flightBookingId,
-            agentId: agentInfo.agentId,
-            agentUniqueKey: agentInfo.agentUniqueKey
-                    },transaction: t });
-
-                    console.log(optServices)
-
-                    OptionalServicesId = optServices?.optionalServicesId;
-                   if (!optServices) {
-                   logInfo('No OptionalServices data found in response', {optServices: optServices});
-
-                    if(!optionalServices.length){
-                     logInfo('No OptionalService data found in response', {optionalServices: optionalServices});
-                    }else{  
+        const optServices = await OptionalServices.findOne({ where: { 
+          flightBookingId: flightBookingData?.flightBookingId,
+          // agentId: agentInfo.agentId,
+          // agentUniqueKey: agentInfo.agentUniqueKey
+          ...request,
+        },transaction: t });
+        console.log(optServices)
+        OptionalServicesId = optServices?.optionalServicesId;
+        if (!optServices) {
+          logInfo('No OptionalServices data found in response', {optServices: optServices});
+          if(!optionalServices.length){
+            logInfo('No OptionalService data found in response', {optionalServices: optionalServices});
+          }else{  
             //save optional Services 
             const OptionalServicesResp = await OptionalServices.create({
               flightBookingId: flightBooking.flightBookingId,
-              agentId: agentInfo.agentId,
-              agentUniqueKey: agentInfo.agentUniqueKey,    
+              // agentId: agentInfo.agentId,
+              // agentUniqueKey: agentInfo.agentUniqueKey,    
+              ...request,
             }, { transaction: t })
-
-
             for (const services of optionalServices) {              
-               const optionalService =  await OptionalService.create({
+              const optionalService =  await OptionalService.create({
                 optionalServicesId: OptionalServicesResp?.optionalServicesId,
                 flightBookingId: flightBooking.flightBookingId,
-                agentId: agentInfo.agentId,
-                agentUniqueKey: agentInfo.agentUniqueKey,                
+                // agentId: agentInfo.agentId,
+                // agentUniqueKey: agentInfo.agentUniqueKey,    
+                ...request,           
                 Key: services?.Key || '',
                 Type: services?.Type || '',
                 TotalPrice: services?.TotalPrice || '',
@@ -4782,8 +4872,9 @@ router.post('/updateCreateReservation', async (req, res) => {
 
               const emd = await EMD.create({
                 optionalServiceId: optionalService?.optionalServiceId,
-                agentId: agentInfo.agentId,
-                agentUniqueKey: agentInfo.agentUniqueKey,   
+                // agentId: agentInfo.agentId,
+                // agentUniqueKey: agentInfo.agentUniqueKey,   
+                ...request,
                 AssociatedItem: services?.['air:EMD']?.AssociatedItem,
                 Booking: services?.['air:EMD']?.Booking,
                 Commissionable: services?.['air:EMD']?.Commissionable,
@@ -4793,7 +4884,6 @@ router.post('/updateCreateReservation', async (req, res) => {
               }, { transaction: t })
 
               console.log("Emd saved ",emd)
-
               await optionalService.update({ EMDId: emd?.emdId}, { transaction: t })
               optionalServiceIds.push(optionalService.optionalServiceId);
             }
@@ -4801,8 +4891,9 @@ router.post('/updateCreateReservation', async (req, res) => {
             const optServiceTotal = await OptionalServicesTotal.create({
               optionalServicesId: OptionalServicesResp?.optionalServicesId,
               flightBookingId: flightBooking.flightBookingId,
-              agentId: agentInfo.agentId,
-              agentUniqueKey: agentInfo.agentUniqueKey,  
+              // agentId: agentInfo.agentId,
+              // agentUniqueKey: agentInfo.agentUniqueKey,  
+              ...request,
               TotalPrice: optionalServiceTotal?.TotalPrice,
               BasePrice: optionalServiceTotal?.BasePrice,
               Taxes: optionalServiceTotal?.Taxes,
@@ -4813,155 +4904,157 @@ router.post('/updateCreateReservation', async (req, res) => {
             await OptionalServicesResp.update({
               optionalServicesId: OptionalServicesResp?.optionalServicesId,
               flightBookingId: flightBooking.flightBookingId,
-              agentId: agentInfo.agentId,
-              agentUniqueKey: agentInfo.agentUniqueKey,    
+              // agentId: agentInfo.agentId,
+              // agentUniqueKey: agentInfo.agentUniqueKey,   
+              ...request,
               optionalServiceIds: optionalServiceIds,
               optionalServiceTotal: optServiceTotal?.optionalServicesTotalId,
             }, { transaction: t })  
             
             console.log("OptionalServicesResp ", OptionalServicesResp)
             OptionalServicesId = OptionalServicesResp?.optionalServicesId
-                    }
-                  }else{
-                    //update optional services
-                    const optService = await OptionalService.findAll({
-            where: { 
-              optionalServicesId: optServices?.optionalServicesId,
-              flightBookingId: flightBooking?.flightBookingId,
-              agentId: agentInfo.agentId,
-              agentUniqueKey: agentInfo.agentUniqueKey
-            },transaction: t });
+          }
+        }else{
+          //update optional services
+          const optService = await OptionalService.findAll({ where: { 
+            optionalServicesId: optServices?.optionalServicesId,
+            flightBookingId: flightBooking?.flightBookingId,
+            // agentId: agentInfo.agentId,
+            // agentUniqueKey: agentInfo.agentUniqueKey
+            ...request,
+          },transaction: t });
 
-                    for (const service of optService) {              
-            const matchingService = optionalServices.find(s => s?.Key === service?.Key);              
+          for (const service of optService) {             
+            const matchingService = optionalServices.find(s => s?.Key === service?.Key);             
             if (!matchingService) continue;
 
             const updateOptionalServices =  await service.update({
-                optionalServiceId: service?.optionalServiceId,
-                optionalServicesId: optServices?.optionalServicesId,
-                flightBookingId: flightBooking.flightBookingId,
-                agentId: agentInfo.agentId,
-                agentUniqueKey: agentInfo.agentUniqueKey,                
-                Key: matchingService?.Key || '',
-                Type: matchingService?.Type || '',
-                TotalPrice: matchingService?.TotalPrice || '',
-                SupplierCode: matchingService?.SupplierCode || '',
-                ServiceStatus: matchingService?.ServiceStatus || null,
-                SequenceNumber: matchingService?.SequenceNumber || '',
-                ServiceSubCode: matchingService?.ServiceSubCode || '',
-                SSRCode: matchingService?.SSRCode || '',
-                IssuanceReason: matchingService?.IssuanceReason || '',
-                AssessIndicator: matchingService?.AssessIndicator || '',
-                InclusiveOfTax: matchingService?.InclusiveOfTax || '',
-                InterlineSettlementAllowed: matchingService?.InterlineSettlementAllowed || null,
-                GeographySpecification: matchingService?.GeographySpecification || null,
-                Source: matchingService?.Source || null,
-                ProviderCode: matchingService?.ProviderCode || null,
-                Quantity: matchingService?.Quantity || null,
-                BasePrice: matchingService?.BasePrice || null,
-                ApproximateTotalPrice: matchingService?.ApproximateTotalPrice || null,
-                ApproximateBasePrice: matchingService?.ApproximateBasePrice || null,
-                Taxes: matchingService?.Taxes || null,
-                PseudoCityCode: matchingService?.PseudoCityCode || null,
-                CreateDate: matchingService?.CreateDate || null,               
-                ServiceInfo: matchingService?.['common_v52_0:ServiceInfo'] || null,
-                AdditionalInfo: matchingService?.['air:AdditionalInfo'] || null,
-                ServiceData: matchingService?.['common_v52_0:ServiceData'] || null,
-                // EMD: matchingService?.ProviderSegmentOrder || null,
-                AirSegmentRef: matchingService?.['common_v52_0:ServiceData']?.AirSegmentRef || null,
-                BookingTravelerRef: matchingService?.['common_v52_0:ServiceData']?.BookingTravelerRef || null,
-                TravelerType: matchingService?.['common_v52_0:ServiceData']?.TravelerType || null,
-                SSRRef: matchingService?.['common_v52_0:ServiceData']?.['common_v52_0:SSRRef']?.Key || null,     
+              optionalServiceId: service?.optionalServiceId,
+              optionalServicesId: optServices?.optionalServicesId,
+              flightBookingId: flightBooking.flightBookingId,
+              // agentId: agentInfo.agentId,
+              // agentUniqueKey: agentInfo.agentUniqueKey,    
+              ...request,            
+              Key: matchingService?.Key || '',
+              Type: matchingService?.Type || '',
+              TotalPrice: matchingService?.TotalPrice || '',
+              SupplierCode: matchingService?.SupplierCode || '',
+              ServiceStatus: matchingService?.ServiceStatus || null,
+              SequenceNumber: matchingService?.SequenceNumber || '',
+              ServiceSubCode: matchingService?.ServiceSubCode || '',
+              SSRCode: matchingService?.SSRCode || '',
+              IssuanceReason: matchingService?.IssuanceReason || '',
+              AssessIndicator: matchingService?.AssessIndicator || '',
+              InclusiveOfTax: matchingService?.InclusiveOfTax || '',
+              InterlineSettlementAllowed: matchingService?.InterlineSettlementAllowed || null,
+              GeographySpecification: matchingService?.GeographySpecification || null,
+              Source: matchingService?.Source || null,
+              ProviderCode: matchingService?.ProviderCode || null,
+              Quantity: matchingService?.Quantity || null,
+              BasePrice: matchingService?.BasePrice || null,
+              ApproximateTotalPrice: matchingService?.ApproximateTotalPrice || null,
+              ApproximateBasePrice: matchingService?.ApproximateBasePrice || null,
+              Taxes: matchingService?.Taxes || null,
+              PseudoCityCode: matchingService?.PseudoCityCode || null,
+              CreateDate: matchingService?.CreateDate || null,              
+              ServiceInfo: matchingService?.['common_v52_0:ServiceInfo'] || null,
+              AdditionalInfo: matchingService?.['air:AdditionalInfo'] || null,
+              ServiceData: matchingService?.['common_v52_0:ServiceData'] || null,
+              // EMD: matchingService?.ProviderSegmentOrder || null,
+              AirSegmentRef: matchingService?.['common_v52_0:ServiceData']?.AirSegmentRef || null,
+              BookingTravelerRef: matchingService?.['common_v52_0:ServiceData']?.BookingTravelerRef || null,
+              TravelerType: matchingService?.['common_v52_0:ServiceData']?.TravelerType || null,
+              SSRRef: matchingService?.['common_v52_0:ServiceData']?.['common_v52_0:SSRRef']?.Key || null,     
             }, { transaction: t });
 
-            const getEmd = await EMD.findOne({
-              where:{
-                emdId: service?.EMDId,
-                optionalServiceId: service?.optionalServiceId,
-                agentId: agentInfo.agentId,
-                agentUniqueKey: agentInfo.agentUniqueKey
-              },transaction: t 
-            })
-              
+            const getEmd = await EMD.findOne({ where:{
+              emdId: service?.EMDId,
+              optionalServiceId: service?.optionalServiceId,
+              // agentId: agentInfo.agentId,
+              // agentUniqueKey: agentInfo.agentUniqueKey
+              ...request,
+            },transaction: t })
+             
             const udpateEmd = await getEmd.update({
               emdId: getEmd?.emdId,
               optionalServiceId: service?.optionalServiceId,
-              agentId: agentInfo.agentId,
-              agentUniqueKey: agentInfo.agentUniqueKey,
+              // agentId: agentInfo.agentId,
+              // agentUniqueKey: agentInfo.agentUniqueKey,
+              ...request,
               AssociatedItem: matchingService?.['air:EMD']?.AssociatedItem,
               Booking: matchingService?.['air:EMD']?.Booking,
               Commissionable: matchingService?.['air:EMD']?.Commissionable,
               FulfillmentType: matchingService?.['air:EMD']?.FulfillmentType,
               FulfillmentTypeDescription: matchingService?.['air:EMD']?.FulfillmentTypeDescription,
               RefundReissueIndicator: matchingService?.['air:EMD']?.RefundReissueIndicator,
-              }, { transaction: t })
+            }, { transaction: t })
 
             await updateOptionalServices.update({ EMDId: udpateEmd?.emdId}, { transaction: t })
             optionalServiceIds.push(updateOptionalServices.optionalServiceId);
-                    }
+          }
 
-                    const getOptionalServiceTotal = OptionalServicesTotal.findOne({
-              where: { 
+          const getOptionalServiceTotal = OptionalServicesTotal.findOne({ where: { 
+            optionalServicesId: optServices?.optionalServicesId,
+            flightBookingId: flightBooking?.flightBookingId,
+            // agentId: agentInfo.agentId,
+            // agentUniqueKey: agentInfo.agentUniqueKey
+            ...request,
+          },transaction: t });
+                 
+          if(getOptionalServiceTotal) {
+            const updateOptServiceTotal = await getOptionalServiceTotal.update({
+              optionalServicesTotalId: getOptionalServiceTotal?.optionalServicesTotalId,
               optionalServicesId: optServices?.optionalServicesId,
-              flightBookingId: flightBooking?.flightBookingId,
-              agentId: agentInfo.agentId,
-              agentUniqueKey: agentInfo.agentUniqueKey
-            },transaction: t });
-                  
-            if(getOptionalServiceTotal) {
-              const updateOptServiceTotal = await getOptionalServiceTotal.update({
-                optionalServicesTotalId: getOptionalServiceTotal?.optionalServicesTotalId,
-                optionalServicesId: optServices?.optionalServicesId,
-                flightBookingId: flightBooking.flightBookingId,
-                agentId: agentInfo.agentId,
-                agentUniqueKey: agentInfo.agentUniqueKey,  
-                TotalPrice: optionalServiceTotal?.TotalPrice,
-                BasePrice: optionalServiceTotal?.BasePrice,
-                Taxes: optionalServiceTotal?.Taxes,
-                ApproximateBasePrice: optionalServiceTotal?.ApproximateBasePrice,
-                ApproximateTotalPrice: optionalServiceTotal?.ApproximateTotalPrice,
-                }, { transaction: t })
-                    
-                await optServices.update({
-                  optionalServicesId: optServices?.optionalServicesId,
-                  flightBookingId: flightBooking.flightBookingId,
-                  agentId: agentInfo.agentId,
-                  agentUniqueKey: agentInfo.agentUniqueKey,    
-                  optionalServiceIds: optionalServiceIds,
-                  optionalServiceTotal: updateOptServiceTotal?.optionalServicesTotalId,
-                }, { transaction: t })         
-                
-                OptionalServicesId = optServices?.optionalServicesId
-            }               
-                  }
-                
-                // ===== OPTIONAL SERVICES SAVED DATA END =============== //
-
-                // ===== SSRs SAVED DATA START =============== //
-                const SSRsIds = [];
-                //Save SSRs of Universal Record
-               const SSRsDetails = Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:SSR'])
-                ? AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:SSR']
-                : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:SSR']].filter(Boolean);
-                  const ssrs = await SSRs.findAll({
-                    where: { 
-            flightBookingId: flightBookingData?.flightBookingId,
-            agentId: agentInfo.agentId,
-            agentUniqueKey: agentInfo.agentUniqueKey
-                    },
-                    transaction: t
-                  });
-                  if (!ssrs.length) {
-                   logInfo('No SSRS data found in response', {SSRsDetails: SSRsDetails});
-                  }
-                  for (const SSR of ssrs) {             
-                    const matchingSSR = SSRsDetails.find(ssr => ssr?.Key === SSR?.Key);              
-                    if (!matchingSSR) continue;
-                    const ssr = await SSR.update({
+              flightBookingId: flightBooking.flightBookingId,
+              // agentId: agentInfo.agentId,
+              // agentUniqueKey: agentInfo.agentUniqueKey,  
+              ...request,
+              TotalPrice: optionalServiceTotal?.TotalPrice,
+              BasePrice: optionalServiceTotal?.BasePrice,
+              Taxes: optionalServiceTotal?.Taxes,
+              ApproximateBasePrice: optionalServiceTotal?.ApproximateBasePrice,
+              ApproximateTotalPrice: optionalServiceTotal?.ApproximateTotalPrice,
+            }, { transaction: t })
+          
+            await optServices.update({
+              optionalServicesId: optServices?.optionalServicesId,
+              flightBookingId: flightBooking.flightBookingId,
+              // agentId: agentInfo.agentId,
+              // agentUniqueKey: agentInfo.agentUniqueKey,    
+              ...request,
+              optionalServiceIds: optionalServiceIds,
+              optionalServiceTotal: updateOptServiceTotal?.optionalServicesTotalId,
+            }, { transaction: t })                      
+            OptionalServicesId = optServices?.optionalServicesId
+          }              
+        }                
+        // ===== OPTIONAL SERVICES SAVED DATA END =============== //
+        // ===== SSRs SAVED DATA START =============== //
+        const SSRsIds = [];
+        //Save SSRs of Universal Record
+        const SSRsDetails = Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:SSR'])
+          ? AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:SSR']
+          : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:SSR']].filter(Boolean);
+          
+        const ssrs = await SSRs.findAll({ where: { 
+          flightBookingId: flightBookingData?.flightBookingId,
+          // agentId: agentInfo.agentId,
+          // agentUniqueKey: agentInfo.agentUniqueKey
+          ...request,
+        },transaction: t });
+          
+        if (!ssrs.length) {
+          logInfo('No SSRS data found in response', {SSRsDetails: SSRsDetails});
+        }
+        for (const SSR of ssrs) {             
+          const matchingSSR = SSRsDetails.find(ssr => ssr?.Key === SSR?.Key);              
+          if (!matchingSSR) continue;
+          const ssr = await SSR.update({
             ssrsId: SSR?.ssrsId,
             flightBookingId: flightBooking.flightBookingId,
-            agentId: agentInfo.agentId,
-            agentUniqueKey: agentInfo.agentUniqueKey,
+            // agentId: agentInfo.agentId,
+            // agentUniqueKey: agentInfo.agentUniqueKey,
+            ...request,
             Key: matchingSSR?.Key || '',                   
             Carrier: matchingSSR?.Carrier || '',
             ElStat: matchingSSR?.ElStat || '',
@@ -4969,456 +5062,1470 @@ router.post('/updateCreateReservation', async (req, res) => {
             ProviderReservationInfoRef: matchingSSR?.ProviderReservationInfoRef || '',
             Status: matchingSSR?.Status || '',
             Type: matchingSSR?.Type || '',          
-                    }, { transaction: t });  
-                    SSRsIds.push(ssr.ssrsId);
-                  }               
-                // ===== SSRs SAVED DATA END =============== //
+          }, { transaction: t });  
+          SSRsIds.push(ssr.ssrsId);
+        }               
+        // ===== SSRs SAVED DATA END =============== //
 
-              // ===== AIR PRICING INFO SAVED DATA WITH BOOKING INFO FARE INFO TAX INFO PASSENGER TYPE START =============== //
-              const airPricingInfoIds = [];
-              // Save AirPricingInfo 
-              const airPricingInfos = Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:AirPricingInfo'])
-                ? AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:AirPricingInfo']
-                : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:AirPricingInfo']].filter(Boolean);
-                  const airPricingInfo = await AirPricingInfo.findAll({
-                    where: { 
-            flightBookingId: flightBookingData?.flightBookingId,
-            agentId: agentInfo.agentId,
-            agentUniqueKey: agentInfo.agentUniqueKey
-                    },
-                    transaction: t
-                  });
-                  if (!airPricingInfo.length) {
-                   logInfo('No airPricingInfo data found in response', {airPricingInfo: airPricingInfo});
-                  }
-                  for (const pricingInfo of airPricingInfo) {                    
-                    const matchingInfo = airPricingInfos.find(info => info?.Key === pricingInfo?.Key);              
-                    if (!matchingInfo) continue;
-                    const updatePricingInfo = await pricingInfo.update({
-              airPricingInfoId: pricingInfo?.airPricingInfoId,
-              flightBookingId: flightBooking.flightBookingId,
-              agentId: agentInfo.agentId,
-              agentUniqueKey: agentInfo.agentUniqueKey,
-              Key: matchingInfo?.Key || '',
-              TotalPrice: matchingInfo?.TotalPrice || '',
-              BasePrice: matchingInfo?.BasePrice || '',
-              ApproximateTotalPrice: matchingInfo?.ApproximateTotalPrice || null,
-              ApproximateBasePrice: matchingInfo?.ApproximateBasePrice || null,
-              Taxes: matchingInfo?.Taxes || null,
-              LatestTicketingTime: matchingInfo?.LatestTicketingTime || null,
-              TrueLastDateToTicket: matchingInfo?.TrueLastDateToTicket || null,
-              PricingMethod: matchingInfo?.PricingMethod || null,
-              Refundable: matchingInfo?.Refundable || null,
-              Exchangeable: matchingInfo?.Exchangeable || null,
-              IncludesVAT: matchingInfo?.IncludesVAT || null,
-              ETicketability: matchingInfo?.ETicketability || null,
-              PlatingCarrier: matchingInfo?.PlatingCarrier || null,
-              ElStat: matchingInfo?.PlatingCarrier || null,
-              ProviderCode: matchingInfo?.ProviderCode || null,
-              ProviderReservationInfoRef: matchingInfo?.ProviderReservationInfoRef || null,
-              AirPricingInfoGroup: matchingInfo?.AirPricingInfoGroup || null,
-              PricingType: matchingInfo?.PricingType || null,
-              FareCalculationInd: matchingInfo?.FareCalculationInd || null,
-              // FareInfoIds: Array.isArray(pricingInfo?.['air:FareInfo'])
-              //   ? pricingInfo?.['air:FareInfo']
-              //   : [pricingInfo?.['air:FareInfo']].filter(Boolean)[0] || null,
-              // BookingInfoIds: Array.isArray(pricingInfo?.['air:BookingInfo'])
-              //   ? pricingInfo?.['air:BookingInfo']
-              //   : [pricingInfo?.['air:BookingInfo']].filter(Boolean)[0] || null,
-              // TaxInfoIds: Array.isArray(pricingInfo?.['air:TaxInfo'])
-              //   ? pricingInfo?.['air:TaxInfo']
-              //   : [pricingInfo?.['air:TaxInfo']].filter(Boolean)[0] || null,
-              FareCalc: matchingInfo?.['air:FareCalc'] || null,
-              // PassengerTypeIds: Array.isArray(pricingInfo?.['air:PassengerType'])
-              //   ? pricingInfo?.['air:PassengerType']
-              //   : [pricingInfo?.['air:PassengerType']].filter(Boolean)[0] || null,
-              BookingTravelerRef: Array.isArray(matchingInfo?.['common_v52_0:BookingTravelerRef'])
-                ? matchingInfo?.['common_v52_0:BookingTravelerRef']
-                : [matchingInfo?.['common_v52_0:BookingTravelerRef']].filter(Boolean)[0] || null,
-              ChangePenalty: matchingInfo?.['air:ChangePenalty'] || null,
-              CancelPenalty: matchingInfo?.['air:CancelPenalty'] || null,
-              AirPricingModifiers: matchingInfo?.['air:AirPricingModifiers'] || null,
-              TicketingModifiersRef: matchingInfo?.['air:TicketingModifiersRef'] || null,
-                    },{ transaction: t } );
+        // ===== AIR PRICING INFO SAVED DATA WITH BOOKING INFO FARE INFO TAX INFO PASSENGER TYPE START =============== //
+        const airPricingInfoIds = [];
+        // Save AirPricingInfo 
+        const airPricingInfos = Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:AirPricingInfo'])
+          ? AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:AirPricingInfo']
+          : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:AirPricingInfo']].filter(Boolean);
+        const airPricingInfo = await AirPricingInfo.findAll({ where: { 
+          flightBookingId: flightBookingData?.flightBookingId,
+          // agentId: agentInfo.agentId,
+          // agentUniqueKey: agentInfo.agentUniqueKey
+          ...request,
+        }, transaction: t });
+        if (!airPricingInfo.length) {
+          logInfo('No airPricingInfo data found in response', {airPricingInfo: airPricingInfo});
+        }
+        for (const pricingInfo of airPricingInfo) {          
+          const matchingInfo = airPricingInfos.find(info => info?.Key === pricingInfo?.Key);              
+          if (!matchingInfo) continue;
+          const updatePricingInfo = await pricingInfo.update({
+            airPricingInfoId: pricingInfo?.airPricingInfoId,
+            flightBookingId: flightBooking.flightBookingId,
+            // agentId: agentInfo.agentId,
+            // agentUniqueKey: agentInfo.agentUniqueKey,
+            ...request,
+            Key: matchingInfo?.Key || '',
+            TotalPrice: matchingInfo?.TotalPrice || '',
+            BasePrice: matchingInfo?.BasePrice || '',
+            ApproximateTotalPrice: matchingInfo?.ApproximateTotalPrice || null,
+            ApproximateBasePrice: matchingInfo?.ApproximateBasePrice || null,
+            Taxes: matchingInfo?.Taxes || null,
+            LatestTicketingTime: matchingInfo?.LatestTicketingTime || null,
+            TrueLastDateToTicket: matchingInfo?.TrueLastDateToTicket || null,
+            PricingMethod: matchingInfo?.PricingMethod || null,
+            Refundable: matchingInfo?.Refundable || null,
+            Exchangeable: matchingInfo?.Exchangeable || null,
+            IncludesVAT: matchingInfo?.IncludesVAT || null,
+            ETicketability: matchingInfo?.ETicketability || null,
+            PlatingCarrier: matchingInfo?.PlatingCarrier || null,
+            ElStat: matchingInfo?.PlatingCarrier || null,
+            ProviderCode: matchingInfo?.ProviderCode || null,
+            ProviderReservationInfoRef: matchingInfo?.ProviderReservationInfoRef || null,
+            AirPricingInfoGroup: matchingInfo?.AirPricingInfoGroup || null,
+            PricingType: matchingInfo?.PricingType || null,
+            FareCalculationInd: matchingInfo?.FareCalculationInd || null,         
+            FareCalc: matchingInfo?.['air:FareCalc'] || null,            
+            BookingTravelerRef: Array.isArray(matchingInfo?.['common_v52_0:BookingTravelerRef'])
+              ? matchingInfo?.['common_v52_0:BookingTravelerRef']
+              : [matchingInfo?.['common_v52_0:BookingTravelerRef']].filter(Boolean)[0] || null,
+            ChangePenalty: matchingInfo?.['air:ChangePenalty'] || null,
+            CancelPenalty: matchingInfo?.['air:CancelPenalty'] || null,
+            AirPricingModifiers: matchingInfo?.['air:AirPricingModifiers'] || null,
+            TicketingModifiersRef: matchingInfo?.['air:TicketingModifiersRef'] || null,
+          },{ transaction: t } );
 
-                    //============= BOOKING INFO OF THE PRINCING INFO SAVED START ==================//
-                    const bookingInfosId = []
-            // Save Booking Info of AirPrincingInfo 
-                     const BookingInfos = Array.isArray(matchingInfo?.['air:BookingInfo']) ? matchingInfo?.['air:BookingInfo'] : [matchingInfo?.['air:BookingInfo']].filter(Boolean);
-            const bookingInfos = await BookingInfo.findAll({ 
-              where: { airPricingInfoId: updatePricingInfo.airPricingInfoId, 
-                agentId: agentInfo.agentId, 
-                agentUniqueKey: agentInfo.agentUniqueKey 
-              }, transaction: t });
-            if (!bookingInfos.length) {
-             logInfo('No bookingInfos airPricingInfo data found in response', {bookingInfos: bookingInfos});
-            }
-            // if (BookingInfos.length > 0) {
-            for (const bookingInfo of bookingInfos) {                 
-              const matchingBookingInfo = BookingInfos.find(info => info?.Key === bookingInfo?.Key);              
-              if (!matchingBookingInfo) continue;            
-              const updateBooking = await bookingInfo.update({
-                  bookingInfoId: bookingInfo?.bookingInfoId,
-                  airPricingInfoId: updatePricingInfo?.airPricingInfoId,
-                  agentId: agentInfo?.agentId,
-                  agentUniqueKey: agentInfo?.agentUniqueKey,
-                  BookingCode: matchingBookingInfo?.BookingCode || '',
-                  CabinClass: matchingBookingInfo?.CabinClass || '',
-                  FareInfoRef: matchingBookingInfo?.FareInfoRef || '',
-                  SegmentRef: matchingBookingInfo?.SegmentRef || null,                   
-                },{ transaction: t });
-                bookingInfosId.push(updateBooking.bookingInfoId);
-            }  
-            await updatePricingInfo.update({ BookingInfoIds: bookingInfosId }, {transaction: t}); 
-                    // } else {
-                    //   logInfo('No BookingInfos data found in response, skipping creation', { BookingInfos: BookingInfos });
-                    // }
-                    //============= BOOKING INFO OF THE PRINCING INFO SAVED END ==================//  
-                    
-                    //============= Passenger Type OF THE PRINCING INFO SAVED START ==================//
-                    const passengerTypeIds = [];
-                    // Save Passenger Type of AirPrincingInfo 
-                    const passengerTypes = Array.isArray(matchingInfo?.['air:PassengerType'])
-            ? matchingInfo?.['air:PassengerType']
-            : [matchingInfo?.['air:PassengerType']].filter(Boolean);
+          //============= BOOKING INFO OF THE PRINCING INFO SAVED START ==================//
+          const bookingInfosId = []
+          // Save Booking Info of AirPrincingInfo 
+          const BookingInfos = Array.isArray(matchingInfo?.['air:BookingInfo']) ? matchingInfo?.['air:BookingInfo'] : [matchingInfo?.['air:BookingInfo']].filter(Boolean);
+          const bookingInfos = await BookingInfo.findAll({ where: { 
+            airPricingInfoId: updatePricingInfo.airPricingInfoId, 
+            // agentId: agentInfo.agentId, 
+            // agentUniqueKey: agentInfo.agentUniqueKey 
+            ...request,
+          }, transaction: t });
+          if (!bookingInfos.length) {
+            logInfo('No bookingInfos airPricingInfo data found in response', {bookingInfos: bookingInfos});
+          }
+          // if (BookingInfos.length > 0) {
+          for (const bookingInfo of bookingInfos) {                 
+            const matchingBookingInfo = BookingInfos.find(info => info?.Key === bookingInfo?.Key);              
+            if (!matchingBookingInfo) continue;            
+            const updateBooking = await bookingInfo.update({
+              bookingInfoId: bookingInfo?.bookingInfoId,
+              airPricingInfoId: updatePricingInfo?.airPricingInfoId,
+              // agentId: agentInfo?.agentId,
+              // agentUniqueKey: agentInfo?.agentUniqueKey,
+              ...request,
+              BookingCode: matchingBookingInfo?.BookingCode || '',
+              CabinClass: matchingBookingInfo?.CabinClass || '',
+              FareInfoRef: matchingBookingInfo?.FareInfoRef || '',
+              SegmentRef: matchingBookingInfo?.SegmentRef || null,                   
+            },{ transaction: t });
+            bookingInfosId.push(updateBooking.bookingInfoId);
+          }  
+          await updatePricingInfo.update({ BookingInfoIds: bookingInfosId }, {transaction: t}); 
+          // } else {
+          //   logInfo('No BookingInfos data found in response, skipping creation', { BookingInfos: BookingInfos });
+          // }
+          //============= BOOKING INFO OF THE PRINCING INFO SAVED END ==================//  
+            
+          //============= Passenger Type OF THE PRINCING INFO SAVED START ==================//
+          const passengerTypeIds = [];
+          // Save Passenger Type of AirPrincingInfo 
+          const passengerTypes = Array.isArray(matchingInfo?.['air:PassengerType']) ? matchingInfo?.['air:PassengerType'] : [matchingInfo?.['air:PassengerType']].filter(Boolean);
+          const PassengerTypes = await PassengerType.findAll({ where: { 
+            airPricingInfoId: updatePricingInfo.airPricingInfoId, 
+            // agentId: agentInfo.agentId, 
+            // agentUniqueKey: agentInfo.agentUniqueKey 
+            ...request,
+          }, transaction: t });
+          if (!PassengerTypes.length) {
+            logInfo('No PassengerTypes airPricingInfo data found in response', {PassengerTypes: PassengerTypes});
+          }
+          // if (passengerTypes.length > 0) {
+          for (const passengerType of PassengerTypes) {
+            const matchingPassengerType = passengerTypes.find(passenger => passenger?.Key === passengerType?.Key);              
+            if (!matchingPassengerType) continue;   
+            const upadatePassenger = await passengerType.update({
+              passengerTypeId: passengerType?.passengerTypeId,
+              airPricingInfoId: updatePricingInfo.airPricingInfoId,
+              // agentId: agentInfo.agentId,
+              // agentUniqueKey: agentInfo.agentUniqueKey,
+              ...request,
+              Age: matchingPassengerType.Age || '',
+              Code: matchingPassengerType.Code || '',
+              BookingTravelerRef: matchingPassengerType.BookingTravelerRef || '',
+              FareGuaranteeInfo: matchingPassengerType?.['air:FareGuaranteeInfo'] || null,                   
+            },{ transaction: t });
+            passengerTypeIds.push(upadatePassenger.passengerTypeId);
+          }
+          await updatePricingInfo.update({ PassengerTypeIds: passengerTypeIds }, {transaction: t}); 
+          // } else {
+          //   logInfo('No passengerTypes data found in response, skipping creation', { passengerTypes: passengerTypes });
+          // }
+          //============= Passenger Type OF THE PRINCING INFO SAVED END ==================//
 
-            const PassengerTypes = await PassengerType.findAll({ 
-              where: { airPricingInfoId: updatePricingInfo.airPricingInfoId, 
-                agentId: agentInfo.agentId, 
-                agentUniqueKey: agentInfo.agentUniqueKey 
-              }, transaction: t });
+          //============= TAX INFO OF THE PRINCING INFO SAVED START ==================//
+          const taxInfoIds = [];
+          // Save Taxes Info of AirPrincingInfo 
+          const taxesInfos = Array.isArray(matchingInfo?.['air:TaxInfo']) ? matchingInfo?.['air:TaxInfo'] : [matchingInfo?.['air:TaxInfo']].filter(Boolean);
 
-            if (!PassengerTypes.length) {
-             logInfo('No PassengerTypes airPricingInfo data found in response', {PassengerTypes: PassengerTypes});
-            }
-            // if (passengerTypes.length > 0) {
-            for (const passengerType of PassengerTypes) {
-                const matchingPassengerType = passengerTypes.find(passenger => passenger?.Key === passengerType?.Key);              
-              if (!matchingPassengerType) continue;   
-              const upadatePassenger = await passengerType.update({
-                  passengerTypeId: passengerType?.passengerTypeId,
-                  airPricingInfoId: updatePricingInfo.airPricingInfoId,
-                  agentId: agentInfo.agentId,
-                  agentUniqueKey: agentInfo.agentUniqueKey,
-                  Age: matchingPassengerType.Age || '',
-                  Code: matchingPassengerType.Code || '',
-                  BookingTravelerRef: matchingPassengerType.BookingTravelerRef || '',
-                  FareGuaranteeInfo: matchingPassengerType?.['air:FareGuaranteeInfo'] || null,                   
-                },{ transaction: t });
-              passengerTypeIds.push(upadatePassenger.passengerTypeId);
-            }
-            await updatePricingInfo.update({ PassengerTypeIds: passengerTypeIds }, {transaction: t}); 
-                    // } else {
-                    //   logInfo('No passengerTypes data found in response, skipping creation', { passengerTypes: passengerTypes });
-                    // }
-                    //============= Passenger Type OF THE PRINCING INFO SAVED END ==================//
+          const TaxInfos = await TaxInfo.findAll({ where: { 
+            airPricingInfoId: updatePricingInfo.airPricingInfoId, 
+            // agentId: agentInfo.agentId, 
+            // agentUniqueKey: agentInfo.agentUniqueKey 
+            ...request,
+          }, transaction: t });
+          if (!TaxInfos.length > 0) {
+            logInfo('No TaxInfos airPricingInfo data found in response');              
+          }
+          // if (taxesInfos.length > 0) {
+          for (const taxInfo of TaxInfos) {     
+            const matchingTaxInfo = taxesInfos.find(tax => tax?.Key === taxInfo?.Key);              
+            if (!matchingTaxInfo) continue;               
+            const updateTax = await taxInfo.update({
+              taxInfoId: taxInfo?.taxInfoId,
+              airPricingInfoId: updatePricingInfo.airPricingInfoId,
+              // agentId: agentInfo.agentId,
+              // agentUniqueKey: agentInfo.agentUniqueKey,
+              ...request,
+              key: matchingTaxInfo?.Key,
+              amount: matchingTaxInfo?.Amount || '',
+              category: matchingTaxInfo?.Category || '',                  
+            },{ transaction: t });
+            taxInfoIds.push(updateTax.taxInfoId);
+          }
+          await updatePricingInfo.update({ TaxInfoIds: taxInfoIds }, {transaction: t}); 
+          // } else {
+          //   logInfo('No taxesInfos data found in response, skipping creation', { taxesInfos: taxesInfos });
+          // }
+          //============= TAX INFO OF THE PRINCING INFO SAVED END ==================//
+          //============= FARE INFO OF THE PRINCING INFO SAVED START ==================//
+          const fareInfoIds = [];
+          // Save Fare Info of AirPrincingInfo 
+          const fareInfos = Array.isArray(matchingInfo?.['air:FareInfo']) ? matchingInfo?.['air:FareInfo'] : [matchingInfo?.['air:FareInfo']].filter(Boolean);
+          const FareInfos = await FareInfo.findAll({ where: { 
+            airPricingInfoId: updatePricingInfo.airPricingInfoId,
+            // agentId: agentInfo.agentId, 
+            // agentUniqueKey: agentInfo.agentUniqueKey 
+            ...request,
+          }, transaction: t });
 
-                    //============= TAX INFO OF THE PRINCING INFO SAVED START ==================//
-                    const taxInfoIds = [];
-                    // Save Taxes Info of AirPrincingInfo 
-                    const taxesInfos = Array.isArray(matchingInfo?.['air:TaxInfo']) ? matchingInfo?.['air:TaxInfo'] : [matchingInfo?.['air:TaxInfo']].filter(Boolean);
+          if (!FareInfos.length) {
+            logInfo('No FareInfo airPricingInfo data found in response', {FareInfos: FareInfos});
+          }                  
+          // if (fareInfos.length > 0) {
+          for (const fareInfo of FareInfos) {     
+            const matchingFareInfo = fareInfos.find(fare => fare?.Key === fareInfo?.Key);              
+            if (!matchingFareInfo) continue; 
+            const updateFareInfos = await fareInfo.update({
+              fareInfoId: fareInfo?.fareInfoId,
+              airPricingInfoId: airPricingInfo.airPricingInfoId,
+              // agentId: agentInfo.agentId,
+              // agentUniqueKey: agentInfo.agentUniqueKey,
+              ...request,
+              Key: matchingFareInfo?.Key,
+              FareBasis: matchingFareInfo?.FareBasis || '',
+              PassengerTypeCode: matchingFareInfo?.PassengerTypeCode || '',
+              Origin: matchingFareInfo?.Origin || '',
+              Destination: matchingFareInfo?.Destination || '',
+              EffectiveDate: matchingFareInfo?.EffectiveDate || '',
+              NotValidBefore: matchingFareInfo?.NotValidBefore || 0,
+              NotValidAfter: matchingFareInfo?.NotValidAfter || 0,
+              PseudoCityCode: matchingFareInfo?.PseudoCityCode || '',
+              ElStat: matchingFareInfo?.ElStat || '',
+              // BaggageAllowanceIds: fareInfo?.['air:BaggageAllowance'] || null,    
+              // EndorsementIds: fareInfo?.['common_v52_0:Endorsement'] || null,               
+              // BrandId: fareInfo?.['air:Brand'] || null,                   
+            },{ transaction: t });
 
-            const TaxInfos = await TaxInfo.findAll({
-              where: { airPricingInfoId: updatePricingInfo.airPricingInfoId, 
-                agentId: agentInfo.agentId, 
-                agentUniqueKey: agentInfo.agentUniqueKey 
-              }, transaction: t });
-
-            if (!TaxInfos.length > 0) {
-                logInfo('No TaxInfos airPricingInfo data found in response');              
-             }
-
-            // if (taxesInfos.length > 0) {
-            for (const taxInfo of TaxInfos) {     
-              const matchingTaxInfo = taxesInfos.find(tax => tax?.Key === taxInfo?.Key);              
-              if (!matchingTaxInfo) continue;               
-              const updateTax = await taxInfo.update({
-                  taxInfoId: taxInfo?.taxInfoId,
-                  airPricingInfoId: updatePricingInfo.airPricingInfoId,
-                  agentId: agentInfo.agentId,
-                  agentUniqueKey: agentInfo.agentUniqueKey,
-                  key: matchingTaxInfo?.Key,
-                  amount: matchingTaxInfo?.Amount || '',
-                  category: matchingTaxInfo?.Category || '',                  
-                },{ transaction: t });
-              taxInfoIds.push(updateTax.taxInfoId);
-            }
-            await updatePricingInfo.update({ TaxInfoIds: taxInfoIds }, {transaction: t}); 
-                    // } else {
-                    //   logInfo('No taxesInfos data found in response, skipping creation', { taxesInfos: taxesInfos });
-                    // }
-                    //============= TAX INFO OF THE PRINCING INFO SAVED END ==================//
-                    //============= FARE INFO OF THE PRINCING INFO SAVED START ==================//
-            const fareInfoIds = [];
-            // Save Fare Info of AirPrincingInfo 
-            const fareInfos = Array.isArray(matchingInfo?.['air:FareInfo']) ? matchingInfo?.['air:FareInfo'] : [matchingInfo?.['air:FareInfo']].filter(Boolean);
-
-            const FareInfos = await FareInfo.findAll({ 
-              where: { airPricingInfoId: updatePricingInfo.airPricingInfoId,
-                agentId: agentInfo.agentId, 
-                agentUniqueKey: agentInfo.agentUniqueKey 
-              }, transaction: t });
-
-            if (!FareInfos.length) {
-             logInfo('No FareInfo airPricingInfo data found in response', {FareInfos: FareInfos});
-            }                  
-              // if (fareInfos.length > 0) {
-              for (const fareInfo of FareInfos) {     
-                const matchingFareInfo = fareInfos.find(fare => fare?.Key === fareInfo?.Key);              
-                if (!matchingFareInfo) continue; 
-                  const updateFareInfos = await fareInfo.update({
-                    fareInfoId: fareInfo?.fareInfoId,
-                    airPricingInfoId: airPricingInfo.airPricingInfoId,
-                    agentId: agentInfo.agentId,
-                    agentUniqueKey: agentInfo.agentUniqueKey,
-                    Key: matchingFareInfo?.Key,
-                    FareBasis: matchingFareInfo?.FareBasis || '',
-                    PassengerTypeCode: matchingFareInfo?.PassengerTypeCode || '',
-                    Origin: matchingFareInfo?.Origin || '',
-                    Destination: matchingFareInfo?.Destination || '',
-                    EffectiveDate: matchingFareInfo?.EffectiveDate || '',
-                    NotValidBefore: matchingFareInfo?.NotValidBefore || 0,
-                    NotValidAfter: matchingFareInfo?.NotValidAfter || 0,
-                    PseudoCityCode: matchingFareInfo?.PseudoCityCode || '',
-                    ElStat: matchingFareInfo?.ElStat || '',
-                    // BaggageAllowanceIds: fareInfo?.['air:BaggageAllowance'] || null,    
-                    // EndorsementIds: fareInfo?.['common_v52_0:Endorsement'] || null,                   
-                    // BrandId: fareInfo?.['air:Brand'] || null,                   
-                  },{ transaction: t });
-
-                    //============= BAGGAGE ALLOWANCE OF FARE INFO OF THE PRINCING INFO SAVED START ==================//
-                    // Save Baggage Allowance of Fare Info of AirPrincingInfo 
-                    const baggageAllowanceIds = [];
-                    const baggageAllowances = Array.isArray(matchingFareInfo?.['air:BaggageAllowance'])
-            ? matchingFareInfo?.['air:BaggageAllowance']
-            : [matchingFareInfo?.['air:BaggageAllowance']].filter(Boolean);
-
-            const BaggageAllowances = await BaggageAllowance.findAll({ where: { fareInfoId: updateFareInfos.fareInfoId },
-            transaction: t });
-
+            //============= BAGGAGE ALLOWANCE OF FARE INFO OF THE PRINCING INFO SAVED START ==================//
+            // Save Baggage Allowance of Fare Info of AirPrincingInfo 
+            const baggageAllowanceIds = [];
+            const baggageAllowances = Array.isArray(matchingFareInfo?.['air:BaggageAllowance']) ? matchingFareInfo?.['air:BaggageAllowance'] : [matchingFareInfo?.['air:BaggageAllowance']].filter(Boolean);
+            const BaggageAllowances = await BaggageAllowance.findAll({ where: { fareInfoId: updateFareInfos.fareInfoId }, transaction: t });
             if (!BaggageAllowances.length) {
-             logInfo('No BaggageAllowances FareInfo airPricingInfo data found in response', {BaggageAllowances: BaggageAllowances});
+              logInfo('No BaggageAllowances FareInfo airPricingInfo data found in response', {BaggageAllowances: BaggageAllowances});
             }            
-
-                    // if (baggageAllowances.length > 0) {
+            // if (baggageAllowances.length > 0) {
             for (const baggageAllowance of BaggageAllowances) { 
               const matchingAllowance = baggageAllowances.find(allowance => allowance?.Key === baggageAllowance?.Key);              
               if (!matchingAllowance) continue;                 
-            const updateBaggageAllowances =  await baggageAllowance.update({
-                  baggageAllowanceId: baggageAllowance?.baggageAllowanceId,
-                  fareInfoId: updateFareInfos?.fareInfoId,
-                  agentId: agentInfo.agentId,
-                  agentUniqueKey: agentInfo.agentUniqueKey,
-                  MaxWeightValue: matchingAllowance?.['air:MaxWeight']?.Value,
-                  MaxWeightUnit: matchingAllowance?.['air:MaxWeight']?.Unit || '',             
-                }, { transaction: t });
+              const updateBaggageAllowances =  await baggageAllowance.update({
+                baggageAllowanceId: baggageAllowance?.baggageAllowanceId,
+                fareInfoId: updateFareInfos?.fareInfoId,
+                // agentId: agentInfo.agentId,
+                // agentUniqueKey: agentInfo.agentUniqueKey,
+                ...request,
+                MaxWeightValue: matchingAllowance?.['air:MaxWeight']?.Value,
+                MaxWeightUnit: matchingAllowance?.['air:MaxWeight']?.Unit || '',             
+              }, { transaction: t });
               baggageAllowanceIds.push(updateBaggageAllowances.baggageAllowanceId);
             }
             await updateFareInfos.update({ BaggageAllowanceIds: baggageAllowanceIds }, {transaction: t}); 
-                    // } else {
-                    //   logInfo('No AirPricingInfo data found in response, skipping creation', { agentId: agentInfo.agentId });
-                    // }
-                    //============= BAGGAGE ALLOWANCE OF FARE INFO OF THE PRINCING INFO SAVED END ==================//
-
-                    //============= ENDORSEMENT OF FARE INFO OF THE PRINCING INFO SAVED START ==================//
-                    // Save Endorsment of Fare Info of AirPrincingInfo 
-                    const endorsementIds = [];
-                    const endorsements = Array.isArray(matchingFareInfo?.['common_v52_0:Endorsement'])
-            ? matchingFareInfo?.['common_v52_0:Endorsement']
-            : [matchingFareInfo?.['common_v52_0:Endorsement']].filter(Boolean);
-
-            const Endorsements = await Endorsement.findAll({ where: { fareInfoId: updateFareInfos.fareInfoId },
-            transaction: t });
-
-            if (!Endorsements.length) {
-             logInfo('No Endorsements FareInfo airPricingInfo data found in response', {Endorsements: Endorsements});
-            }    
-
-                    // if (endorsements.length > 0) {
-            for (const endorsement of Endorsements) {    
-              const matchingEndorsement = endorsements.find(endorse => endorse?.Key === endorsement?.Key);              
-              if (!matchingEndorsement) continue;                
-            const updateEndorsemet = await endorsement.update({
-                  endorsementId: endorsement?.endorsementId,
-                  fareInfoId: fareInfos?.fareInfoId,
-                  agentId: agentInfo.agentId,
-                  agentUniqueKey: agentInfo.agentUniqueKey,
-                  Value: matchingEndorsement?.Value,                  
-                },{ transaction: t });
-              endorsementIds.push(updateEndorsemet.endorsementId);
-            }
-            await updateFareInfos.update({ EndorsementIds: endorsementIds }, {transaction: t}); 
-                    // } else {
-                    //   logInfo('No AirPricingInfo data found in response, skipping creation', { agentId: agentInfo.agentId });
-                    // }
-                    //============= ENDORSEMENT OF FARE INFO OF THE PRINCING INFO SAVED END ==================//
-
-                    //============= BRAND OF FARE INFO OF THE PRINCING INFO SAVED START ==================//
-                    const brandIds = []
-                    // Save Brand of Fare Info of AirPrincingInfo 
-                    const brands = Array.isArray(matchingFareInfo?.['air:Brand']) ? matchingFareInfo?.['air:Brand'] : [matchingFareInfo?.['air:Brand']].filter(Boolean);
-
-            const Brands = await Brand.findAll({ where: { fareInfoId: updateFareInfos.fareInfoId },
-            transaction: t });
-
-            if (!Brands.length) {
-             logInfo('No Brands FareInfo airPricingInfo data found in response', {Brands: Brands});
-            }    
-            // if (brands.length > 0) {
-              for (const brand of Brands) {  
-                const matchingBrand = brands.find(b => b?.Key === brand?.Key);              
-              if (!matchingBrand) continue;                 
-              const updateBrand = await brand.update({
-                  fareBrandId: brand?.fareBrandId,
-                  fareInfoId: fareInfos?.fareInfoId,
-                  agentId: agentInfo.agentId,
-                  agentUniqueKey: agentInfo.agentUniqueKey,
-                  Key: matchingBrand?.Key,
-                  BrandID: matchingBrand?.BrandID || '',    
-                  Name: matchingBrand?.Name || '',             
-                  Carrier: matchingBrand?.Carrier || '',             
-                  BrandTier: matchingBrand?.BrandTier || '',             
-                  // BrandTextIds: brands?.Unit || '',             
-                  // BrandTitleIds: brands?.Unit || '',             
-                }, { transaction: t });
-
-                  //============= BRAND TEXTS OF BRAND OF FARE INFO OF THE PRINCING INFO SAVED START ==================//
-                  // Save Brand Text of Brand of Fare Info of AirPrincingInfo 
-                  const brandTextIds = [];
-                  const brandTexts = Array.isArray(matchingBrand?.['air:Text'])
-                    ? matchingBrand?.['air:Text']
-                    : [matchingBrand?.['air:Text']].filter(Boolean);
-
-                    const BrandTexts = await BrandText.findAll({ where: { fareBrandId: updateBrand.fareBrandId },
-                    transaction: t });
-
-                    if (!BrandTexts.length) {
-                     logInfo('No BrandTexts Brands FareInfo airPricingInfo data found in response', {BrandTexts: BrandTexts});
-                    }  
-                    
-                  // if (brandTexts.length > 0) {
-                    for (const brandText of BrandTexts) {   
-            const matchingBrandText = brandTexts.find(b => b?.Key === brandText?.Key);              
-            if (!matchingBrandText) continue;   
-
-                    const updateBrandtext = await brandText.update({
-                brandTextId: brandText?.brandTextId,
-                fareBrandId: updateBrand?.fareBrandId,
-                agentId: agentInfo.agentId,
-                agentUniqueKey: agentInfo.agentUniqueKey,
-                text: matchingBrandText?._,
-                Type: matchingBrandText?.Type || '',                
-              },{ transaction: t });
-            brandTextIds.push(updateBrandtext.brandTextId);
-                    }
-                    await updateBrand.update({ BrandTextIds: brandTextIds }, {transaction: t}); 
-                  // } else {
-                  //   logInfo('No brandTexts data found in response, skipping creation', { brandTexts: brandTexts });
-                  // }
-                  //============= BRAND TEXTS OF BRAND OF FARE INFO OF THE PRINCING INFO SAVED END ==================//
-
-                  //============= BRAND TITLES OF BRAND OF FARE INFO OF THE PRINCING INFO SAVED START ==================//
-                  // Save Brand Title of Brand of Fare Info of AirPrincingInfo 
-                  const brandTitleIds = [];
-                  const brandTitles = Array.isArray(matchingBrand?.['air:Title']) ? matchingBrand?.['air:Title'] : [matchingBrand?.['air:Title']].filter(Boolean);
-
-                  const BrandTitles = await BrandTitle.findAll({ where: { fareBrandId: updateBrand.fareBrandId },
-                    transaction: t });
-
-                    if (!BrandTitles.length) {
-                     logInfo('No BrandTitles Brands FareInfo airPricingInfo data found in response', {BrandTitles: BrandTitles});
-                    }                    
-
-                  // if (brandTitles.length > 0) {
-                    for (const brandTitle of BrandTitles) {      
-            const matchingBrandTitles = brandTitles.find(b => b?.Key === brandTitle?.Key);              
-            if (!matchingBrandTitles) continue;   
-                    const updateBrandtitles = await brandTitle.update({
-                fareBrandId: updateBrand?.fareBrandId,
-                agentId: agentInfo.agentId,
-                agentUniqueKey: agentInfo.agentUniqueKey,
-                text: matchingBrandTitles?._,
-                Type: matchingBrandTitles?.Type || '',                
-              }, { transaction: t });
-              brandTitleIds.push(updateBrandtitles.brandTitleId);
-                    }
-                    await updateBrand.update({ BrandTitleIds: brandTitleIds }, {transaction: t}); 
-                  // } else {
-                  //   logInfo('No AirPricingInfo data found in response, skipping creation', { agentId: agentInfo.agentId });
-                  // }
-                  //============= BRAND TITLES OF BRAND OF FARE INFO OF THE PRINCING INFO SAVED END ==================//
-                brandIds.push(updateBrand.fareBrandId);             
-              }
-            await updateFareInfos.update({ BrandId: brandIds },{transaction: t}); 
-            fareInfoIds.push(updateFareInfos.fareInfoId);                    
-                    // } else {
-                    //   logInfo('No AirPricingInfo data found in response, skipping creation', { agentId: agentInfo.agentId });
-                    // }
-                  //============= BRAND OF FARE INFO OF THE PRINCING INFO SAVED END ==================//                
-              }
-            await updatePricingInfo.update({ FareInfoIds: fareInfoIds }, {transaction: t}); 
             // } else {
             //   logInfo('No AirPricingInfo data found in response, skipping creation', { agentId: agentInfo.agentId });
             // }
-                    //============= FARE INFO OF THE PRINCING INFO SAVED END ==================//
-                    airPricingInfoIds.push(updatePricingInfo.airPricingInfoId);               
-                  }
-           
-               await flightBooking.update({  FlightTravelersIds: travelerIds, AirSegmentIds: airSegmentIds,
-                SSRsIds: SSRsIds, AirPricingInfoId: airPricingInfoIds,
-                OptionalServicesId: OptionalServicesId,
-               }, {transaction: t});               
+            //============= BAGGAGE ALLOWANCE OF FARE INFO OF THE PRINCING INFO SAVED END ==================//
 
-              // Send email
-              // try {
-              //   sendReservationEmail(AirCreateReservationRsp, result, passengerDetails, agentInfo);
-              //   logInfo('Email sending initiated', { agentInfo, pnr: airReservation?.LocatorCode });
-              // } catch (emailError) {
-              //   logError('Email sending failed, continuing with response', {
-              //     error: emailError.message,
-              //     stack: emailError.stack,
-              //     agentInfo,
-              //   });
-              // }
+            //============= ENDORSEMENT OF FARE INFO OF THE PRINCING INFO SAVED START ==================//
+            // Save Endorsment of Fare Info of AirPrincingInfo 
+            const endorsementIds = [];
+            const endorsements = Array.isArray(matchingFareInfo?.['common_v52_0:Endorsement']) ? matchingFareInfo?.['common_v52_0:Endorsement'] : [matchingFareInfo?.['common_v52_0:Endorsement']].filter(Boolean);
+            const Endorsements = await Endorsement.findAll({ where: { fareInfoId: updateFareInfos.fareInfoId }, transaction: t });
 
-              // // Update RequestLog with PNR ID
-              // await searchRequest.update({ pnrId: pnr.id }, { transaction: t });
+            if (!Endorsements.length) {
+              logInfo('No Endorsements FareInfo airPricingInfo data found in response', {Endorsements: Endorsements});
+            }    
+            // if (endorsements.length > 0) {
+            for (const endorsement of Endorsements) {    
+              const matchingEndorsement = endorsements.find(endorse => endorse?.Key === endorsement?.Key);              
+              if (!matchingEndorsement) continue;                
+              const updateEndorsemet = await endorsement.update({
+                endorsementId: endorsement?.endorsementId,
+                fareInfoId: fareInfos?.fareInfoId,
+                // agentId: agentInfo.agentId,
+                // agentUniqueKey: agentInfo.agentUniqueKey,
+                ...request,
+                Value: matchingEndorsement?.Value,                  
+              },{ transaction: t });
+              endorsementIds.push(updateEndorsemet.endorsementId);
+            }
+            await updateFareInfos.update({ EndorsementIds: endorsementIds }, {transaction: t}); 
+            // } else {
+            //   logInfo('No AirPricingInfo data found in response, skipping creation', { agentId: agentInfo.agentId });
+            // }
+            //============= ENDORSEMENT OF FARE INFO OF THE PRINCING INFO SAVED END ==================//
 
-              // res.status(200).json({
-              //   reservation: reservationRsp,
-              //   airReservationLocatorCode: airReservation?.LocatorCode,
-              //   searchId: searchId,
-              //   AirCreateReservationRsp,
-              // });
+            //============= BRAND OF FARE INFO OF THE PRINCING INFO SAVED START ==================//
+            const brandIds = []
+            // Save Brand of Fare Info of AirPrincingInfo 
+            const brands = Array.isArray(matchingFareInfo?.['air:Brand']) ? matchingFareInfo?.['air:Brand'] : [matchingFareInfo?.['air:Brand']].filter(Boolean);
+            const Brands = await Brand.findAll({ where: { fareInfoId: updateFareInfos.fareInfoId }, transaction: t });
+            if (!Brands.length) {
+              logInfo('No Brands FareInfo airPricingInfo data found in response', {Brands: Brands});
+            }    
+            // if (brands.length > 0) {
+            for (const brand of Brands) {  
+              const matchingBrand = brands.find(b => b?.Key === brand?.Key);              
+              if (!matchingBrand) continue;               
+              const updateBrand = await brand.update({
+                fareBrandId: brand?.fareBrandId,
+                fareInfoId: fareInfos?.fareInfoId,
+                // agentId: agentInfo.agentId,
+                // agentUniqueKey: agentInfo.agentUniqueKey,
+                ...request,
+                Key: matchingBrand?.Key,
+                BrandID: matchingBrand?.BrandID || '',    
+                Name: matchingBrand?.Name || '',             
+                Carrier: matchingBrand?.Carrier || '',             
+                BrandTier: matchingBrand?.BrandTier || '',             
+                // BrandTextIds: brands?.Unit || '',             
+                // BrandTitleIds: brands?.Unit || '',             
+              }, { transaction: t });
+              //============= BRAND TEXTS OF BRAND OF FARE INFO OF THE PRINCING INFO SAVED START ==================//
+              // Save Brand Text of Brand of Fare Info of AirPrincingInfo 
+              const brandTextIds = [];
+              const brandTexts = Array.isArray(matchingBrand?.['air:Text']) ? matchingBrand?.['air:Text'] : [matchingBrand?.['air:Text']].filter(Boolean);
+              const BrandTexts = await BrandText.findAll({ where: { fareBrandId: updateBrand.fareBrandId }, transaction: t });
+              if (!BrandTexts.length) {
+                logInfo('No BrandTexts Brands FareInfo airPricingInfo data found in response', {BrandTexts: BrandTexts});
+              }  
+            
+              // if (brandTexts.length > 0) {
+              for (const brandText of BrandTexts) {   
+                const matchingBrandText = brandTexts.find(b => b?.Key === brandText?.Key);              
+                if (!matchingBrandText) continue;   
 
-              // Update RequestLog with PNR ID
-              
-              // const searchRequest = await SearchRequest.findOne({
-              //   where: { searchRequestId: searchId },
-              //   transaction: t
-              // });
-              // if (!searchRequest) {
-              //  logInfo(`SearchRequest not found for id: ${searchId}`);
-              // }
-              // await searchRequest.update({ flightBookingIds: flightBooking.flightBookingId}, { transaction: t });                  
-             
+                const updateBrandtext = await brandText.update({
+                  brandTextId: brandText?.brandTextId,
+                  fareBrandId: updateBrand?.fareBrandId,
+                  // agentId: agentInfo.agentId,
+                  // agentUniqueKey: agentInfo.agentUniqueKey,
+                  ...request,
+                  text: matchingBrandText?._,
+                  Type: matchingBrandText?.Type || '',              
+                },{ transaction: t });
+                brandTextIds.push(updateBrandtext.brandTextId);
               }
-              res.status(200).json({
-                searchId:searchId,
-                message: 'Create Reservation Update successfully',
-              }); 
-            });                  
-          } catch (error) {
-            console.error('Transaction error:', error.message, error.stack);
-            logError('Failed to save reservation data', { error: error.message, stack: error.stack });
-            return res.status(500).json({ error: 'Failed to save reservation data', details: error.message });
+              await updateBrand.update({ BrandTextIds: brandTextIds }, {transaction: t}); 
+              // } else {
+              //   logInfo('No brandTexts data found in response, skipping creation', { brandTexts: brandTexts });
+              // }
+              //============= BRAND TEXTS OF BRAND OF FARE INFO OF THE PRINCING INFO SAVED END ==================//
+
+              //============= BRAND TITLES OF BRAND OF FARE INFO OF THE PRINCING INFO SAVED START ==================//
+              // Save Brand Title of Brand of Fare Info of AirPrincingInfo 
+              const brandTitleIds = [];
+              const brandTitles = Array.isArray(matchingBrand?.['air:Title']) ? matchingBrand?.['air:Title'] : [matchingBrand?.['air:Title']].filter(Boolean);
+
+              const BrandTitles = await BrandTitle.findAll({ where: { fareBrandId: updateBrand.fareBrandId }, transaction: t });
+
+              if (!BrandTitles.length) {
+                logInfo('No BrandTitles Brands FareInfo airPricingInfo data found in response', {BrandTitles: BrandTitles});
+              }          
+              // if (brandTitles.length > 0) {
+              for (const brandTitle of BrandTitles) {      
+                const matchingBrandTitles = brandTitles.find(b => b?.Key === brandTitle?.Key);              
+                if (!matchingBrandTitles) continue;   
+                const updateBrandtitles = await brandTitle.update({
+                  fareBrandId: updateBrand?.fareBrandId,
+                  // agentId: agentInfo.agentId,
+                  // agentUniqueKey: agentInfo.agentUniqueKey,
+                  ...request,
+                  text: matchingBrandTitles?._,
+                  Type: matchingBrandTitles?.Type || '',              
+                }, { transaction: t });
+                brandTitleIds.push(updateBrandtitles.brandTitleId);
+              }
+              await updateBrand.update({ BrandTitleIds: brandTitleIds }, {transaction: t}); 
+              // } else {
+              //   logInfo('No AirPricingInfo data found in response, skipping creation', { agentId: agentInfo.agentId });
+              // }
+              //============= BRAND TITLES OF BRAND OF FARE INFO OF THE PRINCING INFO SAVED END ==================//
+              brandIds.push(updateBrand.fareBrandId);             
+            }
+            await updateFareInfos.update({ BrandId: brandIds },{transaction: t}); 
+            fareInfoIds.push(updateFareInfos.fareInfoId);          
+            // } else {
+            //   logInfo('No AirPricingInfo data found in response, skipping creation', { agentId: agentInfo.agentId });
+            // }
+            //============= BRAND OF FARE INFO OF THE PRINCING INFO SAVED END ==================//              
           }
-        })(); 
+          await updatePricingInfo.update({ FareInfoIds: fareInfoIds }, {transaction: t}); 
+          // } else {
+          //   logInfo('No AirPricingInfo data found in response, skipping creation', { agentId: agentInfo.agentId });
+          // }
+          //============= FARE INFO OF THE PRINCING INFO SAVED END ==================//
+          airPricingInfoIds.push(updatePricingInfo.airPricingInfoId);               
+        }
+           
+        await flightBooking.update({ 
+          FlightTravelersIds: travelerIds, AirSegmentIds: airSegmentIds,
+          SSRsIds: SSRsIds, AirPricingInfoId: airPricingInfoIds,
+          OptionalServicesId: OptionalServicesId,}, 
+        {transaction: t});               
+
+      // Send email
+      // try {
+      //   sendReservationEmail(AirCreateReservationRsp, result, passengerDetails, agentInfo);
+      //   logInfo('Email sending initiated', { agentInfo, pnr: airReservation?.LocatorCode });
+      // } catch (emailError) {
+      //   logError('Email sending failed, continuing with response', {
+      //     error: emailError.message,
+      //     stack: emailError.stack,
+      //     agentInfo,
+      //   });
+      // }
+
+      // // Update RequestLog with PNR ID
+      // await searchRequest.update({ pnrId: pnr.id }, { transaction: t });
+
+      // res.status(200).json({
+      //   reservation: reservationRsp,
+      //   airReservationLocatorCode: airReservation?.LocatorCode,
+      //   searchId: searchId,
+      //   AirCreateReservationRsp,
+      // });
+
+      // Update RequestLog with PNR ID
+              
+      // const searchRequest = await SearchRequest.findOne({
+      //   where: { searchRequestId: searchId },
+      //   transaction: t
+      // });
+      // if (!searchRequest) {
+      //  logInfo(`SearchRequest not found for id: ${searchId}`);
+      // }
+      // await searchRequest.update({ flightBookingIds: flightBooking.flightBookingId}, { transaction: t });                     
+      }
+      res.status(200).json({
+        searchId:searchId,
+        message: 'Create Reservation Update successfully',
+      }); 
+            // });                  
+    } catch (error) {
+      console.error('Transaction error:', error.message, error.stack);
+      logError('Failed to save reservation data', { error: error.message, stack: error.stack });
+      return res.status(500).json({ error: 'Failed to save reservation data', details: error.message });
+    }
   } catch (error) {
     console.error('❌ Error in /saveSearchRequest:', error.message);
     return res.status(500).json({ error: 'Internal server error', details: error.message });
   }
 });
+
+// router.post('/updateCreateReservation', async (req, res) => {
+//   const t = await agentsequelize.transaction({ isolationLevel: Sequelize.Transaction.ISOLATION_LEVELS.READ_COMMITTED });
+
+//   try {
+//     const { agentInfo, corporateInfo, ...requestData } = req.body;
+//     const searchId = requestData?.searchId;
+//     // const AirCreateReservationRsp = requestData?.AirCreateReservationRsp;
+//     const retriveReqData = requestData?.retrivaldetails;
+
+//     // 1. Validate requester (must be either Agent or Corporate)
+//     if (!agentInfo && !corporateInfo) {
+//       return res.status(400).json({ error: 'Missing agentInfo or corporateInfo in request' });
+//     }
+//     // Basic validation
+//     let requester = {
+//       agentId: null,
+//       agentUniqueKey: null,
+//       corporateId: null,
+//       corporateUniqueKey: null,
+//       orgName: null,
+//       email: null
+//     };
+
+//     if (agentInfo) {
+//       // validate agent
+//       const agent = await Agents.findOne({
+//         where: { agentId: agentInfo.agentId, agentUniqueKey: agentInfo.agentUniqueKey },
+//         transaction: t
+//       });
+//       if (!agent) {
+//         return res.status(404).json({ error: 'Agent not found in database' });
+//       }
+//       requester = {
+//         ...requester,
+//         agentId: agent.agentId,
+//         agentUniqueKey: agent.agentUniqueKey,
+//         orgName: agent.orgName
+//       };
+//     } else if (corporateInfo) {
+//       requester = {
+//         ...requester,
+//         corporateId: corporateInfo.corporateId,
+//         corporateUniqueKey: corporateInfo.cooperateUniqueKey,
+//         email: corporateInfo.email,
+//         orgName: "URBANE TRAVELS LLP"
+//       };
+//     }
+//     // const { agentInfo, ...requestData } = req.body;
+//     // console.log("requestData. sasdf",requestData)
+
+//     // const retrivalResponse = requestData?.retrivalResponse;
+//     // console.log(retriveReqData)
+//     // console.log(retrivalResponse)
+//     // const searchId = requestData?.searchId;
+//     // const retrivalORUpdateReqData = retriveReqData?.retrivalORUpdateReqData;
+//     // const flightBookingIds = retriveReqData?.flightBookingIds;
+//     // const locatorCodes = retriveReqData?.locatorCodes;
+//     // const airlineLocatorCodes = retriveReqData?.airlineLocatorCodes;
+//     // const gdsLocatorCodes = retriveReqData?.gdsLocatorCodes;
+
+//     // Basic validation
+//     // if (!agentInfo || !agentInfo.agentId || !agentInfo.agentUniqueKey || !agentInfo.orgName) {
+//     //   return res.status(400).json({ error: 'Missing agentInfo data' });
+//     // }
+//         // (async () => {
+//           try {
+//             // Verify agent exists
+//             const agent = await Agents.findOne({ where: { agentId: agentInfo.agentId, agentUniqueKey: agentInfo.agentUniqueKey } });
+//             // console.log("agent ",agent)
+//             if (!agent) {
+//               logError('Agent not found in database', { agentId: agentInfo.agentId, agentUniqueKey: agentInfo.agentUniqueKey });
+//               // return res.status(404).json({ error: 'Agent not found in database' });
+//             }
+//             // console.log("AirCreateReservationRsp ", AirCreateReservationRsp)
+//             // await agentsequelize.transaction({ isolationLevel: Sequelize.Transaction.ISOLATION_LEVELS.READ_COMMITTED }, async (t) => {
+
+//               for(const details of retriveReqData){                  
+//                 const AirCreateReservationRsp = details?.retrivalResponse?.UniversalRecordRetrieveRsp;            
+//                 const flightBookingData = await FlightBooking.findOne({ where: { flightBookingId: details?.flightBookingId, LocatorCode: details?.locatorCodes, searchRequestId: searchId,  agentId: agentInfo.agentId, agentUniqueKey: agentInfo.agentUniqueKey} });
+
+//                 if(!flightBookingData){
+//                   logInfo("No FlightBooking data find", flightBookingData)
+//                 }
+//                 // Create Flight Booking
+//                 const flightBooking = await flightBookingData.update({
+//                     flightBookingId: details?.flightBookingId,
+//                     agentId: agent.agentId,
+//                     agentUniqueKey: agent.agentUniqueKey,
+//                     orgName: agent.orgName,
+//                     searchRequestId: searchId,
+//                     TraceId: AirCreateReservationRsp?.TraceId || '',
+//                     TransactionId: AirCreateReservationRsp?.TransactionId || '',
+//                     ResponseTime: AirCreateReservationRsp?.ResponseTime || '',
+//                     ResponseMessage: Array.isArray(AirCreateReservationRsp?.['common_v52_0:ResponseMessage'])
+//             ? AirCreateReservationRsp['common_v52_0:ResponseMessage']
+//             : [AirCreateReservationRsp?.['common_v52_0:ResponseMessage']].filter(Boolean)[0] || null,
+//                     Version: AirCreateReservationRsp?.['universal:UniversalRecord']?.Version || '',
+//                     Status: AirCreateReservationRsp?.['universal:UniversalRecord']?.Version || '',
+//                     ActionStatus: Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:ActionStatus'])
+//             ? AirCreateReservationRsp?.['universal:UniversalRecord']['common_v52_0:ActionStatus']
+//             : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:ActionStatus']].filter(Boolean)[0] || null,
+//                     ProviderReservationInfo: Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['universal:ProviderReservationInfo'])
+//             ? AirCreateReservationRsp?.['universal:UniversalRecord']['universal:ProviderReservationInfo']
+//             : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['universal:ProviderReservationInfo']].filter(Boolean)[0] || null,
+//                     GeneralRemark: Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:GeneralRemark'])
+//             ? AirCreateReservationRsp?.['universal:UniversalRecord']['common_v52_0:GeneralRemark']
+//             : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:GeneralRemark']].filter(Boolean) || null,
+//                     AgencyInfo: Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:AgencyInfo'])
+//             ? AirCreateReservationRsp?.['universal:UniversalRecord']['common_v52_0:AgencyInfo']
+//             : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:AgencyInfo']].filter(Boolean)[0] || null,
+//                     AgencyContactInfo: Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:AgencyContactInfo'])
+//             ? AirCreateReservationRsp?.['universal:UniversalRecord']['common_v52_0:AgencyContactInfo']
+//             : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:AgencyContactInfo']].filter(Boolean)[0] || null,
+//                     FormOfPayment: Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:FormOfPayment'])
+//             ? AirCreateReservationRsp?.['universal:UniversalRecord']['common_v52_0:FormOfPayment']
+//             : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:FormOfPayment']].filter(Boolean)[0] || null,
+//                     LocatorCode: AirCreateReservationRsp?.['universal:UniversalRecord']?.LocatorCode || '',
+//                     createdAt: new Date(),
+//                     updatedAt: new Date(),
+//                   }, { transaction: t });
+
+//                   // console.log("flightBooking Response ",flightBooking);
+//                 // ===== Booking Travelers SAVED DATA WITH SSR START =============== //
+//                 const travelerIds = []; 
+//                 const BookingTraveler = AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:BookingTraveler'];
+//                 const BookingTravelers = Array.isArray(BookingTraveler) ? BookingTraveler : [BookingTraveler].filter(Boolean);
+
+//                 const travelers = await FlightTravelers.findAll({
+//                   where: { 
+//                     flightBookingId: flightBookingData?.flightBookingId,
+//                     agentId: agentInfo.agentId,
+//                     agentUniqueKey: agentInfo.agentUniqueKey
+//                   },
+//                   transaction: t
+//                 });
+
+//                 if (!travelers.length) {
+//                  logInfo(`No BookingTraveler data found for flightBookingId ${flightBookingData?.flightBookingId}`);
+//                 }
+
+//                 for (const bt of travelers) {  
+//                   const matchingTraveler = BookingTravelers.find(traveler => traveler?.Key === bt?.Key);              
+//                   if (!matchingTraveler) continue;
+
+//                   const updatedTraveler = await bt.update({
+//                     fightTravelersId: bt?.fightTravelersId,
+//                     flightBookingId: flightBooking.flightBookingId,
+//                     agentId: agentInfo.agentId,
+//                     agentUniqueKey: agentInfo.agentUniqueKey,
+//                     Key: matchingTraveler.Key || '',
+//                     TravelerType: matchingTraveler.TravelerType || '',
+//                     Prefix: matchingTraveler?.['common_v52_0:BookingTravelerName']?.Prefix || '',
+//                     FirstName: matchingTraveler?.['common_v52_0:BookingTravelerName']?.First || '',
+//                     LastName: matchingTraveler?.['common_v52_0:BookingTravelerName']?.Last || '',
+//                     PhoneNumber: Array.isArray(matchingTraveler['common_v52_0:PhoneNumber'])
+//             ? matchingTraveler['common_v52_0:PhoneNumber']
+//             : [matchingTraveler['common_v52_0:PhoneNumber']].filter(Boolean),
+//                     EmailID: Array.isArray(matchingTraveler['common_v52_0:Email'])
+//             ? matchingTraveler['common_v52_0:Email']
+//             : [matchingTraveler['common_v52_0:Email']].filter(Boolean),
+//                     AddressName: matchingTraveler['common_v52_0:Address']?.['common_v52_0:AddressName'] || '',
+//                     City: matchingTraveler['common_v52_0:Address']?.['common_v52_0:City'] || '',
+//                     Country: matchingTraveler['common_v52_0:Address']?.['common_v52_0:Country'] || '',
+//                     PostalCode: matchingTraveler['common_v52_0:Address']?.['common_v52_0:PostalCode'] || '',
+//                     State: matchingTraveler['common_v52_0:Address']?.['common_v52_0:State'] || '',
+//                     Street: matchingTraveler['common_v52_0:Address']?.['common_v52_0:Street'] || '',
+//                     ProviderReservationInfoRef: matchingTraveler['common_v52_0:Address']?.['common_v52_0:ProviderReservationInfoRef']?.Key || '',            
+//                   }, { transaction: t });
+
+//                   //========= Traveler SSRs SAVED DATA START =====//
+//                   const travelerSSRIds = [];
+//                   const travelerSSRs = await TravelersSSRs.findAll({
+//                     where: { fightTravelersId: updatedTraveler.fightTravelersId, agentId: agentInfo.agentId, agentUniqueKey: agentInfo.agentUniqueKey },
+//                     transaction: t
+//                   });
+
+//                   const travelerSSRDetails = Array.isArray(matchingTraveler?.['common_v52_0:SSR'])
+//                     ? matchingTraveler?.['common_v52_0:SSR']
+//                     : [matchingTraveler?.['common_v52_0:SSR']].filter(Boolean);
+
+//                   if (travelerSSRDetails.length > 0) {
+//                     for (const ssrRecord of travelerSSRs) {
+//             const matchedSSR = travelerSSRDetails.find(ssr => ssr?.Key === ssrRecord?.Key);
+//             if (!matchedSSR) continue;
+
+//             const updatedSSR = await ssrRecord.update({
+//               travelersSSRsId: ssrRecord.travelersSSRsId,
+//               fightTravelersId: updatedTraveler.fightTravelersId,
+//               agentId: agentInfo.agentId,
+//               agentUniqueKey: agentInfo.agentUniqueKey,
+//               Key: matchedSSR?.Key || '',                   
+//               Carrier: matchedSSR?.Carrier || '',
+//               ElStat: matchedSSR?.ElStat || '',
+//               FreeText: matchedSSR?.FreeText || '',
+//               ProviderReservationInfoRef: matchedSSR?.ProviderReservationInfoRef || '',
+//               Status: matchedSSR?.Status || '',
+//               Type: matchedSSR?.Type || '',  
+//             }, { transaction: t });
+
+//             travelerSSRIds.push(updatedSSR.travelersSSRsId);
+//                     }
+//                   } else {
+//                     logInfo('No travelerSSRsDetails found, skipping creation', { travelerSSRDetails });
+//                   }    
+//                   //========= Traveler SSRs SAVED DATA END ===== //
+
+//                   //========= Air Free Seats Assignment SAVED DATA START =====//
+//                   const freeSeatAssignmentIds = [];
+//                   const seatAssignments = await AirFreeSeatsAssigment.findAll({
+//                     where: { fightTravelersId: updatedTraveler.fightTravelersId, agentId: agentInfo.agentId, agentUniqueKey: agentInfo.agentUniqueKey },
+//                     transaction: t
+//                   });
+
+//                   // console.log("seatAssignments ", seatAssignments)
+//                   // console.log("matchingTraveler ", matchingTraveler)
+//                   const airFreeSeatAssignments = Array.isArray(matchingTraveler?.['common_v52_0:AirSeatAssignment'])
+//                     ? matchingTraveler?.['common_v52_0:AirSeatAssignment']
+//                     : [matchingTraveler?.['common_v52_0:AirSeatAssignment']].filter(Boolean);
+
+//                   if (airFreeSeatAssignments.length > 0) {
+//                     for (const seatRecord of seatAssignments) {
+//             const matchedSeat = airFreeSeatAssignments.find(s => s?.Key === seatRecord?.Key);
+//             if (!matchedSeat) continue;
+
+//             const updatedSeat = await seatRecord.update({
+//               freeSeatAssignmentId: seatRecord?.freeSeatAssignmentId,
+//               fightTravelersId: updatedTraveler.fightTravelersId,
+//               agentId: agentInfo.agentId,
+//               agentUniqueKey: agentInfo.agentUniqueKey,
+//               Key: matchedSeat?.Key || '',                   
+//               Seat: matchedSeat?.Seat || '',
+//               ElStat: matchedSeat?.ElStat || '',
+//               SegmentRef: matchedSeat?.SegmentRef || '',
+//               FlightDetailsRef: matchedSeat?.FlightDetailsRef || '',
+//               Status: matchedSeat?.Status || '',      
+//             }, { transaction: t });
+
+//             freeSeatAssignmentIds.push(updatedSeat.freeSeatAssignmentId);
+//                     }
+//                   } else {
+//                     logInfo('No airFreeSeatAssignments found, skipping creation', { airFreeSeatAssignments });
+//                   }    
+//                   //========= Air Free Seats Assignment SAVED DATA END ===== //    
+
+//                   await updatedTraveler.update({
+//                     status: 'confirmed',
+//                     freeSeatAssignmentIds: freeSeatAssignmentIds,
+//                     travelerSSRIds: travelerSSRIds
+//                   }, { transaction: t });
+
+//                   travelerIds.push(updatedTraveler.fightTravelersId);
+//                 }            
+//                 // ===== Booking Travelers SAVED DATA WITH SSR END =============== //
+
+//                 // ===== AIR SEGMENT SAVED DATA START =============== //
+//                 const airSegmentIds = [];
+//                 // Save AirSegment
+//                 const airSegmentsData = Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:AirSegment'])
+//                   ? AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:AirSegment']
+//                   : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:AirSegment']].filter(Boolean);
+             
+//                   const segments = await AirSegment.findAll({
+//                     where: { 
+//             flightBookingId: flightBookingData?.flightBookingId,
+//             agentId: agentInfo.agentId,
+//             agentUniqueKey: agentInfo.agentUniqueKey
+//                     },
+//                     transaction: t
+//                   });
+//                   if (!segments.length) {
+//                    logInfo('No AirSegment data found in response', {airSegmentsData: airSegmentsData});
+//                   }
+//                   for (const segment of segments) {  
+//                     const matchingSegment = airSegmentsData.find(seg => seg?.Key === segment?.Key);              
+//                     if (!matchingSegment) continue;
+
+//                     const airSegment =  await segment.update({
+//             segmentId: segment?.segmentId,
+//             flightBookingId: flightBooking.flightBookingId,
+//             agentId: agentInfo.agentId,
+//             agentUniqueKey: agentInfo.agentUniqueKey,
+//             Key: matchingSegment?.Key || '',
+//             Group: matchingSegment?.Group || '',
+//             MarriageGroup: matchingSegment?.MarriageGroup || '',
+//             Carrier: matchingSegment?.Carrier || '',
+//             CabinClass: matchingSegment?.CabinClass || null,
+//             FlightNumber: matchingSegment?.FlightNumber || '',
+//             ProviderCode: matchingSegment?.ProviderCode || '',
+//             Origin: matchingSegment?.Origin || '',
+//             Destination: matchingSegment?.Destination || '',
+//             DepartureTime: matchingSegment?.DepartureTime || '',
+//             ArrivalTime: matchingSegment?.ArrivalTime || '',
+//             TravelTime: matchingSegment?.TravelTime || null,
+//             Distance: matchingSegment?.Distance || null,
+//             ClassOfService: matchingSegment?.ClassOfService || null,
+//             ETicketability: matchingSegment?.ETicketability || null,
+//             Equipment: matchingSegment?.['air:FlightDetails']?.Equipment || null,
+//             ElStat: matchingSegment?.ElStat || null,
+//             Status: matchingSegment?.Status || null,
+//             AutomatedCheckin: matchingSegment?.['air:FlightDetails'].AutomatedCheckin || null,
+//             ChangeOfPlane: matchingSegment?.ChangeOfPlane || null,
+//             GuaranteedPaymentCarrier: matchingSegment?.GuaranteedPaymentCarrier || null,
+//             ProviderReservationInfoRef: matchingSegment?.ProviderReservationInfoRef || null,
+//             PolledAvailabilityOption: matchingSegment?.PolledAvailabilityOption || null,
+//             TravelOrder: matchingSegment?.TravelOrder || null,
+//             ProviderSegmentOrder: matchingSegment?.ProviderSegmentOrder || null,
+//             OptionalServicesIndicator: matchingSegment?.OptionalServicesIndicator || null,
+//             AvailabilitySource: matchingSegment?.AvailabilitySource || null,
+//             ParticipantLevel: matchingSegment?.ParticipantLevel || null,
+//             LinkAvailability: matchingSegment?.LinkAvailability || null,      
+//             airConnection: matchingSegment?.['air:Connection'] || null,          
+//             DestinationTerminal: matchingSegment?.['air:FlightDetails']?.DestinationTerminal,
+//             FlightTime: matchingSegment?.['air:FlightDetails']?.FlightTime,
+//             FlightDetailsElStat: matchingSegment?.['air:FlightDetails']?.ElStat,
+//             OriginTerminal:  matchingSegment?.['air:FlightDetails']?.OriginTerminal,
+//             TravelTime: matchingSegment?.['air:FlightDetails']?.TravelTime,
+//             SellMessage: Array.isArray(matchingSegment['common_v52_0:SellMessage'])
+//               ? matchingSegment['common_v52_0:SellMessage']
+//               : [matchingSegment['common_v52_0:SellMessage']].filter(Boolean)[0] || null,
+//                     }, { transaction: t }
+
+//                     );
+//                     airSegmentIds.push(airSegment.segmentId);
+//                   }
+//                 // ===== AIR SEGMENT SAVED DATA END =============== //
+
+
+//                  // ===== OPTIONAL SERVICES SAVED DATA START =============== //
+//                 const optionalServiceIds = [];
+//                 let OptionalServicesId = null;
+//                 // Save optional services
+//                 const optionalServices = Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:OptionalServices']?.['air:OptionalService'])
+//                   ? AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:OptionalServices']?.['air:OptionalService']
+//                   : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:OptionalServices']?.['air:OptionalService']].filter(Boolean);
+                  
+//                   console.log(optionalServices)
+//                  const optionalServiceTotal = AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:OptionalServices']?.['air:OptionalServicesTotal'];
+
+//                   const optServices = await OptionalServices.findOne({
+//                     where: { 
+//                     flightBookingId: flightBookingData?.flightBookingId,
+//                     agentId: agentInfo.agentId,
+//                     agentUniqueKey: agentInfo.agentUniqueKey
+//                     },transaction: t });
+
+//                     console.log(optServices)
+
+//                     OptionalServicesId = optServices?.optionalServicesId;
+//                    if (!optServices) {
+//                    logInfo('No OptionalServices data found in response', {optServices: optServices});
+
+//                     if(!optionalServices.length){
+//                      logInfo('No OptionalService data found in response', {optionalServices: optionalServices});
+//                     }else{  
+//             //save optional Services 
+//             const OptionalServicesResp = await OptionalServices.create({
+//               flightBookingId: flightBooking.flightBookingId,
+//               agentId: agentInfo.agentId,
+//               agentUniqueKey: agentInfo.agentUniqueKey,    
+//             }, { transaction: t })
+
+
+//             for (const services of optionalServices) {              
+//                const optionalService =  await OptionalService.create({
+//                 optionalServicesId: OptionalServicesResp?.optionalServicesId,
+//                 flightBookingId: flightBooking.flightBookingId,
+//                 agentId: agentInfo.agentId,
+//                 agentUniqueKey: agentInfo.agentUniqueKey,                
+//                 Key: services?.Key || '',
+//                 Type: services?.Type || '',
+//                 TotalPrice: services?.TotalPrice || '',
+//                 SupplierCode: services?.SupplierCode || '',
+//                 ServiceStatus: services?.ServiceStatus || null,
+//                 SequenceNumber: services?.SequenceNumber || '',
+//                 ServiceSubCode: services?.ServiceSubCode || '',
+//                 SSRCode: services?.SSRCode || '',
+//                 IssuanceReason: services?.IssuanceReason || '',
+//                 AssessIndicator: services?.AssessIndicator || '',
+//                 InclusiveOfTax: services?.InclusiveOfTax || '',
+//                 InterlineSettlementAllowed: services?.InterlineSettlementAllowed || null,
+//                 GeographySpecification: services?.GeographySpecification || null,
+//                 Source: services?.Source || null,
+//                 ProviderCode: services?.ProviderCode || null,
+//                 Quantity: services?.Quantity || null,
+//                 BasePrice: services?.BasePrice || null,
+//                 ApproximateTotalPrice: services?.ApproximateTotalPrice || null,
+//                 ApproximateBasePrice: services?.ApproximateBasePrice || null,
+//                 Taxes: services?.Taxes || null,
+//                 PseudoCityCode: services?.PseudoCityCode || null,
+//                 CreateDate: services?.CreateDate || null,               
+//                 ServiceInfo: services?.['common_v52_0:ServiceInfo'] || null,
+//                 AdditionalInfo: services?.['air:AdditionalInfo'] || null,
+//                 ServiceData: services?.['common_v52_0:ServiceData'] || null,
+//                 // EMD: services?.ProviderSegmentOrder || null,
+//                 AirSegmentRef: services?.['common_v52_0:ServiceData']?.AirSegmentRef || null,
+//                 BookingTravelerRef: services?.['common_v52_0:ServiceData']?.BookingTravelerRef || null,
+//                 TravelerType: services?.['common_v52_0:ServiceData']?.TravelerType || null,
+//                 SSRRef: services?.['common_v52_0:ServiceData']?.['common_v52_0:SSRRef']?.Key || null,      
+//               }, { transaction: t })
+
+//               console.log("Optional service saved ", optionalService)
+//               console.log("Optional Service Id service saved ",  optionalService?.optionalServiceId)
+//               console.log("OptionalServicesResp", OptionalServicesResp);
+//               console.log("flightBookingId", flightBooking.flightBookingId);
+
+//               const emd = await EMD.create({
+//                 optionalServiceId: optionalService?.optionalServiceId,
+//                 agentId: agentInfo.agentId,
+//                 agentUniqueKey: agentInfo.agentUniqueKey,   
+//                 AssociatedItem: services?.['air:EMD']?.AssociatedItem,
+//                 Booking: services?.['air:EMD']?.Booking,
+//                 Commissionable: services?.['air:EMD']?.Commissionable,
+//                 FulfillmentType: services?.['air:EMD']?.FulfillmentType,
+//                 FulfillmentTypeDescription: services?.['air:EMD']?.FulfillmentTypeDescription,
+//                 RefundReissueIndicator: services?.['air:EMD']?.RefundReissueIndicator,
+//               }, { transaction: t })
+
+//               console.log("Emd saved ",emd)
+
+//               await optionalService.update({ EMDId: emd?.emdId}, { transaction: t })
+//               optionalServiceIds.push(optionalService.optionalServiceId);
+//             }
+
+//             const optServiceTotal = await OptionalServicesTotal.create({
+//               optionalServicesId: OptionalServicesResp?.optionalServicesId,
+//               flightBookingId: flightBooking.flightBookingId,
+//               agentId: agentInfo.agentId,
+//               agentUniqueKey: agentInfo.agentUniqueKey,  
+//               TotalPrice: optionalServiceTotal?.TotalPrice,
+//               BasePrice: optionalServiceTotal?.BasePrice,
+//               Taxes: optionalServiceTotal?.Taxes,
+//               ApproximateBasePrice: optionalServiceTotal?.ApproximateBasePrice,
+//               ApproximateTotalPrice: optionalServiceTotal?.ApproximateTotalPrice,
+//             }, { transaction: t })
+
+//             await OptionalServicesResp.update({
+//               optionalServicesId: OptionalServicesResp?.optionalServicesId,
+//               flightBookingId: flightBooking.flightBookingId,
+//               agentId: agentInfo.agentId,
+//               agentUniqueKey: agentInfo.agentUniqueKey,    
+//               optionalServiceIds: optionalServiceIds,
+//               optionalServiceTotal: optServiceTotal?.optionalServicesTotalId,
+//             }, { transaction: t })  
+            
+//             console.log("OptionalServicesResp ", OptionalServicesResp)
+//             OptionalServicesId = OptionalServicesResp?.optionalServicesId
+//                     }
+//                   }else{
+//                     //update optional services
+//                     const optService = await OptionalService.findAll({
+//             where: { 
+//               optionalServicesId: optServices?.optionalServicesId,
+//               flightBookingId: flightBooking?.flightBookingId,
+//               agentId: agentInfo.agentId,
+//               agentUniqueKey: agentInfo.agentUniqueKey
+//             },transaction: t });
+
+//                     for (const service of optService) {              
+//             const matchingService = optionalServices.find(s => s?.Key === service?.Key);              
+//             if (!matchingService) continue;
+
+//             const updateOptionalServices =  await service.update({
+//                 optionalServiceId: service?.optionalServiceId,
+//                 optionalServicesId: optServices?.optionalServicesId,
+//                 flightBookingId: flightBooking.flightBookingId,
+//                 agentId: agentInfo.agentId,
+//                 agentUniqueKey: agentInfo.agentUniqueKey,                
+//                 Key: matchingService?.Key || '',
+//                 Type: matchingService?.Type || '',
+//                 TotalPrice: matchingService?.TotalPrice || '',
+//                 SupplierCode: matchingService?.SupplierCode || '',
+//                 ServiceStatus: matchingService?.ServiceStatus || null,
+//                 SequenceNumber: matchingService?.SequenceNumber || '',
+//                 ServiceSubCode: matchingService?.ServiceSubCode || '',
+//                 SSRCode: matchingService?.SSRCode || '',
+//                 IssuanceReason: matchingService?.IssuanceReason || '',
+//                 AssessIndicator: matchingService?.AssessIndicator || '',
+//                 InclusiveOfTax: matchingService?.InclusiveOfTax || '',
+//                 InterlineSettlementAllowed: matchingService?.InterlineSettlementAllowed || null,
+//                 GeographySpecification: matchingService?.GeographySpecification || null,
+//                 Source: matchingService?.Source || null,
+//                 ProviderCode: matchingService?.ProviderCode || null,
+//                 Quantity: matchingService?.Quantity || null,
+//                 BasePrice: matchingService?.BasePrice || null,
+//                 ApproximateTotalPrice: matchingService?.ApproximateTotalPrice || null,
+//                 ApproximateBasePrice: matchingService?.ApproximateBasePrice || null,
+//                 Taxes: matchingService?.Taxes || null,
+//                 PseudoCityCode: matchingService?.PseudoCityCode || null,
+//                 CreateDate: matchingService?.CreateDate || null,               
+//                 ServiceInfo: matchingService?.['common_v52_0:ServiceInfo'] || null,
+//                 AdditionalInfo: matchingService?.['air:AdditionalInfo'] || null,
+//                 ServiceData: matchingService?.['common_v52_0:ServiceData'] || null,
+//                 // EMD: matchingService?.ProviderSegmentOrder || null,
+//                 AirSegmentRef: matchingService?.['common_v52_0:ServiceData']?.AirSegmentRef || null,
+//                 BookingTravelerRef: matchingService?.['common_v52_0:ServiceData']?.BookingTravelerRef || null,
+//                 TravelerType: matchingService?.['common_v52_0:ServiceData']?.TravelerType || null,
+//                 SSRRef: matchingService?.['common_v52_0:ServiceData']?.['common_v52_0:SSRRef']?.Key || null,     
+//             }, { transaction: t });
+
+//             const getEmd = await EMD.findOne({
+//               where:{
+//                 emdId: service?.EMDId,
+//                 optionalServiceId: service?.optionalServiceId,
+//                 agentId: agentInfo.agentId,
+//                 agentUniqueKey: agentInfo.agentUniqueKey
+//               },transaction: t 
+//             })
+              
+//             const udpateEmd = await getEmd.update({
+//               emdId: getEmd?.emdId,
+//               optionalServiceId: service?.optionalServiceId,
+//               agentId: agentInfo.agentId,
+//               agentUniqueKey: agentInfo.agentUniqueKey,
+//               AssociatedItem: matchingService?.['air:EMD']?.AssociatedItem,
+//               Booking: matchingService?.['air:EMD']?.Booking,
+//               Commissionable: matchingService?.['air:EMD']?.Commissionable,
+//               FulfillmentType: matchingService?.['air:EMD']?.FulfillmentType,
+//               FulfillmentTypeDescription: matchingService?.['air:EMD']?.FulfillmentTypeDescription,
+//               RefundReissueIndicator: matchingService?.['air:EMD']?.RefundReissueIndicator,
+//               }, { transaction: t })
+
+//             await updateOptionalServices.update({ EMDId: udpateEmd?.emdId}, { transaction: t })
+//             optionalServiceIds.push(updateOptionalServices.optionalServiceId);
+//                     }
+
+//                     const getOptionalServiceTotal = OptionalServicesTotal.findOne({
+//               where: { 
+//               optionalServicesId: optServices?.optionalServicesId,
+//               flightBookingId: flightBooking?.flightBookingId,
+//               agentId: agentInfo.agentId,
+//               agentUniqueKey: agentInfo.agentUniqueKey
+//             },transaction: t });
+                  
+//             if(getOptionalServiceTotal) {
+//               const updateOptServiceTotal = await getOptionalServiceTotal.update({
+//                 optionalServicesTotalId: getOptionalServiceTotal?.optionalServicesTotalId,
+//                 optionalServicesId: optServices?.optionalServicesId,
+//                 flightBookingId: flightBooking.flightBookingId,
+//                 agentId: agentInfo.agentId,
+//                 agentUniqueKey: agentInfo.agentUniqueKey,  
+//                 TotalPrice: optionalServiceTotal?.TotalPrice,
+//                 BasePrice: optionalServiceTotal?.BasePrice,
+//                 Taxes: optionalServiceTotal?.Taxes,
+//                 ApproximateBasePrice: optionalServiceTotal?.ApproximateBasePrice,
+//                 ApproximateTotalPrice: optionalServiceTotal?.ApproximateTotalPrice,
+//                 }, { transaction: t })
+                    
+//                 await optServices.update({
+//                   optionalServicesId: optServices?.optionalServicesId,
+//                   flightBookingId: flightBooking.flightBookingId,
+//                   agentId: agentInfo.agentId,
+//                   agentUniqueKey: agentInfo.agentUniqueKey,    
+//                   optionalServiceIds: optionalServiceIds,
+//                   optionalServiceTotal: updateOptServiceTotal?.optionalServicesTotalId,
+//                 }, { transaction: t })         
+                
+//                 OptionalServicesId = optServices?.optionalServicesId
+//             }               
+//                   }
+                
+//                 // ===== OPTIONAL SERVICES SAVED DATA END =============== //
+
+//                 // ===== SSRs SAVED DATA START =============== //
+//                 const SSRsIds = [];
+//                 //Save SSRs of Universal Record
+//                const SSRsDetails = Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:SSR'])
+//                 ? AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:SSR']
+//                 : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:SSR']].filter(Boolean);
+//                   const ssrs = await SSRs.findAll({
+//                     where: { 
+//             flightBookingId: flightBookingData?.flightBookingId,
+//             agentId: agentInfo.agentId,
+//             agentUniqueKey: agentInfo.agentUniqueKey
+//                     },
+//                     transaction: t
+//                   });
+//                   if (!ssrs.length) {
+//                    logInfo('No SSRS data found in response', {SSRsDetails: SSRsDetails});
+//                   }
+//                   for (const SSR of ssrs) {             
+//                     const matchingSSR = SSRsDetails.find(ssr => ssr?.Key === SSR?.Key);              
+//                     if (!matchingSSR) continue;
+//                     const ssr = await SSR.update({
+//             ssrsId: SSR?.ssrsId,
+//             flightBookingId: flightBooking.flightBookingId,
+//             agentId: agentInfo.agentId,
+//             agentUniqueKey: agentInfo.agentUniqueKey,
+//             Key: matchingSSR?.Key || '',                   
+//             Carrier: matchingSSR?.Carrier || '',
+//             ElStat: matchingSSR?.ElStat || '',
+//             FreeText: matchingSSR?.FreeText || '',
+//             ProviderReservationInfoRef: matchingSSR?.ProviderReservationInfoRef || '',
+//             Status: matchingSSR?.Status || '',
+//             Type: matchingSSR?.Type || '',          
+//                     }, { transaction: t });  
+//                     SSRsIds.push(ssr.ssrsId);
+//                   }               
+//                 // ===== SSRs SAVED DATA END =============== //
+
+//               // ===== AIR PRICING INFO SAVED DATA WITH BOOKING INFO FARE INFO TAX INFO PASSENGER TYPE START =============== //
+//               const airPricingInfoIds = [];
+//               // Save AirPricingInfo 
+//               const airPricingInfos = Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:AirPricingInfo'])
+//                 ? AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:AirPricingInfo']
+//                 : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:AirPricingInfo']].filter(Boolean);
+//                   const airPricingInfo = await AirPricingInfo.findAll({
+//                     where: { 
+//             flightBookingId: flightBookingData?.flightBookingId,
+//             agentId: agentInfo.agentId,
+//             agentUniqueKey: agentInfo.agentUniqueKey
+//                     },
+//                     transaction: t
+//                   });
+//                   if (!airPricingInfo.length) {
+//                    logInfo('No airPricingInfo data found in response', {airPricingInfo: airPricingInfo});
+//                   }
+//                   for (const pricingInfo of airPricingInfo) {                    
+//                     const matchingInfo = airPricingInfos.find(info => info?.Key === pricingInfo?.Key);              
+//                     if (!matchingInfo) continue;
+//                     const updatePricingInfo = await pricingInfo.update({
+//               airPricingInfoId: pricingInfo?.airPricingInfoId,
+//               flightBookingId: flightBooking.flightBookingId,
+//               agentId: agentInfo.agentId,
+//               agentUniqueKey: agentInfo.agentUniqueKey,
+//               Key: matchingInfo?.Key || '',
+//               TotalPrice: matchingInfo?.TotalPrice || '',
+//               BasePrice: matchingInfo?.BasePrice || '',
+//               ApproximateTotalPrice: matchingInfo?.ApproximateTotalPrice || null,
+//               ApproximateBasePrice: matchingInfo?.ApproximateBasePrice || null,
+//               Taxes: matchingInfo?.Taxes || null,
+//               LatestTicketingTime: matchingInfo?.LatestTicketingTime || null,
+//               TrueLastDateToTicket: matchingInfo?.TrueLastDateToTicket || null,
+//               PricingMethod: matchingInfo?.PricingMethod || null,
+//               Refundable: matchingInfo?.Refundable || null,
+//               Exchangeable: matchingInfo?.Exchangeable || null,
+//               IncludesVAT: matchingInfo?.IncludesVAT || null,
+//               ETicketability: matchingInfo?.ETicketability || null,
+//               PlatingCarrier: matchingInfo?.PlatingCarrier || null,
+//               ElStat: matchingInfo?.PlatingCarrier || null,
+//               ProviderCode: matchingInfo?.ProviderCode || null,
+//               ProviderReservationInfoRef: matchingInfo?.ProviderReservationInfoRef || null,
+//               AirPricingInfoGroup: matchingInfo?.AirPricingInfoGroup || null,
+//               PricingType: matchingInfo?.PricingType || null,
+//               FareCalculationInd: matchingInfo?.FareCalculationInd || null,
+//               // FareInfoIds: Array.isArray(pricingInfo?.['air:FareInfo'])
+//               //   ? pricingInfo?.['air:FareInfo']
+//               //   : [pricingInfo?.['air:FareInfo']].filter(Boolean)[0] || null,
+//               // BookingInfoIds: Array.isArray(pricingInfo?.['air:BookingInfo'])
+//               //   ? pricingInfo?.['air:BookingInfo']
+//               //   : [pricingInfo?.['air:BookingInfo']].filter(Boolean)[0] || null,
+//               // TaxInfoIds: Array.isArray(pricingInfo?.['air:TaxInfo'])
+//               //   ? pricingInfo?.['air:TaxInfo']
+//               //   : [pricingInfo?.['air:TaxInfo']].filter(Boolean)[0] || null,
+//               FareCalc: matchingInfo?.['air:FareCalc'] || null,
+//               // PassengerTypeIds: Array.isArray(pricingInfo?.['air:PassengerType'])
+//               //   ? pricingInfo?.['air:PassengerType']
+//               //   : [pricingInfo?.['air:PassengerType']].filter(Boolean)[0] || null,
+//               BookingTravelerRef: Array.isArray(matchingInfo?.['common_v52_0:BookingTravelerRef'])
+//                 ? matchingInfo?.['common_v52_0:BookingTravelerRef']
+//                 : [matchingInfo?.['common_v52_0:BookingTravelerRef']].filter(Boolean)[0] || null,
+//               ChangePenalty: matchingInfo?.['air:ChangePenalty'] || null,
+//               CancelPenalty: matchingInfo?.['air:CancelPenalty'] || null,
+//               AirPricingModifiers: matchingInfo?.['air:AirPricingModifiers'] || null,
+//               TicketingModifiersRef: matchingInfo?.['air:TicketingModifiersRef'] || null,
+//                     },{ transaction: t } );
+
+//                     //============= BOOKING INFO OF THE PRINCING INFO SAVED START ==================//
+//                     const bookingInfosId = []
+//             // Save Booking Info of AirPrincingInfo 
+//                      const BookingInfos = Array.isArray(matchingInfo?.['air:BookingInfo']) ? matchingInfo?.['air:BookingInfo'] : [matchingInfo?.['air:BookingInfo']].filter(Boolean);
+//             const bookingInfos = await BookingInfo.findAll({ 
+//               where: { airPricingInfoId: updatePricingInfo.airPricingInfoId, 
+//                 agentId: agentInfo.agentId, 
+//                 agentUniqueKey: agentInfo.agentUniqueKey 
+//               }, transaction: t });
+//             if (!bookingInfos.length) {
+//              logInfo('No bookingInfos airPricingInfo data found in response', {bookingInfos: bookingInfos});
+//             }
+//             // if (BookingInfos.length > 0) {
+//             for (const bookingInfo of bookingInfos) {                 
+//               const matchingBookingInfo = BookingInfos.find(info => info?.Key === bookingInfo?.Key);              
+//               if (!matchingBookingInfo) continue;            
+//               const updateBooking = await bookingInfo.update({
+//                   bookingInfoId: bookingInfo?.bookingInfoId,
+//                   airPricingInfoId: updatePricingInfo?.airPricingInfoId,
+//                   agentId: agentInfo?.agentId,
+//                   agentUniqueKey: agentInfo?.agentUniqueKey,
+//                   BookingCode: matchingBookingInfo?.BookingCode || '',
+//                   CabinClass: matchingBookingInfo?.CabinClass || '',
+//                   FareInfoRef: matchingBookingInfo?.FareInfoRef || '',
+//                   SegmentRef: matchingBookingInfo?.SegmentRef || null,                   
+//                 },{ transaction: t });
+//                 bookingInfosId.push(updateBooking.bookingInfoId);
+//             }  
+//             await updatePricingInfo.update({ BookingInfoIds: bookingInfosId }, {transaction: t}); 
+//                     // } else {
+//                     //   logInfo('No BookingInfos data found in response, skipping creation', { BookingInfos: BookingInfos });
+//                     // }
+//                     //============= BOOKING INFO OF THE PRINCING INFO SAVED END ==================//  
+                    
+//                     //============= Passenger Type OF THE PRINCING INFO SAVED START ==================//
+//                     const passengerTypeIds = [];
+//                     // Save Passenger Type of AirPrincingInfo 
+//                     const passengerTypes = Array.isArray(matchingInfo?.['air:PassengerType'])
+//             ? matchingInfo?.['air:PassengerType']
+//             : [matchingInfo?.['air:PassengerType']].filter(Boolean);
+
+//             const PassengerTypes = await PassengerType.findAll({ 
+//               where: { airPricingInfoId: updatePricingInfo.airPricingInfoId, 
+//                 agentId: agentInfo.agentId, 
+//                 agentUniqueKey: agentInfo.agentUniqueKey 
+//               }, transaction: t });
+
+//             if (!PassengerTypes.length) {
+//              logInfo('No PassengerTypes airPricingInfo data found in response', {PassengerTypes: PassengerTypes});
+//             }
+//             // if (passengerTypes.length > 0) {
+//             for (const passengerType of PassengerTypes) {
+//                 const matchingPassengerType = passengerTypes.find(passenger => passenger?.Key === passengerType?.Key);              
+//               if (!matchingPassengerType) continue;   
+//               const upadatePassenger = await passengerType.update({
+//                   passengerTypeId: passengerType?.passengerTypeId,
+//                   airPricingInfoId: updatePricingInfo.airPricingInfoId,
+//                   agentId: agentInfo.agentId,
+//                   agentUniqueKey: agentInfo.agentUniqueKey,
+//                   Age: matchingPassengerType.Age || '',
+//                   Code: matchingPassengerType.Code || '',
+//                   BookingTravelerRef: matchingPassengerType.BookingTravelerRef || '',
+//                   FareGuaranteeInfo: matchingPassengerType?.['air:FareGuaranteeInfo'] || null,                   
+//                 },{ transaction: t });
+//               passengerTypeIds.push(upadatePassenger.passengerTypeId);
+//             }
+//             await updatePricingInfo.update({ PassengerTypeIds: passengerTypeIds }, {transaction: t}); 
+//                     // } else {
+//                     //   logInfo('No passengerTypes data found in response, skipping creation', { passengerTypes: passengerTypes });
+//                     // }
+//                     //============= Passenger Type OF THE PRINCING INFO SAVED END ==================//
+
+//                     //============= TAX INFO OF THE PRINCING INFO SAVED START ==================//
+//                     const taxInfoIds = [];
+//                     // Save Taxes Info of AirPrincingInfo 
+//                     const taxesInfos = Array.isArray(matchingInfo?.['air:TaxInfo']) ? matchingInfo?.['air:TaxInfo'] : [matchingInfo?.['air:TaxInfo']].filter(Boolean);
+
+//             const TaxInfos = await TaxInfo.findAll({
+//               where: { airPricingInfoId: updatePricingInfo.airPricingInfoId, 
+//                 agentId: agentInfo.agentId, 
+//                 agentUniqueKey: agentInfo.agentUniqueKey 
+//               }, transaction: t });
+
+//             if (!TaxInfos.length > 0) {
+//                 logInfo('No TaxInfos airPricingInfo data found in response');              
+//              }
+
+//             // if (taxesInfos.length > 0) {
+//             for (const taxInfo of TaxInfos) {     
+//               const matchingTaxInfo = taxesInfos.find(tax => tax?.Key === taxInfo?.Key);              
+//               if (!matchingTaxInfo) continue;               
+//               const updateTax = await taxInfo.update({
+//                   taxInfoId: taxInfo?.taxInfoId,
+//                   airPricingInfoId: updatePricingInfo.airPricingInfoId,
+//                   agentId: agentInfo.agentId,
+//                   agentUniqueKey: agentInfo.agentUniqueKey,
+//                   key: matchingTaxInfo?.Key,
+//                   amount: matchingTaxInfo?.Amount || '',
+//                   category: matchingTaxInfo?.Category || '',                  
+//                 },{ transaction: t });
+//               taxInfoIds.push(updateTax.taxInfoId);
+//             }
+//             await updatePricingInfo.update({ TaxInfoIds: taxInfoIds }, {transaction: t}); 
+//                     // } else {
+//                     //   logInfo('No taxesInfos data found in response, skipping creation', { taxesInfos: taxesInfos });
+//                     // }
+//                     //============= TAX INFO OF THE PRINCING INFO SAVED END ==================//
+//                     //============= FARE INFO OF THE PRINCING INFO SAVED START ==================//
+//             const fareInfoIds = [];
+//             // Save Fare Info of AirPrincingInfo 
+//             const fareInfos = Array.isArray(matchingInfo?.['air:FareInfo']) ? matchingInfo?.['air:FareInfo'] : [matchingInfo?.['air:FareInfo']].filter(Boolean);
+
+//             const FareInfos = await FareInfo.findAll({ 
+//               where: { airPricingInfoId: updatePricingInfo.airPricingInfoId,
+//                 agentId: agentInfo.agentId, 
+//                 agentUniqueKey: agentInfo.agentUniqueKey 
+//               }, transaction: t });
+
+//             if (!FareInfos.length) {
+//              logInfo('No FareInfo airPricingInfo data found in response', {FareInfos: FareInfos});
+//             }                  
+//               // if (fareInfos.length > 0) {
+//               for (const fareInfo of FareInfos) {     
+//                 const matchingFareInfo = fareInfos.find(fare => fare?.Key === fareInfo?.Key);              
+//                 if (!matchingFareInfo) continue; 
+//                   const updateFareInfos = await fareInfo.update({
+//                     fareInfoId: fareInfo?.fareInfoId,
+//                     airPricingInfoId: airPricingInfo.airPricingInfoId,
+//                     agentId: agentInfo.agentId,
+//                     agentUniqueKey: agentInfo.agentUniqueKey,
+//                     Key: matchingFareInfo?.Key,
+//                     FareBasis: matchingFareInfo?.FareBasis || '',
+//                     PassengerTypeCode: matchingFareInfo?.PassengerTypeCode || '',
+//                     Origin: matchingFareInfo?.Origin || '',
+//                     Destination: matchingFareInfo?.Destination || '',
+//                     EffectiveDate: matchingFareInfo?.EffectiveDate || '',
+//                     NotValidBefore: matchingFareInfo?.NotValidBefore || 0,
+//                     NotValidAfter: matchingFareInfo?.NotValidAfter || 0,
+//                     PseudoCityCode: matchingFareInfo?.PseudoCityCode || '',
+//                     ElStat: matchingFareInfo?.ElStat || '',
+//                     // BaggageAllowanceIds: fareInfo?.['air:BaggageAllowance'] || null,    
+//                     // EndorsementIds: fareInfo?.['common_v52_0:Endorsement'] || null,                   
+//                     // BrandId: fareInfo?.['air:Brand'] || null,                   
+//                   },{ transaction: t });
+
+//                     //============= BAGGAGE ALLOWANCE OF FARE INFO OF THE PRINCING INFO SAVED START ==================//
+//                     // Save Baggage Allowance of Fare Info of AirPrincingInfo 
+//                     const baggageAllowanceIds = [];
+//                     const baggageAllowances = Array.isArray(matchingFareInfo?.['air:BaggageAllowance'])
+//             ? matchingFareInfo?.['air:BaggageAllowance']
+//             : [matchingFareInfo?.['air:BaggageAllowance']].filter(Boolean);
+
+//             const BaggageAllowances = await BaggageAllowance.findAll({ where: { fareInfoId: updateFareInfos.fareInfoId },
+//             transaction: t });
+
+//             if (!BaggageAllowances.length) {
+//              logInfo('No BaggageAllowances FareInfo airPricingInfo data found in response', {BaggageAllowances: BaggageAllowances});
+//             }            
+
+//                     // if (baggageAllowances.length > 0) {
+//             for (const baggageAllowance of BaggageAllowances) { 
+//               const matchingAllowance = baggageAllowances.find(allowance => allowance?.Key === baggageAllowance?.Key);              
+//               if (!matchingAllowance) continue;                 
+//             const updateBaggageAllowances =  await baggageAllowance.update({
+//                   baggageAllowanceId: baggageAllowance?.baggageAllowanceId,
+//                   fareInfoId: updateFareInfos?.fareInfoId,
+//                   agentId: agentInfo.agentId,
+//                   agentUniqueKey: agentInfo.agentUniqueKey,
+//                   MaxWeightValue: matchingAllowance?.['air:MaxWeight']?.Value,
+//                   MaxWeightUnit: matchingAllowance?.['air:MaxWeight']?.Unit || '',             
+//                 }, { transaction: t });
+//               baggageAllowanceIds.push(updateBaggageAllowances.baggageAllowanceId);
+//             }
+//             await updateFareInfos.update({ BaggageAllowanceIds: baggageAllowanceIds }, {transaction: t}); 
+//                     // } else {
+//                     //   logInfo('No AirPricingInfo data found in response, skipping creation', { agentId: agentInfo.agentId });
+//                     // }
+//                     //============= BAGGAGE ALLOWANCE OF FARE INFO OF THE PRINCING INFO SAVED END ==================//
+
+//                     //============= ENDORSEMENT OF FARE INFO OF THE PRINCING INFO SAVED START ==================//
+//                     // Save Endorsment of Fare Info of AirPrincingInfo 
+//                     const endorsementIds = [];
+//                     const endorsements = Array.isArray(matchingFareInfo?.['common_v52_0:Endorsement'])
+//             ? matchingFareInfo?.['common_v52_0:Endorsement']
+//             : [matchingFareInfo?.['common_v52_0:Endorsement']].filter(Boolean);
+
+//             const Endorsements = await Endorsement.findAll({ where: { fareInfoId: updateFareInfos.fareInfoId },
+//             transaction: t });
+
+//             if (!Endorsements.length) {
+//              logInfo('No Endorsements FareInfo airPricingInfo data found in response', {Endorsements: Endorsements});
+//             }    
+
+//                     // if (endorsements.length > 0) {
+//             for (const endorsement of Endorsements) {    
+//               const matchingEndorsement = endorsements.find(endorse => endorse?.Key === endorsement?.Key);              
+//               if (!matchingEndorsement) continue;                
+//             const updateEndorsemet = await endorsement.update({
+//                   endorsementId: endorsement?.endorsementId,
+//                   fareInfoId: fareInfos?.fareInfoId,
+//                   agentId: agentInfo.agentId,
+//                   agentUniqueKey: agentInfo.agentUniqueKey,
+//                   Value: matchingEndorsement?.Value,                  
+//                 },{ transaction: t });
+//               endorsementIds.push(updateEndorsemet.endorsementId);
+//             }
+//             await updateFareInfos.update({ EndorsementIds: endorsementIds }, {transaction: t}); 
+//                     // } else {
+//                     //   logInfo('No AirPricingInfo data found in response, skipping creation', { agentId: agentInfo.agentId });
+//                     // }
+//                     //============= ENDORSEMENT OF FARE INFO OF THE PRINCING INFO SAVED END ==================//
+
+//                     //============= BRAND OF FARE INFO OF THE PRINCING INFO SAVED START ==================//
+//                     const brandIds = []
+//                     // Save Brand of Fare Info of AirPrincingInfo 
+//                     const brands = Array.isArray(matchingFareInfo?.['air:Brand']) ? matchingFareInfo?.['air:Brand'] : [matchingFareInfo?.['air:Brand']].filter(Boolean);
+
+//             const Brands = await Brand.findAll({ where: { fareInfoId: updateFareInfos.fareInfoId },
+//             transaction: t });
+
+//             if (!Brands.length) {
+//              logInfo('No Brands FareInfo airPricingInfo data found in response', {Brands: Brands});
+//             }    
+//             // if (brands.length > 0) {
+//               for (const brand of Brands) {  
+//                 const matchingBrand = brands.find(b => b?.Key === brand?.Key);              
+//               if (!matchingBrand) continue;                 
+//               const updateBrand = await brand.update({
+//                   fareBrandId: brand?.fareBrandId,
+//                   fareInfoId: fareInfos?.fareInfoId,
+//                   agentId: agentInfo.agentId,
+//                   agentUniqueKey: agentInfo.agentUniqueKey,
+//                   Key: matchingBrand?.Key,
+//                   BrandID: matchingBrand?.BrandID || '',    
+//                   Name: matchingBrand?.Name || '',             
+//                   Carrier: matchingBrand?.Carrier || '',             
+//                   BrandTier: matchingBrand?.BrandTier || '',             
+//                   // BrandTextIds: brands?.Unit || '',             
+//                   // BrandTitleIds: brands?.Unit || '',             
+//                 }, { transaction: t });
+
+//                   //============= BRAND TEXTS OF BRAND OF FARE INFO OF THE PRINCING INFO SAVED START ==================//
+//                   // Save Brand Text of Brand of Fare Info of AirPrincingInfo 
+//                   const brandTextIds = [];
+//                   const brandTexts = Array.isArray(matchingBrand?.['air:Text'])
+//                     ? matchingBrand?.['air:Text']
+//                     : [matchingBrand?.['air:Text']].filter(Boolean);
+
+//                     const BrandTexts = await BrandText.findAll({ where: { fareBrandId: updateBrand.fareBrandId },
+//                     transaction: t });
+
+//                     if (!BrandTexts.length) {
+//                      logInfo('No BrandTexts Brands FareInfo airPricingInfo data found in response', {BrandTexts: BrandTexts});
+//                     }  
+                    
+//                   // if (brandTexts.length > 0) {
+//                     for (const brandText of BrandTexts) {   
+//             const matchingBrandText = brandTexts.find(b => b?.Key === brandText?.Key);              
+//             if (!matchingBrandText) continue;   
+
+//                     const updateBrandtext = await brandText.update({
+//                 brandTextId: brandText?.brandTextId,
+//                 fareBrandId: updateBrand?.fareBrandId,
+//                 agentId: agentInfo.agentId,
+//                 agentUniqueKey: agentInfo.agentUniqueKey,
+//                 text: matchingBrandText?._,
+//                 Type: matchingBrandText?.Type || '',                
+//               },{ transaction: t });
+//             brandTextIds.push(updateBrandtext.brandTextId);
+//                     }
+//                     await updateBrand.update({ BrandTextIds: brandTextIds }, {transaction: t}); 
+//                   // } else {
+//                   //   logInfo('No brandTexts data found in response, skipping creation', { brandTexts: brandTexts });
+//                   // }
+//                   //============= BRAND TEXTS OF BRAND OF FARE INFO OF THE PRINCING INFO SAVED END ==================//
+
+//                   //============= BRAND TITLES OF BRAND OF FARE INFO OF THE PRINCING INFO SAVED START ==================//
+//                   // Save Brand Title of Brand of Fare Info of AirPrincingInfo 
+//                   const brandTitleIds = [];
+//                   const brandTitles = Array.isArray(matchingBrand?.['air:Title']) ? matchingBrand?.['air:Title'] : [matchingBrand?.['air:Title']].filter(Boolean);
+
+//                   const BrandTitles = await BrandTitle.findAll({ where: { fareBrandId: updateBrand.fareBrandId },
+//                     transaction: t });
+
+//                     if (!BrandTitles.length) {
+//                      logInfo('No BrandTitles Brands FareInfo airPricingInfo data found in response', {BrandTitles: BrandTitles});
+//                     }                    
+
+//                   // if (brandTitles.length > 0) {
+//                     for (const brandTitle of BrandTitles) {      
+//             const matchingBrandTitles = brandTitles.find(b => b?.Key === brandTitle?.Key);              
+//             if (!matchingBrandTitles) continue;   
+//                     const updateBrandtitles = await brandTitle.update({
+//                 fareBrandId: updateBrand?.fareBrandId,
+//                 agentId: agentInfo.agentId,
+//                 agentUniqueKey: agentInfo.agentUniqueKey,
+//                 text: matchingBrandTitles?._,
+//                 Type: matchingBrandTitles?.Type || '',                
+//               }, { transaction: t });
+//               brandTitleIds.push(updateBrandtitles.brandTitleId);
+//                     }
+//                     await updateBrand.update({ BrandTitleIds: brandTitleIds }, {transaction: t}); 
+//                   // } else {
+//                   //   logInfo('No AirPricingInfo data found in response, skipping creation', { agentId: agentInfo.agentId });
+//                   // }
+//                   //============= BRAND TITLES OF BRAND OF FARE INFO OF THE PRINCING INFO SAVED END ==================//
+//                 brandIds.push(updateBrand.fareBrandId);             
+//               }
+//             await updateFareInfos.update({ BrandId: brandIds },{transaction: t}); 
+//             fareInfoIds.push(updateFareInfos.fareInfoId);                    
+//                     // } else {
+//                     //   logInfo('No AirPricingInfo data found in response, skipping creation', { agentId: agentInfo.agentId });
+//                     // }
+//                   //============= BRAND OF FARE INFO OF THE PRINCING INFO SAVED END ==================//                
+//               }
+//             await updatePricingInfo.update({ FareInfoIds: fareInfoIds }, {transaction: t}); 
+//             // } else {
+//             //   logInfo('No AirPricingInfo data found in response, skipping creation', { agentId: agentInfo.agentId });
+//             // }
+//                     //============= FARE INFO OF THE PRINCING INFO SAVED END ==================//
+//                     airPricingInfoIds.push(updatePricingInfo.airPricingInfoId);               
+//                   }
+           
+//                await flightBooking.update({  FlightTravelersIds: travelerIds, AirSegmentIds: airSegmentIds,
+//                 SSRsIds: SSRsIds, AirPricingInfoId: airPricingInfoIds,
+//                 OptionalServicesId: OptionalServicesId,
+//                }, {transaction: t});               
+
+//               // Send email
+//               // try {
+//               //   sendReservationEmail(AirCreateReservationRsp, result, passengerDetails, agentInfo);
+//               //   logInfo('Email sending initiated', { agentInfo, pnr: airReservation?.LocatorCode });
+//               // } catch (emailError) {
+//               //   logError('Email sending failed, continuing with response', {
+//               //     error: emailError.message,
+//               //     stack: emailError.stack,
+//               //     agentInfo,
+//               //   });
+//               // }
+
+//               // // Update RequestLog with PNR ID
+//               // await searchRequest.update({ pnrId: pnr.id }, { transaction: t });
+
+//               // res.status(200).json({
+//               //   reservation: reservationRsp,
+//               //   airReservationLocatorCode: airReservation?.LocatorCode,
+//               //   searchId: searchId,
+//               //   AirCreateReservationRsp,
+//               // });
+
+//               // Update RequestLog with PNR ID
+              
+//               // const searchRequest = await SearchRequest.findOne({
+//               //   where: { searchRequestId: searchId },
+//               //   transaction: t
+//               // });
+//               // if (!searchRequest) {
+//               //  logInfo(`SearchRequest not found for id: ${searchId}`);
+//               // }
+//               // await searchRequest.update({ flightBookingIds: flightBooking.flightBookingId}, { transaction: t });                               
+//               }
+//               res.status(200).json({
+//                 searchId:searchId,
+//                 message: 'Create Reservation Update successfully',
+//               }); 
+//             // });                  
+//           } catch (error) {
+//             console.error('Transaction error:', error.message, error.stack);
+//             logError('Failed to save reservation data', { error: error.message, stack: error.stack });
+//             return res.status(500).json({ error: 'Failed to save reservation data', details: error.message });
+//           }
+//         // })(); 
+//   } catch (error) {
+//     console.error('❌ Error in /saveSearchRequest:', error.message);
+//     return res.status(500).json({ error: 'Internal server error', details: error.message });
+//   }
+// });
 
 router.post('/retriveRecord', async (req, res) => {
   try {
@@ -5510,8 +6617,7 @@ router.post('/retriveRecord', async (req, res) => {
             .json({ error: 'No Seat Map data returned from Travelport' });
         }
         res.status(200).json({ UniversalRecordRetrieveRsp: UniversalRecordRetrieveRsp });
-    });
-      
+    });      
   } catch (error) {
     const status = error.response?.status || 500;
     const errorData = error.response?.data || error.message;

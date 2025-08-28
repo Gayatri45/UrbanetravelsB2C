@@ -4,7 +4,7 @@ const { FlightBooking } = require('./FlightBooking');
 const { Agents } = require('./Agents');
 const { Cooperate } = require('./Cooperate');
 
-const SSRs = agentsequelize.define('SSRs', {
+const SSRs = agentsequelize.define('SSR', {
   ssrsId: {
     type: DataTypes.BIGINT,
     primaryKey: true,
@@ -67,7 +67,7 @@ const SSRs = agentsequelize.define('SSRs', {
     allowNull: true,
   }
 }, {
-  tableName: 'SSRs',
+  tableName: 'SSR',
   timestamps: true,
 });
 
