@@ -291,7 +291,6 @@ const FlightCardList = ({
       isInternational: isInternationalTrip,
       searchParams: searchParams,
     }
-
     console.log(data)
     navigate("/travelerDetails", { state: { data } })
   }

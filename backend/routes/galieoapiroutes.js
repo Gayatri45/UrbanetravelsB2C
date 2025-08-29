@@ -1033,7 +1033,7 @@ router.post('/search-flights', async (req, res) => {
           </air:LowFareSearchReq>
         </soap:Body>
       </soap:Envelope>`;               
-                // <com:Provider Code="ACH"/>
+    // <com:Provider Code="ACH"/>
     console.log('Search XML Request:', searchRequestXML); // <com:Provider Code="ACH"/> FaresIndicator="PublicFaresOnly" 
     const response = await axios.post(process.env.UAPI_URL, searchRequestXML, {
       headers: {
@@ -4993,7 +4993,7 @@ router.post('/updateCreateReservation', async (req, res) => {
             optionalServiceIds.push(updateOptionalServices.optionalServiceId);
           }
 
-          const getOptionalServiceTotal = OptionalServicesTotal.findOne({ where: { 
+          const getOptionalServiceTotal = await OptionalServicesTotal.findOne({ where: { 
             optionalServicesId: optServices?.optionalServicesId,
             flightBookingId: flightBooking?.flightBookingId,
             // agentId: agentInfo.agentId,
@@ -5432,7 +5432,8 @@ router.post('/updateCreateReservation', async (req, res) => {
           FlightTravelersIds: travelerIds, AirSegmentIds: airSegmentIds,
           SSRsIds: SSRsIds, AirPricingInfoId: airPricingInfoIds,
           OptionalServicesId: OptionalServicesId,}, 
-        {transaction: t});               
+        {transaction: t}); 
+        
 
       // Send email
       // try {
@@ -5471,9 +5472,12 @@ router.post('/updateCreateReservation', async (req, res) => {
         searchId:searchId,
         message: 'Create Reservation Update successfully',
       }); 
+
+      await t.commit();
             // });                  
     } catch (error) {
       console.error('Transaction error:', error.message, error.stack);
+      // await t.rollback();
       logError('Failed to save reservation data', { error: error.message, stack: error.stack });
       return res.status(500).json({ error: 'Failed to save reservation data', details: error.message });
     }

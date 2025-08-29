@@ -64,8 +64,11 @@ function CooperateProductions() {
     fetchProductions()
   }, [cooperateUniqueKey, navigate])
 
-  const handleViewProjects = (productionId) => {
-    navigate(`/cooperate/projects/${productionId}`)
+  const handleViewProjects = (production) => {
+    // const production = JSON.parse(localStorage.setItem("productionInfo") || "{}")
+    console.log(production)
+    sessionStorage.setItem("productionInfo", JSON.stringify(production))
+    navigate(`/cooperate/projects/${production.id}`)
   }
 
   return (
@@ -170,7 +173,7 @@ function CooperateProductions() {
                   {/* Action Button */}
                   <div className="pt-4">
                     <button
-                      onClick={() => handleViewProjects(production.id)}
+                      onClick={() => handleViewProjects(production)}
                       className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-gradient-to-r from-indigo-600 to-indigo-700 text-white rounded-2xl hover:from-indigo-700 hover:to-indigo-800 transition-all duration-300 shadow-lg hover:shadow-xl transform hover:scale-105 font-semibold"
                     >
                       <Eye className="w-4 h-4" />

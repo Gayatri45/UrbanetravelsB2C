@@ -40,6 +40,7 @@ const PaymentGatewayPage = () => {
     addOnsSkipped,
     selectedSeats,
     alloptionalServicesBaggage,
+    summaryData
   } = location.state || {}
 
   const [walletBalance, setWalletBalance] = useState(5000000) // Mock wallet balance (in INR)
@@ -601,13 +602,18 @@ const PaymentGatewayPage = () => {
 
     console.log(paymentData)
     sessionStorage.setItem("preservedBookingData", JSON.stringify(paymentData))
+    sessionStorage.setItem("summaryData", JSON.stringify(summaryData))
 
     // Navigate back to flight booking page with step=4 and summary view
+        // returnFromPayment: true,
+        // showSummaryView: true,
+        // bookingData: paymentData,
     navigate("/travelerDetails?step=5", {
       state: {
-        returnFromPayment: true,
+        data: data,
+        summaryData: summaryData,
         showSummaryView: true,
-        bookingData: paymentData,
+        returnFromPayment: true,
       },
     })
   }

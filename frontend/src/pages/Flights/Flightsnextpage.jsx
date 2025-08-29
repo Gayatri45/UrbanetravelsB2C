@@ -74,7 +74,13 @@ const FlightBookingPage = () => {
   const tripType = data?.tripType;
   const isInternational = data?.isInternational;
 
-  const [showSummaryView, setShowSummaryView] = useState(false)
+  // const showSummaryView = location.state?.showSummaryView
+  const [showSummaryView, setShowSummaryView] = useState(location.state?.showSummaryView || false)
+  const paymentsummaryData = location.state?.summaryData || null
+
+  console.log("paymentsummaryData ",paymentsummaryData)
+  // const returnFromPayment = location.state?.returnFromPayment || {}
+  const [returnFromPayment, setReturnFromPayment] = useState(location.state?.returnFromPayment || false)
 
   // console.log(data)
 
@@ -105,7 +111,6 @@ const FlightBookingPage = () => {
 
   // Organize flight segments by group
   const flightSegmentsByGroup = {}
-
   const airItinerary = Array.isArray(data.airItinerary) ? data.airItinerary : [data.airItinerary] 
   airItinerary?.forEach((airSegment) => {
     const group = airSegment.Group
@@ -114,7 +119,6 @@ const FlightBookingPage = () => {
     }
     flightSegmentsByGroup[group].push(airSegment)
   })
-
   // Create flight objects for each group
   const flightsByGroup = []
   Object.keys(flightSegmentsByGroup).forEach((group) => {
@@ -219,16 +223,16 @@ const FlightBookingPage = () => {
   }
 
   // Cached data states
-  const [seatData, setSeatData] = useState(null)
-  const [seatDataCached, setSeatDataCached] = useState(false)
+  const [seatData, setSeatData] = useState(paymentsummaryData ? paymentsummaryData?.seatData : null)
+  const [seatDataCached, setSeatDataCached] = useState(paymentsummaryData ? paymentsummaryData?.seatDataCached : false)
   const [allMerchandisingOfferMap, setAllMerchandisingOfferMap] = useState(null)
-  const [merchandisingCached, setMerchandisingCached] = useState(false)
+  const [merchandisingCached, setMerchandisingCached] = useState(paymentsummaryData ? paymentsummaryData?.merchandisingCached : false)
 
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState(null)
   const [showSuccessMessage, setShowSuccessMessage] = useState(false)
   const [successMessage, setSuccessMessage] = useState("")
-  const [selectedSeats, setSelectedSeats] = useState({})
+  const [selectedSeats, setSelectedSeats] = useState(paymentsummaryData ? paymentsummaryData?.selectedSeats : {})
   const [addOns, setAddOns] = useState({
     meals: [],
     baggage: [],
@@ -251,7 +255,7 @@ const FlightBookingPage = () => {
   })
 
   // New state for saved data and modals
-  const [savedTravelerDetails, setSavedTravelerDetails] = useState(null)
+  const [savedTravelerDetails, setSavedTravelerDetails] = useState(paymentsummaryData ? paymentsummaryData?.savedTravelerDetails : null)
   const [savedSeats, setSavedSeats] = useState(null)
   const [savedAddOns, setSavedAddOns] = useState(null)
   const [showSeatModal, setShowSeatModal] = useState(false)
@@ -259,7 +263,7 @@ const FlightBookingPage = () => {
   const [showTravelerModal, setShowTravelerModal] = useState(false)
   const [seatsSkipped, setSeatsSkipped] = useState(false)
   const [addOnsSkipped, setAddOnsSkipped] = useState(false)
-  const [alloptionalServicewithSegmentRef, setAllOptionalServicesSegmentRef] = useState([])
+  const [alloptionalServicewithSegmentRef, setAllOptionalServicesSegmentRef] = useState(paymentsummaryData ? paymentsummaryData?.alloptionalServicewithSegmentRef : [])
   const [alloptionalServicesBaggage, setAlloptionalServicesBaggage] = useState([])
   const [activeSegmentIndex, setActiveSegmentIndex] = useState(0)
   const [universalLocatorCode, setUniversalLocatorCode] = useState()
@@ -1335,12 +1339,12 @@ const FlightBookingPage = () => {
     })
     return total
   }
-    // Calculate total selected seats
-  const totalSelectedSeats = Object.values(selectedSeats).reduce((total, segmentSeats) => {
+  // Calculate total selected seats
+  let totalSelectedSeats = Object.values(selectedSeats).reduce((total, segmentSeats) => {
     return total + (segmentSeats?.length || 0)
   }, 0)
 
-  const totalAddOnsSelected = Object.keys(addOns).reduce((total, key) => {
+  let totalAddOnsSelected = Object.keys(addOns).reduce((total, key) => {
       // if (key === "insurance") {
       //   return total + (addOns.insurance ? 1 : 0)
       // }      
@@ -1390,7 +1394,7 @@ const FlightBookingPage = () => {
   const addOnsTotal = calculateAddOnsTotal()
   const seatsTotal = calculateSeatsTotal()
   const travelerPrice = calculatePriceForEachTravelers()
-  const totalPrice = flightTotal + seatsTotal + totalAddons
+  let totalPrice = paymentsummaryData ? paymentsummaryData?.totalPrice : flightTotal + seatsTotal + totalAddons 
   const [showModal, setShowModal] = useState(false)
   const [useGST, setUseGST] = useState(false)
   const [errors, setErrors] = useState({
@@ -1399,9 +1403,7 @@ const FlightBookingPage = () => {
     infants: [],
     contact: {},
   })
-  
 
-  console.log(totalAddons)
   const [localPassengerDetails, setLocalPassengerDetails] = useState({
     adults: [],
     children: [],
@@ -1848,6 +1850,61 @@ const FlightBookingPage = () => {
     )
   }
 
+  // Modified useEffect to detect changes in airSegmentsReserv
+  useEffect(() => {
+    if (returnFromPayment) {
+      const data = location?.state?.summaryData;
+      console.log("data ", data)
+      totalSelectedSeats = data?.totalSelectedSeats;
+      totalAddOnsSelected = data?.totalAddOnsSelected;
+      setSavedTravelerDetails(data?.savedTravelerDetails)
+      setSelectedSeats(data?.selectedSeats)
+      setAddOns(data?.addOns)
+      setTotalAddons(data?.totalAddons)
+      setTravelers(data?.travelers)
+      totalPrice = data?.totalPrice
+      setSeatDataCached(data?.seatDataCached)
+      setSeatData(data?.seatData)
+      if (data?.savedTravelerDetails) sessionStorage.setItem("passengerDetails", JSON.stringify(data?.savedTravelerDetails))      
+      if (data?.selectedSeats) sessionStorage.setItem("selectedSeats", JSON.stringify(data?.selectedSeats))
+      if (data?.addOns) sessionStorage.setItem("addOns", JSON.stringify(data?.addOns))
+      if (data?.savedTravelerDetails) sessionStorage.setItem("savedTravelerDetails", JSON.stringify(data?.savedTravelerDetails))
+      sessionStorage.setItem("seatsSkipped", JSON.stringify(data?.seatsSkipped))
+      sessionStorage.setItem("addOnsSkipped", JSON.stringify(data?.addOnsSkipped))
+
+      // Cache API data
+      if (data?.seatData && data?.seatDataCached) {
+        sessionStorage.setItem("cachedSeatData", JSON.stringify(data?.seatData))
+      }
+      if (data?.alloptionalServicewithSegmentRef && data?.merchandisingCached) {
+        sessionStorage.setItem("cachedMerchandising", JSON.stringify(data?.alloptionalServicewithSegmentRef))
+      }
+    } 
+  }, [returnFromPayment])
+
+  const summaryData = {
+    outboundFlights,
+    segments,
+    returnFlights,
+    segments,
+    savedTravelerDetails,
+    totalSelectedSeats,
+    selectedSeats,
+    totalAddOnsSelected,
+    addOns,
+    travelers,
+    totalPrice,
+    totalAddons,
+    seatsSkipped,
+    addOnsSkipped,
+    seatData,
+    seatDataCached,
+    alloptionalServicewithSegmentRef,
+    merchandisingCached
+  }
+
+  console.log(savedTravelerDetails)
+
   const handleNavigateToPayment = () => {    
     navigate("/payment-gateway", {
       state: {
@@ -1863,6 +1920,7 @@ const FlightBookingPage = () => {
         traveler,
         airSegmentsReserv,
         carrierInfoList,
+        summaryData
       },
     })
   }
@@ -2573,7 +2631,7 @@ const FlightBookingPage = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 ">
+    <div className="min-h-screen bg-gray-50">
       {/* Success Message */}
       {showSuccessMessage && (
         <div className="fixed top-20 right-4 z-50 bg-green-600 text-white px-6 py-4 rounded-lg shadow-lg flex items-center">
@@ -2977,7 +3035,7 @@ const FlightBookingPage = () => {
 
           <div className="lg:w-1/3">
             <div className="sticky top-6">
-              <PriceSummaryWithMarkup
+              <PriceSummary
                 flightTotalPrice={flightTotal}
                 seatsTotal={seatsTotal}
                 travelers={travelers}

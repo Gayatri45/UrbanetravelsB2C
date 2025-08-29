@@ -20,6 +20,7 @@ const OptionalServicesTotal = require('../../models/OptionalServicesTotal');
 const EMD = require('../../models/EMD');
 const { AirFreeSeatsAssigment } = require('../../models/AirFreeSeatsAssigment');
 const { TravelersSSRs } = require('../../models/TravelersSSRs');
+const { Cooperate } = require('../../models/Cooperate');
 
 // Utility function to parse JSON strings
 const parseIfString = (value, fieldName, recordId) => {
@@ -46,8 +47,14 @@ const getUserBookings = async (req, res) => {
     }
 
     // Verify user exists
-    const userModel = userType === 'agent' ? Agents : B2BCooperate;
-    const user = await userModel.findOne({ where: { agentId: userId } });
+    const userModel = userType === 'agent' ? Agents : Cooperate;
+    // const user = await userModel.findOne({ where: { agentId: userId } });
+    let user;
+    if(userType === 'agent'){
+     user = await userModel.findOne({ where: { agentId: userId } });
+    }else{
+     user = await userModel.findOne({ where: { id: userId } });
+    }
     if (!user) {
       console.error(`${userType} not found`, { userId });
       return res.status(404).json({ error: `${userType.charAt(0).toUpperCase() + userType.slice(1)} not found` });
@@ -130,9 +137,13 @@ const getUserBookings = async (req, res) => {
     //     'multiCity', 'tripType', 'isInternationalTrip', 'createdAt', 'updatedAt'
     //   ],
     // });
-
-    const searchRequestList = await SearchRequest.findAll();
-
+    let searchRequestList;
+    if(userType === 'agent'){
+      searchRequestList = await SearchRequest.findAll({ where: { agentId : userId }});
+    }else{
+      searchRequestList = await SearchRequest.findAll({ where: { corporateId: userId }});
+    }
+    
     const searchRequests = await Promise.all(
       searchRequestList.map(async (request) => {
         const sectorIds = request?.sectorDetailsIds || [];
@@ -374,7 +385,6 @@ const getUserBookings = async (req, res) => {
     //     })),
     //   })) : [],
     // }));
-
     return res.status(200).json({ searchRequests: searchRequests });
   } catch (error) {
     console.error(`Error fetching search requests for ${req.params.userType}:`, { error: error.message, stack: error.stack, userId: req.params.userId });

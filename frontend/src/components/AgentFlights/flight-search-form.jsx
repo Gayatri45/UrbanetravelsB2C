@@ -19,6 +19,13 @@ export default function FlightSearchForm() {
   const [flights, setFlights] = useState([]);
   // const [isInternationalTrip, setIsInternationalTrip] = useState(false)
 
+  useEffect(() => {
+    const bookingContext = JSON.parse(sessionStorage.getItem("bookingContext") || "{}")
+    console.log("Booking Context:", bookingContext)
+    // bookingContext.cooperateInfo
+    // bookingContext.projectId
+  }, [])
+
   // Initialize with current date
   const [dates, setDates] = useState({
     departureDate: new Date(),
