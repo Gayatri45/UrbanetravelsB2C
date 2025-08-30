@@ -165,6 +165,10 @@ const AirPricingInfo = agentsequelize.define('AirPricingInfo', {
     type: DataTypes.JSON,
     allowNull: true,
   },
+  SellPrice: {
+    type: DataTypes.STRING,
+    allowNull: true,
+  },
 }, {
   tableName: 'AirPricingInfo',
   timestamps: true,

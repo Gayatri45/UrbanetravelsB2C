@@ -672,6 +672,50 @@ export const updateCreateReservation = async (requestData) => {
   }
 };
 
+export const saveCorporateSellPrice = async (requestData) => {
+  // Fetch stored data
+  const agentInfo = JSON.parse(localStorage.getItem("agentInfo") || "null");
+  const corporateInfo = JSON.parse(localStorage.getItem("cooperateInfo") || "null");
+
+  console.log("requestData ", requestData)
+
+  // Validate requester identity
+  if (!agentInfo && !corporateInfo) {
+    throw new Error("Missing agentInfo or corporateInfo in localStorage");
+  }
+
+  if (agentInfo) {
+    if (!agentInfo.agentId || !agentInfo.agentUniqueKey || !agentInfo.orgName) {
+      console.error("❌ Missing agent data in localStorage:", agentInfo);
+      throw new Error("Agent data is incomplete in localStorage");
+    }
+  }
+
+  if (corporateInfo) {
+    if (!corporateInfo.id || !corporateInfo.cooperateUniqueKey || !corporateInfo.email) {
+      console.error("❌ Missing Corporate Staff data in localStorage:", corporateInfo);
+      throw new Error("Corporate data is incomplete in localStorage");
+    }
+  }
+  // Send request
+  try {
+    const response = await axios.post(
+      `${API_URL}/saveCorporateSellPrice`,
+      requestData,
+      {
+        headers: { "Content-Type": "application/json" },
+      }
+    );
+    return response;
+  } catch (error) {
+    console.error(
+      "❌ API error in saveCorporateSellPrice:",
+      error.response?.data || error.message
+    );
+    throw error;
+  }
+};
+
 export const retriveRecord = async (searchParams) => {
   // console.log("Original retrieveRecord searchParams:", searchParams);
 

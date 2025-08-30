@@ -479,13 +479,17 @@ const FlightCardList = ({
         handleSelectFlight(direction, { flightDetails: pricing })
       }
 
-      // Fetch equipment data only for missing codes
-      const equipmentCodes = bookingInfo
-        .map((booking) => booking?.segmentDetails?.Equipment)
-        .filter((code) => code && !equipmentDataMap[code] && !pendingEquipmentRequests.has(code));
+      try{
+        // Fetch equipment data only for missing codes
+        const equipmentCodes = bookingInfo
+          .map((booking) => booking?.segmentDetails?.Equipment)
+          .filter((code) => code && !equipmentDataMap[code] && !pendingEquipmentRequests.has(code));
 
-      if (equipmentCodes.length > 0) {
-        await Promise.all(equipmentCodes.map((code) => fetchMissingEquipment(code)));
+        if (equipmentCodes.length > 0) {
+          await Promise.all(equipmentCodes.map((code) => fetchMissingEquipment(code)));
+        }
+      }catch{
+        console.log("Equipment Not Found");
       }
     }
 
@@ -549,13 +553,17 @@ const FlightCardList = ({
             ...prev,
         [flightId]: !isExpanded,
       }));
-      // Fetch equipment data only for missing codes
-      const equipmentCodes = bookingInfo
-        .map((booking) => booking?.segmentDetails?.Equipment)
-        .filter((code) => code && !equipmentDataMap[code] && !pendingEquipmentRequests.has(code));
+      try{
+          // Fetch equipment data only for missing codes
+          const equipmentCodes = bookingInfo
+            .map((booking) => booking?.segmentDetails?.Equipment)
+            .filter((code) => code && !equipmentDataMap[code] && !pendingEquipmentRequests.has(code));
 
-      if (equipmentCodes.length > 0) {
-        await Promise.all(equipmentCodes.map((code) => fetchMissingEquipment(code)));
+          if (equipmentCodes.length > 0) {
+            await Promise.all(equipmentCodes.map((code) => fetchMissingEquipment(code)));
+          }
+      }catch{
+        console.log("Equipment Not Found");
       }
     };
 

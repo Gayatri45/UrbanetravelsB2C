@@ -69,6 +69,10 @@ const OptionalService = agentsequelize.define('OptionalService', {
   ApproximateTotalPrice: { type: DataTypes.STRING, allowNull: true },
   ApproximateBasePrice: { type: DataTypes.STRING, allowNull: true },
   Taxes: { type: DataTypes.STRING, allowNull: true },
+  SellPrice: {
+    type: DataTypes.STRING,
+    allowNull: true,
+  },
   PseudoCityCode: { type: DataTypes.STRING, allowNull: true },
 
   // Nested JSON objects (store as JSON)
@@ -88,6 +92,7 @@ const OptionalService = agentsequelize.define('OptionalService', {
     type: DataTypes.DATE,
     allowNull: true,
   },
+  
 }, {
   tableName: 'OptionalService',
   timestamps: true,

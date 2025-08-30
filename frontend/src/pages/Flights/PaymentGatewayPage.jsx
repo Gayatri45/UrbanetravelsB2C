@@ -294,6 +294,7 @@ const PaymentGatewayPage = () => {
       console.log( "Request of the update create reservation retrival Record:", requestUpdateData);
       const respCreateReservation = await updateCreateReservation(requestUpdateData);
       console.log("Responses of the update create reservation retrival Record:", respCreateReservation);
+      sessionStorage.setItem("respCreateReservation", JSON.stringify(respCreateReservation.data))      
       return requestUpdateData;
     } catch (error) {
       console.error("Error retrieving record:", error);

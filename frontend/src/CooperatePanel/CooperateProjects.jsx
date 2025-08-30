@@ -298,13 +298,13 @@ function CooperateProjects() {
                       <Ticket className="w-4 h-4" />
                       <span className="font-medium">Booking</span>
                     </button>
-                    <button
+                    {/* <button
                       onClick={() => handleDeleteProject(project.id)}
                       className="flex items-center gap-2 px-4 py-3 bg-red-50 text-red-700 rounded-xl hover:bg-red-100 transition-all duration-300 shadow-md hover:shadow-lg transform hover:scale-105 flex-1"
                     >
                       <X className="w-4 h-4" />
                       <span className="font-medium">Delete</span>
-                    </button>
+                    </button> */}
                   </div>
                 </div>
               </div>

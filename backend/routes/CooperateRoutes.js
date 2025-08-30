@@ -8,5 +8,5 @@ router.get('/productions', cooperateController.getProductionsByCooperate);
 router.get('/projects', verifyToken, cooperateController.getProjects);
 router.post('/createProjects', verifyToken, cooperateController.createProjectByCooperate);
 router.put('/projects/:id', verifyToken, cooperateController.updateProjectByCooperate);
-
-module.exports = router;
+router.delete('/projects/:id', cooperateController.deleteProject);
+module.exports = router

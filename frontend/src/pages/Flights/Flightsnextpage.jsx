@@ -70,6 +70,7 @@ const FlightBookingPage = () => {
   const navigate = useNavigate()
   const data = location.state?.data || {}
 
+  console.log(data)
   const [hostTokens, setHostTokens] = useState([])
   const tripType = data?.tripType;
   const isInternational = data?.isInternational;
@@ -78,7 +79,7 @@ const FlightBookingPage = () => {
   const [showSummaryView, setShowSummaryView] = useState(location.state?.showSummaryView || false)
   const paymentsummaryData = location.state?.summaryData || null
 
-  console.log("paymentsummaryData ",paymentsummaryData)
+  // console.log("paymentsummaryData ",paymentsummaryData)
   // const returnFromPayment = location.state?.returnFromPayment || {}
   const [returnFromPayment, setReturnFromPayment] = useState(location.state?.returnFromPayment || false)
 

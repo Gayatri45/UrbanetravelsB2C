@@ -99,7 +99,9 @@ const FlightBooking = agentsequelize.define('FlightBooking', {
   AirSegmentIds: DataTypes.JSON,
   FlightTravelersIds: DataTypes.JSON,
   SSRsIds: DataTypes.JSON,
-  OptionalServicesId: DataTypes.BIGINT
+  OptionalServicesId: DataTypes.BIGINT,
+  ProductionId: DataTypes.BIGINT,
+  ProjectId: DataTypes.BIGINT
 }, {
   tableName: 'FlightBooking',
   timestamps: true,

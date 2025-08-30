@@ -224,8 +224,8 @@ const updateProjectByCooperate = async (req, res) => {
     }
 
     const [cooperateProductionStaff, b2bCooperateProductionStaff] = await Promise.all([
-      CooperateProductionStaffs.findOne({ where: { productionId: project.productionId, id: cooperate.id } }),
-      B2BCooperateProductionStaffs.findOne({ where: { productionId: b2bProject.productionId, id: cooperate.id } })
+      CooperateProductionStaffs.findOne({ where: { productionId: project.productionId, cooperateId: cooperate.id } }),
+      B2BCooperateProductionStaffs.findOne({ where: { productionId: b2bProject.productionId, cooperateId: cooperate.id } })
     ]);
 
     if (!cooperateProductionStaff || !b2bCooperateProductionStaff) {
@@ -313,12 +313,102 @@ const getProjects = async (req, res) => {
   }
 };
 
+const deleteCooperate = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const cooperate = await Cooperate.findByPk(id);
+    if (!cooperate) {
+      return res.status(404).json({ error: 'Cooperate not found' });
+    }
+
+    const b2bCooperate = await B2BCooperate.findByPk(id);
+    if (!b2bCooperate) {
+      return res.status(404).json({ error: 'Cooperate not found in agenturbane' });
+    }
+
+    const cooperateProductionStaffs = await CooperateProductionStaffs.findAll({ where: { cooperateId: id } });
+    const productionIds = cooperateProductionStaffs.map(ps => ps.productionId);
+
+    for (const productionId of productionIds) {
+      const production = await CooperateProduction.findByPk(productionId);
+      if (production) {
+        const currentCooperateIds = Array.isArray(production.cooperateIds) ? production.cooperateIds : [];
+        const currentCooperateNames = Array.isArray(production.cooperateIds) ? (await Cooperate.findAll({
+          where: { id: currentCooperateIds },
+          attributes: ['name'],
+        })).map(c => c.name) : [];
+        const updatedCooperateNames = currentCooperateNames.filter((_, index) => currentCooperateIds[index] !== parseInt(id));
+        const updatedCooperateIds = currentCooperateIds.filter(cid => cid !== parseInt(id));
+
+        await adminsequelize.transaction(async (t1) => {
+          await agentsequelize.transaction(async (t2) => {
+            await production.update({
+              cooperateIds: updatedCooperateIds,
+            }, { transaction: t1 });
+
+            const b2bProduction = await B2BCooperateProduction.findByPk(productionId);
+            if (b2bProduction) {
+              await b2bProduction.update({
+                cooperateIds: updatedCooperateIds,
+              }, { transaction: t2 });
+            }
+          });
+        });
+      }
+    }
+
+    await CooperateProductionStaffs.destroy({ where: { cooperateId: id } });
+    await B2BCooperateProductionStaffs.destroy({ where: { cooperateId: id } });
+
+    await adminsequelize.transaction(async (t1) => {
+      await agentsequelize.transaction(async (t2) => {
+        await cooperate.destroy({ transaction: t1 });
+        await b2bCooperate.destroy({ transaction: t2 });
+      });
+    });
+
+    res.status(200).json({ message: 'Cooperate deleted successfully' });
+  } catch (error) {
+    console.error('Error deleting cooperate:', error.message, error.stack);
+    res.status(500).json({ error: 'Internal server error', details: error.message });
+  }
+};
+
+const deleteProject = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const project = await CooperateProject.findByPk(id);
+    if (!project) {
+      return res.status(404).json({ error: 'Project not found' });
+    }
+
+    const b2bProject = await B2BCooperateProject.findByPk(id);
+    if (!b2bProject) {
+      return res.status(404).json({ error: 'Project not found in agenturbane' });
+    }
+
+    await adminsequelize.transaction(async (t1) => {
+      await agentsequelize.transaction(async (t2) => {
+        await project.destroy({ transaction: t1 });
+        await b2bProject.destroy({ transaction: t2 });
+      });
+    });
+
+    res.status(200).json({ message: 'Project deleted successfully' });
+  } catch (error) {
+    console.error('Error deleting project:', error.message, error.stack);
+    res.status(500).json({ error: 'Internal server error', details: error.message });
+  }
+};
+
 module.exports = {
   login,
   getProductionsByCooperate,
   createProjectByCooperate,
   updateProjectByCooperate,
-  getProjects
+  getProjects,
+  deleteCooperate,
+  deleteProject
 };
 
 // const { sequelize, b2bsequelize } = require('../config/db');

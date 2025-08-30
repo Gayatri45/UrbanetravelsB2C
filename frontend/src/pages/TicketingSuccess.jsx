@@ -1,3 +1,2810 @@
+"use client"
+
+import { useLocation, Link } from "react-router-dom"
+import {
+  CheckCircle2,
+  Download,
+  Printer,
+  Share2,
+  XCircle,
+  Plane,
+  Clock,
+  MapPin,
+  User,
+  Mail,
+  Phone,
+  CreditCard,
+  Users,
+  Star,
+  Percent,
+  Armchair,
+  Gift,
+  Save,
+  CheckCircle,
+  Shield,
+  AlertTriangle,
+  Info,
+  Calendar,
+  Plus,
+  Award,
+  Building,
+  Briefcase
+} from "lucide-react"
+import { useState, useEffect } from "react"
+import jsPDF from "jspdf"
+import autoTable from "jspdf-autotable"
+import urbaneLogo from "../assets/logo.png"
+import { AirCancelTicketingReq, AirTicketingReq, saveCorporateSellPrice } from "../api/api"
+
+const TicketingSuccess = () => {
+  const location = useLocation()
+  const { supplierLocatorCode, traceId } = location.state || {}
+  const [universalRecords, setUniversalRecords] = useState([])
+  const [recordData, setRecordData] = useState({})
+  const [successMessage, setSuccessMessage] = useState("")
+  const [isGenerating, setIsGenerating] = useState({})
+  const [tickets, setTickets] = useState({})
+  const [markupData, setMarkupData] = useState({})
+  const [isMarkupSaved, setIsMarkupSaved] = useState({})
+  const [error, setError] = useState("")
+  const [isLoading, setIsLoading] = useState(false)
+  const [bookingContext, setBookingContext] = useState({})
+  const [imageFiles, setImageFiles] = useState({})
+  const [isUploading, setIsUploading] = useState({})
+  const [uploadedImages, setUploadedImages] = useState({})
+
+  const calculateMarkup = (baseAmount, sellPrice) => {
+    return sellPrice - baseAmount
+  }
+
+  useEffect(() => {
+    const context = JSON.parse(sessionStorage.getItem("bookingContext") || "{}")
+    console.log("Booking Context:", context)
+    setBookingContext(context)
+  }, [])
+
+  useEffect(() => {
+    const storedValue = sessionStorage.getItem("ticketResponse")
+
+    if (!storedValue) {
+      console.error("ticketResponse not found in sessionStorage")
+      setSuccessMessage("No booking data found. Please try again.")
+      return
+    }
+
+    try {
+      const response = JSON.parse(storedValue)
+      console.log("Parsed response:", response)
+
+      const responseArray = Array.isArray(response) ? response : [response]
+      const universalRecords = responseArray
+        .map(res => res?.["UniversalRecordRetrieveRsp"]?.["universal:UniversalRecord"])
+        .filter(Boolean)
+      const universalRecordArray = universalRecords.flatMap(record => 
+        Array.isArray(record) ? record : [record]
+      )
+
+      if (universalRecordArray.length === 0) {
+        console.error("No UniversalRecord found in response")
+        setSuccessMessage("No booking data available.")
+        return
+      }
+
+      setUniversalRecords(universalRecordArray)
+
+      const newRecordData = {}
+      universalRecordArray.forEach(record => {
+        const locatorCode = record?.LocatorCode
+        const gdslocatorCode = record?.["universal:ProviderReservationInfo"]?.LocatorCode || "N/A"
+        const airReservations = Array.isArray(record?.["air:AirReservation"])
+          ? record["air:AirReservation"]
+          : record?.["air:AirReservation"]
+            ? [record["air:AirReservation"]]
+            : []
+        const travelers = Array.isArray(record?.["common_v52_0:BookingTraveler"])
+          ? record["common_v52_0:BookingTraveler"]
+          : record?.["common_v52_0:BookingTraveler"]
+            ? [record["common_v52_0:BookingTraveler"]]
+            : []
+        const freeSeats = Array.isArray(record?.["common_v52_0:BookingTraveler"]?.["common_v52_0:AirSeatAssignment"])
+          ? record["common_v52_0:BookingTraveler"]?.["common_v52_0:AirSeatAssignment"]
+          : record?.["common_v52_0:BookingTraveler"]?.["common_v52_0:AirSeatAssignment"]
+            ? [record["common_v52_0:BookingTraveler"]["common_v52_0:AirSeatAssignment"]]
+            : []
+        const optionalServices = airReservations.flatMap(reservation => {
+          const services = reservation?.["air:OptionalServices"]?.["air:OptionalService"]
+          const total = reservation?.["air:OptionalServices"]?.["air:OptionalServicesTotal"]
+          return { services: Array.isArray(services) ? services : services ? [services] : [], total }
+        })
+        newRecordData[locatorCode] = {
+          locatorCode: locatorCode,
+          gdspnr: gdslocatorCode,
+          airlinepnr: airReservations[0]?.["common_v52_0:SupplierLocator"]?.SupplierLocatorCode || "N/A",
+          airReservations,
+          bookingTravelers: travelers,
+          formOfPayment: record?.["common_v52_0:FormOfPayment"] || null,
+          freeSeats,
+          optionalServices: optionalServices.map(os => os.services).flat(),
+          optionalServiceTotal: optionalServices.find(os => os.total)?.total || null,
+          isCancelled: record?.Status === "Cancelled",
+          isCancelling: false
+        }
+      })
+      setRecordData(newRecordData)
+    } catch (error) {
+      console.error("Error parsing ticketResponse:", error)
+      setSuccessMessage("Failed to load booking data. Please try again.")
+    }
+  }, [])
+
+  const getSeatForSegment = (segmentKey, freeSeats, optionalServices) => {
+    const seatService = optionalServices.find(
+      service =>
+        service.Type === "PreReservedSeatAssignment" &&
+        service?.["common_v52_0:ServiceData"]?.AirSegmentRef === segmentKey
+    )
+
+    const free = Array.isArray(freeSeats) ? freeSeats : freeSeats ? [freeSeats] : []
+    const freeSeat = free.find(seat => seat.SegmentRef === segmentKey)
+
+    return seatService?.["common_v52_0:ServiceData"]?.Data || freeSeat?.Seat || "Preferred Seats"
+  }
+
+  const generateFlightInvoicePDF = (recordData, locatorCode, travelers, segments, gdspnr, airlinepnr, airReservations, optionalServices, optionalServiceTotal) => {
+    const doc = new jsPDF();
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const margin = 10;
+    let currentY = margin;
+
+    doc.setFillColor(37, 99, 235);
+    doc.rect(0, 0, pageWidth, 50, 'F');
+    doc.addImage(urbaneLogo, "PNG", margin, currentY, 40, 20);
+    doc.setFontSize(24);
+    doc.setTextColor(255, 255, 255);
+    doc.text("Urbane", margin + 50, currentY + 15);
+    doc.setFontSize(12);
+    doc.text(`Invoice #${gdspnr || "N/A"}`, pageWidth - margin - 10, currentY + 15, { align: "right" });
+    doc.setFontSize(16);
+    doc.text("Flight Confirmation", margin, currentY + 35);
+    currentY += 50;
+
+    doc.setFillColor(241, 245, 249);
+    doc.roundedRect(margin, currentY, pageWidth - 2 * margin, 80, 5, 5, 'F');
+    doc.setFillColor(191, 219, 254);
+    doc.circle(margin + 10, currentY + 15, 10, 'F');
+    doc.setFontSize(14);
+    doc.setTextColor(15, 23, 42);
+    doc.text("Corporate & Project Information", margin + 30, currentY + 18);
+    currentY += 25;
+
+    const corporateTable = [
+      [
+        bookingContext?.cooperateInfo?.name || "N/A",
+        bookingContext?.cooperateInfo?.email || "N/A",
+        bookingContext?.productionInfo?.productionName || "N/A",
+        bookingContext?.project?.name || "N/A"
+      ]
+    ];
+
+    autoTable(doc, {
+      startY: currentY,
+      head: [["Corporate Staff", "Email", "Production", "Project"]],
+      body: corporateTable,
+      theme: "grid",
+      styles: { fontSize: 8, cellPadding: 2, textColor: [15, 23, 42] },
+      headStyles: { fillColor: [59, 130, 246], textColor: [255, 255, 255], fontSize: 8 },
+      margin: { left: margin + 10, right: margin + 10 },
+      tableWidth: pageWidth - 4 * margin,
+    });
+    currentY = doc.lastAutoTable.finalY + 10;
+
+    doc.setFillColor(255, 255, 255, 0.1);
+    doc.roundedRect(pageWidth - 80 - margin, currentY, 80, 40, 5, 5, 'F');
+    doc.setFontSize(10);
+    doc.setTextColor(147, 197, 253);
+    doc.text("GDS PNR", pageWidth - 70 - margin, currentY + 10);
+    doc.setFontSize(12);
+    doc.setTextColor(255, 255, 255);
+    doc.text(gdspnr || "N/A", pageWidth - 70 - margin, currentY + 18);
+    doc.setFontSize(10);
+    doc.setTextColor(147, 197, 253);
+    doc.text("Airline PNR", pageWidth - 70 - margin, currentY + 28);
+    doc.setFontSize(11);
+    doc.setTextColor(255, 255, 255);
+    doc.text(airlinepnr || "N/A", pageWidth - 70 - margin, currentY + 36);
+    currentY += 50;
+
+    doc.setFillColor(241, 245, 249);
+    doc.roundedRect(margin, currentY, pageWidth - 2 * margin, 80, 5, 5, 'F');
+    doc.setFillColor(191, 219, 254);
+    doc.circle(margin + 10, currentY + 15, 10, 'F');
+    doc.setFontSize(14);
+    doc.setTextColor(15, 23, 42);
+    doc.text("Passenger Information", margin + 30, currentY + 18);
+    currentY += 25;
+
+    const travelerTable = travelers.map(traveler => [
+      `${traveler?.["common_v52_0:BookingTravelerName"]?.Prefix || ""} ${traveler?.["common_v52_0:BookingTravelerName"]?.First || ""} ${traveler?.["common_v52_0:BookingTravelerName"]?.Last || ""}`,
+      traveler?.["common_v52_0:PhoneNumber"]?.Number || "N/A",
+      traveler?.["common_v52_0:Email"]?.EmailID || "N/A",
+      traveler?.TravelerType || "N/A"
+    ]);
+
+    autoTable(doc, {
+      startY: currentY,
+      head: [["Full Name", "Contact Number", "Email Address", "Passenger Type"]],
+      body: travelerTable,
+      theme: "grid",
+      styles: { fontSize: 8, cellPadding: 2, textColor: [15, 23, 42] },
+      headStyles: { fillColor: [59, 130, 246], textColor: [255, 255, 255], fontSize: 8 },
+      margin: { left: margin + 10, right: margin + 10 },
+      tableWidth: pageWidth - 4 * margin,
+    });
+    currentY = doc.lastAutoTable.finalY + 10;
+
+    doc.setFillColor(219, 234, 254);
+    doc.roundedRect(margin, currentY, pageWidth - 2 * margin, segments.length * 40 + 20, 5, 5, 'F');
+    doc.setFillColor(224, 231, 255);
+    doc.circle(margin + 10, currentY + 15, 10, 'F');
+    doc.setFontSize(14);
+    doc.setTextColor(15, 23, 42);
+    doc.text("Flight Itinerary", margin + 30, currentY + 18);
+    currentY += 25;
+
+    const itineraryTable = segments.map(segment => [
+      `${segment?.Carrier || "N/A"} ${segment?.FlightNumber || "N/A"} (${segment?.Origin || "N/A"} → ${segment?.Destination || "N/A"})`,
+      getSeatForSegment(segment?.Key, recordData[locatorCode]?.freeSeats, recordData[locatorCode]?.optionalServices),
+    ]);
+
+    autoTable(doc, {
+      startY: currentY,
+      head: [["Flight", "Seat"]],
+      body: itineraryTable,
+      theme: "grid",
+      styles: { fontSize: 8, cellPadding: 2, textColor: [15, 23, 42] },
+      headStyles: { fillColor: [59, 130, 246], textColor: [255, 255, 255], fontSize: 8 },
+      margin: { left: margin + 10, right: margin + 10 },
+      tableWidth: pageWidth - 4 * margin,
+    });
+    currentY = doc.lastAutoTable.finalY + 10;
+
+    doc.setFillColor(241, 245, 249);
+    doc.roundedRect(margin, currentY, pageWidth - 2 * margin, segments.length * 20 + 30, 5, 5, 'F');
+    doc.setFillColor(167, 243, 208);
+    doc.circle(margin + 10, currentY + 15, 10, 'F');
+    doc.setFontSize(14);
+    doc.setTextColor(15, 23, 42);
+    doc.text("Flight Schedule", margin + 30, currentY + 18);
+    currentY += 25;
+
+    const scheduleTable = segments.map(segment => [
+      `${segment?.Carrier || "N/A"} ${segment?.FlightNumber || "N/A"}`,
+      segment?.DepartureTime ? new Date(segment.DepartureTime).toLocaleString() : "N/A",
+      segment?.ArrivalTime ? new Date(segment.ArrivalTime).toLocaleString() : "N/A",
+      `${segment?.TravelTime || "N/A"} min`,
+      segment?.CabinClass || "N/A",
+    ]);
+
+    autoTable(doc, {
+      startY: currentY,
+      head: [["Flight", "Departure", "Arrival", "Duration", "Class"]],
+      body: scheduleTable,
+      theme: "grid",
+      styles: { fontSize: 7, cellPadding: 2, textColor: [15, 23, 42] },
+      headStyles: { fillColor: [16, 185, 129], textColor: [255, 255, 255], fontSize: 7 },
+      margin: { left: margin + 10, right: margin + 10 },
+      tableWidth: pageWidth - 4 * margin,
+    });
+    currentY = doc.lastAutoTable.finalY + 10;
+
+    doc.setFillColor(204, 251, 241);
+    doc.roundedRect(margin, currentY, pageWidth - 2 * margin, 60, 5, 5, 'F');
+    doc.setFillColor(167, 243, 208);
+    doc.circle(margin + 10, currentY + 15, 10, 'F');
+    doc.setFontSize(14);
+    doc.setTextColor(15, 23, 42);
+    doc.text("Pricing Details", margin + 30, currentY + 18);
+    currentY += 25;
+
+    let totalBase = 0;
+    let totalTaxes = 0;
+    let totalAmount = 0;
+    airReservations.forEach(reservation => {
+      const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"]) ? reservation["air:AirPricingInfo"] : [reservation["air:AirPricingInfo"]];
+      pricingInfos.forEach(pricing => {
+        totalBase += parseFloat(pricing?.BasePrice?.replace("INR", "") || 0);
+        totalTaxes += parseFloat(pricing?.Taxes?.replace("INR", "") || 0);
+        totalAmount += parseFloat(pricing?.TotalPrice?.replace("INR", "") || 0);
+      });
+    });
+
+    const pricingTable = [
+      ["Base Price", `INR${totalBase.toFixed(2)}`],
+      ["Taxes & Fees", `INR${totalTaxes.toFixed(2)}`],
+      ["Total Amount", `INR${totalAmount.toFixed(2)}`]
+    ];
+
+    autoTable(doc, {
+      startY: currentY,
+      head: [["Description", "Amount"]],
+      body: pricingTable,
+      theme: "grid",
+      styles: { fontSize: 8, cellPadding: 2, textColor: [15, 23, 42] },
+      headStyles: { fillColor: [16, 185, 129], textColor: [255, 255, 255], fontSize: 8 },
+      margin: { left: margin + 10, right: margin + 10 },
+      tableWidth: pageWidth - 4 * margin,
+    });
+    currentY = doc.lastAutoTable.finalY + 10;
+
+    if (optionalServices.length > 0) {
+      doc.setFillColor(241, 245, 249);
+      doc.roundedRect(margin, currentY, pageWidth - 2 * margin, optionalServices.length * 20 + 30, 5, 5, 'F');
+      doc.setFillColor(221, 214, 254);
+      doc.circle(margin + 10, currentY + 15, 10, 'F');
+      doc.setFontSize(14);
+      doc.setTextColor(15, 23, 42);
+      doc.text("Additional Services", margin + 30, currentY + 18);
+      currentY += 25;
+
+      const servicesTable = optionalServices.map(service => [
+        service?.["common_v52_0:ServiceInfo"]?.["common_v52_0:Description"] || "N/A",
+        service?.TotalPrice || "N/A"
+      ]);
+      servicesTable.push(["Total Services", optionalServiceTotal?.TotalPrice || "N/A"]);
+
+      autoTable(doc, {
+        startY: currentY,
+        head: [["Service", "Price"]],
+        body: servicesTable,
+        theme: "grid",
+        styles: { fontSize: 7, cellPadding: 2, textColor: [15, 23, 42] },
+        headStyles: { fillColor: [59, 130, 246], textColor: [255, 255, 255], fontSize: 7 },
+        margin: { left: margin + 10, right: margin + 10 },
+        tableWidth: pageWidth - 4 * margin,
+      });
+    }
+
+    doc.save(`pnr_confirmation_${gdspnr || "unknown"}.pdf`);
+  };
+
+  const handlePrintTicket = () => {
+    window.print()
+  }
+
+  const handleShareItinerary = async (travelers, segments, locatorCode) => {
+    const passengersText = travelers.map(traveler => {
+      return `Passenger: ${traveler?.["common_v52_0:BookingTravelerName"]?.Prefix || ""} ${traveler?.["common_v52_0:BookingTravelerName"]?.First || ""} ${traveler?.["common_v52_0:BookingTravelerName"]?.Last || ""}\nContact: ${traveler?.["common_v52_0:PhoneNumber"]?.Number || "N/A"}\nEmail: ${traveler?.["common_v52_0:Email"]?.EmailID || "N/A"}`
+    }).join("\n\n");
+
+    const itineraryText = segments
+      .map(
+        segment =>
+          `Flight: ${segment?.Carrier || "N/A"} ${segment?.FlightNumber || "N/A"} (${segment?.Origin || "N/A"} → ${segment?.Destination || "N/A"})\nDeparture: ${
+            segment?.DepartureTime ? new Date(segment.DepartureTime).toLocaleString() : "N/A"
+          }\nArrival: ${
+            segment?.ArrivalTime ? new Date(segment.ArrivalTime).toLocaleString() : "N/A"
+          }\nSeat: ${getSeatForSegment(segment?.Key, recordData[locatorCode]?.freeSeats, recordData[locatorCode]?.optionalServices)}`
+      )
+      .join("\n\n")
+
+    const corporateInfoText = `Corporate Staff: ${bookingContext?.cooperateInfo?.name || "N/A"}\nCorporate Email: ${bookingContext?.cooperateInfo?.email || "N/A"}\nProduction: ${bookingContext?.productionInfo?.productionName || "N/A"}\nProject: ${bookingContext?.project?.name || "N/A"}`
+
+    const shareText = `PNR Confirmation\nPNR: ${locatorCode || "N/A"}\n${corporateInfoText}\n${passengersText}\n${itineraryText}\nTotal Price: N/A`
+
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: "PNR Confirmation",
+          text: shareText
+        })
+      } catch (error) {
+        console.error("Error sharing itinerary:", error)
+      }
+    } else {
+      navigator.clipboard.writeText(shareText)
+      setSuccessMessage("PNR details copied to clipboard!")
+      setTimeout(() => setSuccessMessage(""), 3000)
+    }
+  }
+
+  const handleAirCancelTicketingReq = async (locatorCode) => {
+    if (recordData[locatorCode]?.isCancelled) return
+    setRecordData(prev => ({
+      ...prev,
+      [locatorCode]: { ...prev[locatorCode], isCancelling: true }
+    }))
+
+    try {
+      const requestData = {
+        universalLocatorCode: locatorCode,
+        traceId: traceId
+      }
+      console.log("Request data ",requestData)
+      const response = await AirCancelTicketingReq(requestData)
+      setRecordData(prev => ({
+        ...prev,
+        [locatorCode]: { ...prev[locatorCode], isCancelled: true, isCancelling: false }
+      }))
+      setSuccessMessage(`PNR ${locatorCode} cancelled successfully!`)
+      setTimeout(() => setSuccessMessage(""), 3000)
+    } catch (error) {
+      console.error("Error cancelling PNR:", error)
+      const isAlreadyCancelled =
+        error?.response?.status === 400 &&
+        error?.response?.data?.error?.includes(`Universal Record ${locatorCode} has already been cancelled`)
+      if (isAlreadyCancelled) {
+        setRecordData(prev => ({
+          ...prev,
+          [locatorCode]: { ...prev[locatorCode], isCancelled: true, isCancelling: false }
+        }))
+        setSuccessMessage(`PNR ${locatorCode} was already cancelled.`)
+      } else {
+        setSuccessMessage(`Failed to cancel PNR ${locatorCode}. Please try again.`)
+      }
+      setTimeout(() => setSuccessMessage(""), 3000)
+    }
+  }
+
+  const getAirlineLogo = (carrier) => {
+    return `https://pics.avs.io/al_square/120/120/${carrier}.png`
+  }
+
+  const handleAirTicketing = async (locatorCode) => {
+    setIsGenerating(prev => ({ ...prev, [locatorCode]: true }))
+
+    try {
+      const requestData = {
+        locatorCode: locatorCode,
+        traceId: traceId
+      }
+
+      console.log("Air ticketing request:", requestData)
+
+      const response = await AirTicketingReq(requestData)
+      console.log("Air ticketing response:", response)
+
+      const airEtrs = response?.data?.AirTicketingRsp?.["air:ETR"]
+      const etrs = Array.isArray(airEtrs) ? airEtrs : airEtrs ? [airEtrs] : []
+
+      if (etrs.length === 0) {
+        console.warn("No ETRs found in response for locator:", locatorCode)
+        setSuccessMessage(`No tickets found for PNR ${locatorCode}.`)
+        setTimeout(() => setSuccessMessage(""), 3000)
+        return
+      }
+
+      const allTickets = []
+
+      for (const etr of etrs) {
+        const tickets = Array.isArray(etr?.["air:Ticket"])
+          ? etr["air:Ticket"]
+          : etr?.["air:Ticket"]
+            ? [etr["air:Ticket"]]
+            : []
+
+        if (tickets.length === 0) {
+          console.warn("No tickets found in ETR:", etr)
+          continue
+        }
+
+        for (const ticket of tickets) {
+          if (ticket?.TicketNumber) {
+            allTickets.push(ticket.TicketNumber)
+          } else {
+            console.warn("Invalid ticket structure or missing TicketNumber:", ticket)
+          }
+        }
+      }
+
+      if (allTickets.length > 0) {
+        setTickets(prev => ({ ...prev, [locatorCode]: allTickets }))
+        setSuccessMessage(`Air ticketing completed for PNR ${locatorCode}! Ticket numbers: ${allTickets.join(", ")}`)
+      } else {
+        setSuccessMessage(`No valid tickets found for PNR ${locatorCode}.`)
+      }
+      setTimeout(() => setSuccessMessage(""), 3000)
+    } catch (error) {
+      console.error("Error in air ticketing:", error)
+      setSuccessMessage(`Air ticketing failed for PNR ${locatorCode}: ${error.message || "Unknown error"}`)
+      setTimeout(() => setSuccessMessage(""), 3000)
+    } finally {
+      setIsGenerating(prev => ({ ...prev, [locatorCode]: false }))
+    }
+  }
+
+  const handleMarkupChange = (locatorCode, category, value) => {
+    const cleanValue = value.replace(/[^0-9.]/g, '')
+    const parts = cleanValue.split('.')
+    const formattedValue = parts.length > 1 ? `${parts[0]}.${parts.slice(1).join('')}` : cleanValue
+    const numValue = Number.parseFloat(formattedValue) || 0
+    
+    setMarkupData(prev => ({
+      ...prev,
+      [locatorCode]: {
+        ...prev[locatorCode],
+        [category]: numValue
+      }
+    }))
+  }
+
+  const handleSaveMarkup = async (locatorCode) => {
+    setIsLoading(true)
+    try {
+      const data = recordData[locatorCode]
+      const bookingTravelers = data.bookingTravelers
+      const optionalServices = data.optionalServices
+      const airReservations = data.airReservations
+      let allAssigned = true
+
+      bookingTravelers.forEach(traveler => {
+        const pricingInfo = airReservations.reduce((found, res) => {
+          const pricingInfos = Array.isArray(res["air:AirPricingInfo"]) ? res["air:AirPricingInfo"] : [res["air:AirPricingInfo"]];
+          return found || pricingInfos.find(p => p?.["air:PassengerType"]?.Code === traveler.TravelerType)
+        }, null)
+
+        console.log(pricingInfo);
+        console.log(pricingInfo?.Key)
+        const category = `flight_${pricingInfo?.Key}`
+        console.log(category)
+        const base = parseFloat(pricingInfo?.TotalPrice.replace("INR", "") || 0)
+        const sell = markupData[locatorCode]?.[category] ?? base
+        if (sell < base) {
+          allAssigned = false
+          setError(`Sell price for ${traveler["common_v52_0:BookingTravelerName"]?.First || ""} ${traveler["common_v52_0:BookingTravelerName"]?.Last || ""} must be at least ₹${base.toLocaleString()}`)
+        }
+      })
+
+      optionalServices.forEach(service => {
+        const category = `optional_${service.Key}`
+        const base = parseFloat(service.TotalPrice.replace("INR", "") || 0)
+        const sell = markupData[locatorCode]?.[category] ?? base
+        if (sell < base) {
+          allAssigned = false
+          setError(`Sell price for ${service["common_v52_0:ServiceInfo"]?.["common_v52_0:Description"] || "Additional Service"} must be at least ₹${base.toLocaleString()}`)
+        }
+      })
+
+      if (!allAssigned) {
+        setTimeout(() => setError(""), 5000)
+        return
+      }
+      console.log(markupData[locatorCode])
+      console.log("Saving markup data:", markupData[locatorCode])
+
+      const flightKeys = [];
+      const optionalKeys = [];
+
+      for (const key of Object.keys(markupData[locatorCode])) {
+        if (key.startsWith("flight_")) {
+          flightKeys.push(key);
+        } else if (key.startsWith("optional_")) {
+          optionalKeys.push(key);
+        }
+      }
+
+      console.log("Flight keys (raw):", flightKeys);
+      console.log("Optional service keys (raw):", optionalKeys);
+
+      const flightData = flightKeys.map(flightKey => ({
+        id: flightKey.split("flight_")[1],
+        value: markupData[locatorCode][flightKey],
+      }));
+
+      const optionalData = optionalKeys.map(optionalKey => ({
+        id: optionalKey.split("optional_")[1],
+        value: markupData[locatorCode][optionalKey],
+      }));
+
+      console.log("Flight Data:", flightData);
+      console.log("Optional Service Data:", optionalData);
+      const respCreateReservation = JSON.parse(sessionStorage.getItem("respCreateReservation") || "{}")
+      console.log("Booking respCreateReservation:", respCreateReservation)
+
+      const requestData = {
+        flights: flightData,
+        optionals: optionalData,
+        bookingContext,
+        respCreateReservation
+      };
+
+      console.log("Request Data of the Save MarkUp request", requestData);
+      const responseSellPrice = await saveCorporateSellPrice(requestData);
+      console.log("Saved responseSellPrice Response ", responseSellPrice);
+
+      setSuccessMessage("Markup saved successfully!")
+      setIsMarkupSaved(prev => ({ ...prev, [locatorCode]: true }))
+      setTimeout(() => setSuccessMessage(""), 3000)
+    } catch (err) {
+      setError("Failed to save markup")
+      setTimeout(() => setError(""), 5000)
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const formatPrice = (price) => {
+    if (typeof price === "string") {
+      return Number.parseFloat(price.replace(/[^\d.]/g, "") || 0).toLocaleString()
+    }
+    return Number.parseFloat(price || 0).toLocaleString()
+  }
+
+  const handleImageChange = (locatorCode, e) => {
+    const file = e.target.files[0]
+    if (file) {
+      setImageFiles(prev => ({ ...prev, [locatorCode]: file }))
+    }
+  }
+
+  const handleUploadImage = async (locatorCode) => {
+    const file = imageFiles[locatorCode]
+    if (!file) {
+      setError("No image selected")
+      setTimeout(() => setError(""), 3000)
+      return
+    }
+
+    setIsUploading(prev => ({ ...prev, [locatorCode]: true }))
+
+    try {
+      const formData = new FormData()
+      const imageName = `${locatorCode}_${file.name}`
+      formData.append('image', file, imageName)
+      const uploadPath = '/public/images/uploads/'
+      const simulatedResponse = { success: true, path: `${uploadPath}${imageName}` }
+
+      if (simulatedResponse.success) {
+        setUploadedImages(prev => ({ ...prev, [locatorCode]: simulatedResponse.path }))
+        setSuccessMessage(`Image uploaded successfully! Path: ${simulatedResponse.path}`)
+        setTimeout(() => setSuccessMessage(""), 3000)
+      } else {
+        throw new Error("Upload failed")
+      }
+    } catch (err) {
+      console.error("Error uploading image:", err)
+      setError("Failed to upload image")
+      setTimeout(() => setError(""), 3000)
+    } finally {
+      setIsUploading(prev => ({ ...prev, [locatorCode]: false }))
+    }
+  }
+
+  const MarkupInput = ({ label, category, baseAmount, icon: Icon, locatorCode }) => {
+    const [inputError, setInputError] = useState("")
+    
+    const handleInputChange = (e) => {
+      const value = e.target.value
+      const numValue = Number.parseFloat(value.replace(/[^0-9.]/g, "")) || 0
+      
+      if (numValue < baseAmount) {
+        setInputError(`Sell price must be at least ₹${baseAmount.toLocaleString()}`)
+      } else {
+        setInputError("")
+      }
+      
+      handleMarkupChange(locatorCode, category, value)
+    }
+
+    return (
+      <div className="bg-white rounded-lg p-4 border border-gray-200">
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center">
+            <Icon className="w-5 h-5 text-blue-600 mr-2" />
+            <span className="font-medium text-gray-800">{label}</span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div>
+            <label className="block text-xs font-medium text-gray-700 mb-1">Purchase Price</label>
+            <div className="px-3 py-2 bg-blue-50 border border-blue-200 rounded-md text-sm font-medium text-blue-700">
+              ₹{baseAmount.toLocaleString()}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-gray-700 mb-1">Sell Price</label>
+            <div className="relative">
+              <input
+                type="number"
+                min={baseAmount}
+                step="0.01"
+                value={markupData[locatorCode]?.[category] ?? ''}
+                placeholder={baseAmount.toLocaleString()}
+                onChange={handleInputChange}
+                disabled={isMarkupSaved[locatorCode]}
+                className={`w-full px-3 py-2 border ${inputError ? 'border-red-500' : 'border-gray-300'} rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${isMarkupSaved[locatorCode] ? 'bg-gray-100 cursor-not-allowed' : ''}`}
+              />
+              {inputError && (
+                <div className="absolute -bottom-6 text-xs text-red-500">{inputError}</div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 pt-16 print:bg-white">
+      {successMessage && (
+        <div className="fixed top-4 right-4 bg-emerald-500 text-white px-6 py-3 rounded-xl shadow-lg animate-fade-in z-50 flex items-center gap-2">
+          <CheckCircle2 className="w-5 h-5" />
+          {successMessage}
+        </div>
+      )}
+      {error && (
+        <div className="fixed top-4 right-4 bg-red-500 text-white px-6 py-3 rounded-xl shadow-lg animate-fade-in z-50 flex items-center gap-2">
+          <AlertTriangle className="w-5 h-5" />
+          {error}
+        </div>
+      )}
+
+      <div className="container mx-auto px-4 py-8">
+        <div className="max-w-6xl mx-auto">
+          <div className="text-center mb-12">
+            <div className="inline-flex items-center justify-center w-20 h-20 bg-emerald-100 rounded-full mb-6">
+              <CheckCircle2 className="w-12 h-12 text-emerald-600" />
+            </div>
+            <h1 className="text-4xl md:text-5xl font-bold text-slate-800 mb-4">Booking Confirmed!</h1>
+            <p className="text-xl text-slate-600 max-w-2xl mx-auto">
+              Your flight reservation has been successfully processed.
+              {universalRecords.reduce((acc, record) => acc + (recordData[record?.LocatorCode]?.bookingTravelers?.length || 0), 0)} traveler(s) confirmed.
+            </p>
+          </div>
+
+          {universalRecords.map((record, recordIndex) => {
+            const locatorCode = record?.LocatorCode
+            const data = recordData[locatorCode] || {}
+            const { airReservations = [], bookingTravelers = [], airlinepnr = "N/A", formOfPayment = null, optionalServices = [], optionalServiceTotal = null, isCancelled = false, isCancelling = false } = data
+            const gdspnr = record?.["universal:ProviderReservationInfo"]?.LocatorCode || "N/A"
+            const segments = airReservations.reduce((acc, reservation) => {
+              const reservationSegments = Array.isArray(reservation?.["air:AirSegment"])
+                ? reservation["air:AirSegment"]
+                : reservation?.["air:AirSegment"]
+                  ? [reservation["air:AirSegment"]]
+                  : []
+              return [...acc, ...reservationSegments]
+            }, [])
+            const airReservationLocatorCode = airReservations[0]?.LocatorCode || ''
+
+            return (
+              <div
+                key={recordIndex}
+                className="bg-white rounded-3xl shadow-xl mb-8 overflow-hidden border border-slate-200 print:shadow-none print:border-none print:mb-4"
+              >
+                <div className="bg-gradient-to-r from-blue-600 to-indigo-700 p-8 text-white">
+                  <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                    <div className="flex items-center gap-4">
+                      <img src={urbaneLogo || "/placeholder.svg"} alt="Urbane Logo" className="h-12 w-auto" />
+                      <div>
+                        <h2 className="text-2xl font-bold">Flight Confirmation</h2>
+                        <p className="text-blue-100">Booking Reference</p>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="bg-white/10 backdrop-blur-sm rounded-xl p-4">
+                        <p className="text-sm text-blue-100 mb-1">GDS PNR</p>
+                        <p className="text-xl font-bold">{gdspnr}</p>
+                        <p className="text-sm text-blue-100 mb-1 mt-2">Airline PNR</p>
+                        <p className="text-lg font-semibold">{airlinepnr}</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-8 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl border border-blue-100">
+                  <div className="flex items-center gap-3 mb-6">
+                    <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
+                      <Building className="w-5 h-5 text-blue-600" />
+                    </div>
+                    <h3 className="text-2xl font-bold text-slate-800">Corporate & Project Information</h3>
+                  </div>
+                  <div className="grid md:grid-cols-2 gap-6">
+                    <div className="space-y-4">
+                      <div className="flex items-center gap-3">
+                        <User className="w-5 h-5 text-slate-500" />
+                        <div>
+                          <p className="text-sm text-slate-500">Corporate Staff</p>
+                          <p className="font-semibold text-slate-800">{bookingContext?.cooperateInfo?.name || "N/A"}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <Mail className="w-5 h-5 text-slate-500" />
+                        <div>
+                          <p className="text-sm text-slate-500">Corporate Email</p>
+                          <p className="font-semibold text-slate-800">{bookingContext?.cooperateInfo?.email || "N/A"}</p>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="space-y-4">
+                      <div className="flex items-center gap-3">
+                        <Building className="w-5 h-5 text-slate-500" />
+                        <div>
+                          <p className="text-sm text-slate-500">Production</p>
+                          <p className="font-semibold text-slate-800">{bookingContext?.productionInfo?.productionName || "N/A"}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <Briefcase className="w-5 h-5 text-slate-500" />
+                        <div>
+                          <p className="text-sm text-slate-500">Project</p>
+                          <p className="font-semibold text-slate-800">{bookingContext?.project?.name || "N/A"}</p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {tickets[locatorCode]?.length > 0 && (
+                  <div className="bg-gradient-to-r from-blue-300 to-indigo-400 text-white px-8 py-2">
+                    <div className="flex flex-col justify-between items-end">
+                      <div className="flex items-center">
+                        <div>
+                          <h2 className="text-2xl font-bold">Ticket Number</h2>
+                          {tickets[locatorCode].map((ticket, index) => (
+                            <p key={index} className="text-blue-100">
+                              {ticket}
+                            </p>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div className="p-8 space-y-8">
+                  <div className="space-y-6">
+                    {bookingTravelers.map((traveler, travelerIndex) => {
+                      const travelerType = traveler?.TravelerType || "ADT"
+                      const pricingInfo = airReservations.reduce((found, reservation) => {
+                        const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"])
+                          ? reservation["air:AirPricingInfo"]
+                          : reservation?.["air:AirPricingInfo"]
+                            ? [reservation["air:AirPricingInfo"]]
+                            : []
+                        return found || pricingInfos.find(p => p?.["air:PassengerType"]?.Code === travelerType)
+                      }, null)
+                      const basePrice = parseFloat(pricingInfo?.BasePrice?.replace("INR", "") || 0)
+                      const taxes = parseFloat(pricingInfo?.Taxes?.replace("INR", "") || 0)
+                      const totalPrice = parseFloat(pricingInfo?.TotalPrice?.replace("INR", "") || 0)
+                      const flightCategory = `flight_${pricingInfo.Key}`
+                      const flightSell = markupData[locatorCode]?.[flightCategory] ?? 0
+
+                      return (
+                        <div key={travelerIndex} className="bg-slate-50 rounded-2xl p-6">
+                          <div className="flex items-center gap-3 mb-6">
+                            <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
+                              <User className="w-5 h-5 text-blue-600" />
+                            </div>
+                            <h3 className="text-2xl font-bold text-slate-800">Passenger Information</h3>
+                          </div>
+
+                          <div className="grid md:grid-cols-2 gap-6">
+                            <div className="space-y-4">
+                              <div className="flex items-center gap-3">
+                                <User className="w-5 h-5 text-slate-500" />
+                                <div>
+                                  <p className="text-sm text-slate-500">Full Name</p>
+                                  <p className="font-semibold text-slate-800">
+                                    {traveler?.["common_v52_0:BookingTravelerName"]?.Prefix || ""}{" "}
+                                    {traveler?.["common_v52_0:BookingTravelerName"]?.First || ""}{" "}
+                                    {traveler?.["common_v52_0:BookingTravelerName"]?.Last || ""}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-3">
+                                <Phone className="w-5 h-5 text-slate-500" />
+                                <div>
+                                  <p className="text-sm text-slate-500">Contact Number</p>
+                                  <p className="font-semibold text-slate-800">
+                                    {traveler?.["common_v52_0:PhoneNumber"]?.Number || "N/A"}
+                                  </p>
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="space-y-4">
+                              <div className="flex items-center gap-3">
+                                <Mail className="w-5 h-5 text-slate-500" />
+                                <div>
+                                  <p className="text-sm text-slate-500">Email Address</p>
+                                  <p className="font-semibold text-slate-800">
+                                    {traveler?.["common_v52_0:Email"]?.EmailID || "N/A"}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-3">
+                                <CreditCard className="w-5 h-5 text-slate-500" />
+                                <div>
+                                  <p className="text-sm text-slate-500">Passenger Type</p>
+                                  <p className="font-semibold text-slate-800">{traveler?.TravelerType || "N/A"}</p>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="mt-8 bg-gradient-to-r from-emerald-50 to-teal-50 rounded-2xl p-6 border border-emerald-200">
+                            <div className="flex items-center gap-3 mb-6">
+                              <div className="w-10 h-10 bg-emerald-100 rounded-full flex items-center justify-center">
+                                <CreditCard className="w-5 h-5 text-emerald-600" />
+                              </div>
+                              <h3 className="text-2xl font-bold text-slate-800">Pricing Details</h3>
+                            </div>
+                            <div className="grid md:grid-cols-4 gap-6">
+                              <div className="bg-white rounded-xl p-4 border border-emerald-200">
+                                <p className="text-sm text-slate-500 mb-1">Base Price</p>
+                                <p className="text-xl font-bold text-slate-800">
+                                  INR{basePrice.toFixed(2)}
+                                </p>
+                              </div>
+                              <div className="bg-white rounded-xl p-4 border border-emerald-200">
+                                <p className="text-sm text-slate-500 mb-1">Taxes & Fees</p>
+                                <p className="text-xl font-bold text-slate-800">
+                                  INR{taxes.toFixed(2)}
+                                </p>
+                              </div>
+                              <div className="bg-white rounded-xl p-4 border border-emerald-200">
+                                <p className="text-sm text-slate-500 mb-1">Total Purchase</p>
+                                <p className="text-2xl font-bold text-emerald-600">
+                                  INR{totalPrice.toFixed(2)}
+                                </p>
+                              </div>
+                              <div className="bg-white rounded-xl p-4 border border-emerald-200">
+                                <p className="text-sm text-slate-500 mb-1">Total Sell</p>
+                                <p className="text-2xl font-bold text-emerald-600">
+                                  INR{flightSell.toFixed(2)}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="bg-gradient-to-br from-purple-50 to-indigo-50 rounded-xl p-6 border border-purple-100">
+                    <div className="flex items-center gap-3 mb-6">
+                      <div className="w-10 h-10 bg-purple-100 rounded-full flex items-center justify-center">
+                        <Plus className="w-5 h-5 text-purple-600" />
+                      </div>
+                      <h3 className="text-2xl font-bold text-slate-800">Add Charges</h3>
+                    </div>
+
+                    <div className="space-y-4">
+                      {bookingTravelers.map((traveler, travelerIndex) => {
+                        const travelerType = traveler?.TravelerType || "ADT"
+                        const pricingInfo = airReservations.reduce((found, reservation) => {
+                          const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"])
+                            ? reservation["air:AirPricingInfo"]
+                            : reservation?.["air:AirPricingInfo"]
+                              ? [reservation["air:AirPricingInfo"]]
+                              : []
+                          return found || pricingInfos.find(p => p?.["air:PassengerType"]?.Code === travelerType)
+                        }, null)
+                        const baseAmount = parseFloat(pricingInfo?.TotalPrice?.replace("INR", "") || 0)
+                        const category = `flight_${pricingInfo.Key}`
+                        const label = `Flight Price for ${traveler["common_v52_0:BookingTravelerName"]?.First || ""} ${traveler["common_v52_0:BookingTravelerName"]?.Last || ""}`
+
+                        return (
+                          <MarkupInput
+                            key={category}
+                            label={label}
+                            category={category}
+                            baseAmount={baseAmount}
+                            icon={Plane}
+                            locatorCode={locatorCode}
+                          />
+                        )
+                      })}
+
+                      {optionalServices.map((service, idx) => {
+                        const baseAmount = parseFloat(service.TotalPrice?.replace("INR", "") || 0)
+                        const label = service["common_v52_0:ServiceInfo"]?.["common_v52_0:Description"] || "Additional Service"
+                        const category = `optional_${service.Key || idx}`
+
+                        return (
+                          <MarkupInput
+                            key={category}
+                            label={label}
+                            category={category}
+                            baseAmount={baseAmount}
+                            icon={Gift}
+                            locatorCode={locatorCode}
+                          />
+                        )
+                      })}
+                    </div>
+
+                    <button
+                      onClick={() => handleSaveMarkup(locatorCode)}
+                      disabled={isLoading || isMarkupSaved[locatorCode]}
+                      className="w-full mt-4 bg-purple-600 hover:bg-purple-700 disabled:bg-purple-400 text-white font-medium py-3 rounded-lg transition duration-300 flex items-center justify-center"
+                    >
+                      <Save className="w-4 h-4 mr-2" />
+                      {isLoading ? "Saving..." : "Save Settings"}
+                    </button>
+
+                    {isMarkupSaved[locatorCode] && (
+                      <div className="mt-4 bg-white rounded-xl p-6 border border-purple-200">
+                        <div className="flex items-center gap-3 mb-4">
+                          <div className="w-8 h-8 bg-purple-100 rounded-full flex items-center justify-center">
+                            <Award className="w-4 h-4 text-purple-600" />
+                          </div>
+                          <h4 className="text-lg font-semibold text-slate-800">Upload Supporting Document</h4>
+                        </div>
+                        <div className="flex flex-col md:flex-row gap-4">
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) => handleImageChange(locatorCode, e)}
+                            disabled={uploadedImages[locatorCode]}
+                            className="flex-1 px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500"
+                          />
+                          <button
+                            onClick={() => handleUploadImage(locatorCode)}
+                            disabled={isUploading[locatorCode] || !imageFiles[locatorCode] || uploadedImages[locatorCode]}
+                            className={`px-6 py-2 text-white rounded-md transition ${
+                              isUploading[locatorCode] || !imageFiles[locatorCode] || uploadedImages[locatorCode]
+                                ? 'bg-gray-400 cursor-not-allowed'
+                                : 'bg-purple-600 hover:bg-purple-700'
+                            }`}
+                          >
+                            {isUploading[locatorCode] ? 'Uploading...' : 'Upload Image'}
+                          </button>
+                        </div>
+                        {uploadedImages[locatorCode] && (
+                          <div className="mt-4">
+                            <p className="text-sm text-green-600 mb-2">
+                              Image uploaded to: {uploadedImages[locatorCode]}
+                            </p>
+                            <img
+                              src={uploadedImages[locatorCode]}
+                              alt="Uploaded Document"
+                              className="max-w-full h-auto rounded-md border border-gray-200"
+                              onError={(e) => {
+                                e.target.src = "/placeholder.svg?height=200&width=200&text=Image+Not+Found"
+                              }}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="bg-gradient-to-r from-orange-50 to-red-50 rounded-xl p-4 border-2 border-orange-200">
+                    <div className="space-y-2">
+                      <div className="flex justify-between items-center">
+                        <div className="text-lg font-semibold text-gray-700">Subtotal (Purchase)</div>
+                        <div className="text-xl font-semibold text-gray-800">
+                          ₹
+                          {formatPrice(
+                            bookingTravelers.reduce((travelerSum, traveler) => {
+                              const travelerType = traveler?.TravelerType || "ADT";
+                              const pricingTotal = airReservations.reduce((resSum, reservation) => {
+                                const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"])
+                                  ? reservation["air:AirPricingInfo"]
+                                  : reservation?.["air:AirPricingInfo"]
+                                  ? [reservation["air:AirPricingInfo"]]
+                                  : [];
+                                return (
+                                  resSum +
+                                  pricingInfos.reduce(
+                                    (pSum, pInfo) =>
+                                      pSum + parseFloat(pInfo?.TotalPrice?.replace("INR", "") || 0),
+                                    0
+                                  )
+                                );
+                              }, 0);
+                              const optionalTotal = optionalServices.reduce(
+                                (optSum, service) =>
+                                  optSum + parseFloat(service?.TotalPrice?.replace("INR", "") || 0),
+                                0
+                              );
+                              return travelerSum + pricingTotal + optionalTotal;
+                            }, 0)
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="border-t border-orange-200 pt-2">
+                        <div className="flex justify-between items-center">
+                          <div className="font-bold text-xl text-gray-800">Final Total (Sell)</div>
+                          <div className="text-3xl font-bold text-orange-600">₹{formatPrice(bookingTravelers.reduce((sum, traveler) => {
+                            const travelerType = traveler?.TravelerType || "ADT"
+                            const pricingInfo = airReservations.reduce((found, reservation) => {
+                              const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"])
+                                ? reservation["air:AirPricingInfo"]
+                                : reservation?.["air:AirPricingInfo"]
+                                  ? [reservation["air:AirPricingInfo"]]
+                                  : []
+                              return found || pricingInfos.find(p => p?.["air:PassengerType"]?.Code === travelerType)
+                            }, null)
+                            const base = parseFloat(pricingInfo?.TotalPrice?.replace("INR", "") || 0)
+                            const category = `flight_${pricingInfo.Key}`
+                            const sell = markupData[locatorCode]?.[category] ?? base
+                            return sum + sell
+                          }, 0) + optionalServices.reduce((sum, service) => {
+                            const category = `optional_${service.Key || optionalServices.indexOf(service)}`
+                            const sell = markupData[locatorCode]?.[category] ?? parseFloat(service.TotalPrice?.replace("INR", "") || 0)
+                            return sum + sell
+                          }, 0))}</div>
+                        </div>
+                      </div>
+                    </div>                                
+                  </div>                           
+
+                  <div>
+                    <div className="flex items-center gap-3 mb-6">
+                      <div className="w-10 h-10 bg-indigo-100 rounded-full flex items-center justify-center">
+                        <Plane className="w-5 h-5 text-indigo-600" />
+                      </div>
+                      <h3 className="text-2xl font-bold text-slate-800">Flight Itinerary</h3>
+                    </div>
+
+                    <div className="space-y-4">
+                      {segments.map((segment, segIndex) => (
+                        <div
+                          key={segIndex}
+                          className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-6 border border-blue-100"
+                        >
+                          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                            <div className="flex items-center gap-4">
+                              <div className="w-12 h-12 bg-white rounded-full flex items-center justify-center border-2 border-blue-200 overflow-hidden">
+                                <img
+                                  src={
+                                    getAirlineLogo(segment?.Carrier) ||
+                                    "/placeholder.svg?height=40&width=40&text=" + (segment?.Carrier || "AL")
+                                  }
+                                  alt={`${segment?.Carrier}`}
+                                  className="object-contain"
+                                  onError={(e) => {
+                                    e.target.src =
+                                      "/placeholder.svg?height=40&width=40&text=" + (segment?.Carrier || "AL")
+                                  }}
+                                />
+                              </div>
+                              <div>
+                                <p className="text-lg font-bold text-slate-800">
+                                  {segment?.Carrier || "N/A"} {segment?.FlightNumber || "N/A"}
+                                </p>
+                                <p className="text-slate-600">
+                                  {segment?.Origin || "N/A"} → {segment?.Destination || "N/A"}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="bg-white rounded-lg px-4 py-2 border border-blue-200">
+                              <p className="text-sm text-slate-500">Seat</p>
+                              <p className="font-semibold text-slate-800">
+                                {getSeatForSegment(segment?.Key, data.freeSeats, data.optionalServices)}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center gap-3 mb-6">
+                      <div className="w-10 h-10 bg-emerald-100 rounded-full flex items-center justify-center">
+                        <Clock className="w-5 h-5 text-emerald-600" />
+                      </div>
+                      <h3 className="text-2xl font-bold text-slate-800">Flight Schedule</h3>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                      <table className="w-full bg-white rounded-xl border border-slate-200">
+                        <thead className="bg-slate-50">
+                          <tr>
+                            <th className="px-6 py-4 text-left text-sm font-semibold text-slate-700">Flight</th>
+                            <th className="px-6 py-4 text-left text-sm font-semibold text-slate-700">Departure</th>
+                            <th className="px-6 py-4 text-left text-sm font-semibold text-slate-700">Arrival</th>
+                            <th className="px-6 py-4 text-left text-sm font-semibold text-slate-700">Duration</th>
+                            <th className="px-6 py-4 text-left text-sm font-semibold text-slate-700">Class</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200">
+                          {segments.map((segment, segIndex) => (
+                            <tr key={segIndex} className="hover:bg-slate-50">
+                              <td className="px-6 py-4">
+                                <div className="font-semibold text-slate-800">
+                                  {segment?.Carrier || "N/A"} {segment?.FlightNumber || "N/A"}
+                                </div>
+                              </td>
+                              <td className="px-6 py-4 text-slate-600">
+                                {segment?.DepartureTime ? new Date(segment.DepartureTime).toLocaleString() : "N/A"}
+                              </td>
+                              <td className="px-6 py-4 text-slate-600">
+                                {segment?.ArrivalTime ? new Date(segment.ArrivalTime).toLocaleString() : "N/A"}
+                              </td>
+                              <td className="px-6 py-4 text-slate-600">{segment?.TravelTime || "N/A"} min</td>
+                              <td className="px-6 py-4">
+                                <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-blue-100 text-blue-800">
+                                  {segment?.CabinClass || "N/A"}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {optionalServices.length > 0 && (
+                    <div>
+                      <div className="flex items-center gap-3 mb-6">
+                        <div className="w-10 h-10 bg-purple-100 rounded-full flex items-center justify-center">
+                          <CreditCard className="w-5 h-5 text-purple-600" />
+                        </div>
+                        <h3 className="text-2xl font-bold text-slate-800">Additional Services</h3>
+                      </div>
+
+                      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                        <table className="w-full">
+                          <thead className="bg-slate-50">
+                            <tr>
+                              <th className="px-6 py-4 text-left text-sm font-semibold text-slate-700">Service</th>
+                              <th className="px-6 py-4 text-right text-sm font-semibold text-slate-700">Purchase Price</th>
+                              <th className="px-6 py-4 text-right text-sm font-semibold text-slate-700">Sell Price</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200">
+                            {optionalServices.map((service, idx) => {
+                              const base = parseFloat(service.TotalPrice?.replace("INR", "") || 0)
+                              const category = `optional_${service.Key || idx}`
+                              const sell = markupData[locatorCode]?.[category] ?? base
+                              return (
+                                <tr key={idx} className="hover:bg-slate-50">
+                                  <td className="px-6 py-4 text-slate-800">
+                                    {service?.["common_v52_0:ServiceInfo"]?.["common_v52_0:Description"] || "N/A"}
+                                  </td>
+                                  <td className="px-6 py-4 text-right font-semibold text-slate-800">
+                                    {service?.TotalPrice || "N/A"}
+                                  </td>
+                                  <td className="px-6 py-4 text-right font-semibold text-slate-800">
+                                    INR{sell.toFixed(2)}
+                                  </td>
+                                </tr>
+                              )
+                            })}
+                            <tr className="bg-slate-50 font-semibold">
+                              <td className="px-6 py-4 text-slate-800">Total Services</td>
+                              <td className="px-6 py-4 text-right text-slate-800">
+                                {optionalServiceTotal?.TotalPrice || "N/A"}
+                              </td>
+                              <td className="px-6 py-4 text-right text-slate-800">
+                                INR{optionalServices.reduce((sum, service) => {
+                                  const category = `optional_${service.Key || optionalServices.indexOf(service)}`
+                                  const sell = markupData[locatorCode]?.[category] ?? parseFloat(service.TotalPrice?.replace("INR", "") || 0)
+                                  return sum + sell
+                                }, 0).toFixed(2)}
+                              </td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="bg-slate-50 p-6 print:hidden">
+                  <div className="flex flex-wrap gap-4 justify-center">
+                    <button
+                      onClick={() => generateFlightInvoicePDF(recordData, locatorCode, bookingTravelers, segments, gdspnr, airlinepnr, airReservations, optionalServices, optionalServiceTotal)}
+                      disabled={!uploadedImages[locatorCode]}
+                      className={`flex items-center gap-2 px-6 py-3 text-white rounded-xl transition-all duration-200 transform hover:scale-105 shadow-lg hover:shadow-xl ${!uploadedImages[locatorCode] ? "bg-slate-400 cursor-not-allowed" : "bg-blue-600 hover:bg-blue-700"}`}
+                    >
+                      <Download className="w-5 h-5" />
+                      Download PDF
+                    </button>
+
+                    <button
+                      onClick={handlePrintTicket}
+                      disabled={!uploadedImages[locatorCode]}
+                      className={`flex items-center gap-2 px-6 py-3 text-white rounded-xl transition-all duration-200 transform hover:scale-105 shadow-lg hover:shadow-xl ${!uploadedImages[locatorCode] ? "bg-slate-400 cursor-not-allowed" : "bg-slate-600 hover:bg-slate-700"}`}
+                    >
+                      <Printer className="w-5 h-5" />
+                      Print Ticket
+                    </button>
+
+                    <button
+                      onClick={() => handleShareItinerary(bookingTravelers, segments, locatorCode)}
+                      disabled={!uploadedImages[locatorCode]}
+                      className={`flex items-center gap-2 px-6 py-3 text-white rounded-xl transition-all duration-200 transform hover:scale-105 shadow-lg hover:shadow-xl ${!uploadedImages[locatorCode] ? "bg-slate-400 cursor-not-allowed" : "bg-emerald-600 hover:bg-emerald-700"}`}
+                    >
+                      <Share2 className="w-5 h-5" />
+                      Share Details
+                    </button>
+
+                    <button
+                      onClick={() => handleAirTicketing(locatorCode)}
+                      disabled={isGenerating[locatorCode] || !uploadedImages[locatorCode]}
+                      className={`flex items-center gap-2 px-6 py-3 text-white rounded-xl transition-all duration-200 transform hover:scale-105 shadow-lg hover:shadow-xl ${
+                        isGenerating[locatorCode] || !uploadedImages[locatorCode] ? "bg-slate-400 cursor-not-allowed" : "bg-purple-600 hover:bg-purple-700"
+                      }`}
+                    >
+                      {isGenerating[locatorCode] ? (
+                        <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      ) : (
+                        <Plane className="w-5 h-5" />
+                      )}
+                      {isGenerating[locatorCode] ? "Generating..." : "Generate Ticket"}
+                    </button>
+
+                    <div className="relative group">
+                      <button
+                        onClick={() => handleAirCancelTicketingReq(locatorCode)}
+                        disabled={isCancelled || isCancelling || !uploadedImages[locatorCode]}
+                        className={`flex items-center gap-2 px-6 py-3 text-white rounded-xl transition-all duration-200 transform hover:scale-105 shadow-lg hover:shadow-xl ${
+                          isCancelled || isCancelling || !uploadedImages[locatorCode] ? "bg-slate-400 cursor-not-allowed" : "bg-red-600 hover:bg-red-700"
+                        }`}
+                      >
+                        {isCancelling ? (
+                          <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                        ) : (
+                          <XCircle className="w-5 h-5" />
+                        )}
+                        {isCancelling ? "Cancelling..." : "Cancel Booking"}
+                      </button>
+
+                      {isCancelled && (
+                        <div className="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 hidden group-hover:block">
+                          <div className="bg-slate-800 text-white text-sm px-3 py-2 rounded-lg whitespace-nowrap">
+                            Booking already cancelled
+                            <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-slate-800"></div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )
+          })}
+          <div className="text-center mt-12 print:hidden">
+            <Link
+              to="/"
+              className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-700 font-semibold text-lg transition-colors duration-200 group"
+            >
+              <MapPin className="w-5 h-5 group-hover:scale-110 transition-transform duration-200" />
+              Return to Homepage
+            </Link>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default TicketingSuccess
+
+
+
+// "use client"
+
+// import { useLocation, Link } from "react-router-dom"
+// import {
+//   CheckCircle2,
+//   Download,
+//   Printer,
+//   Share2,
+//   XCircle,
+//   Plane,
+//   Clock,
+//   MapPin,
+//   User,
+//   Mail,
+//   Phone,
+//   CreditCard,
+//   Users,
+//   Star,
+//   Percent,
+//   Armchair,
+//   Gift,
+//   Save,
+//   CheckCircle,
+//   Shield,
+//   AlertTriangle,
+//   Info,
+//   Calendar,
+//   Plus,
+//   Award,
+//   Building,
+//   Briefcase
+// } from "lucide-react"
+// import { useState, useEffect } from "react"
+// import jsPDF from "jspdf"
+// import autoTable from "jspdf-autotable"
+// import urbaneLogo from "../assets/logo.png"
+// import { AirCancelTicketingReq, AirTicketingReq, saveCorporateSellPrice } from "../api/api"
+
+// const TicketingSuccess = () => {
+//   const location = useLocation()
+//   const { supplierLocatorCode, traceId } = location.state || {}
+//   const [universalRecords, setUniversalRecords] = useState([])
+//   const [recordData, setRecordData] = useState({})
+//   const [successMessage, setSuccessMessage] = useState("")
+//   const [isGenerating, setIsGenerating] = useState({})
+//   const [tickets, setTickets] = useState({})
+//   const [markupData, setMarkupData] = useState({})
+//   const [isMarkupSaved, setIsMarkupSaved] = useState({})
+//   const [error, setError] = useState("")
+//   const [isLoading, setIsLoading] = useState(false)
+//   const [bookingContext, setBookingContext] = useState({})
+
+//   const calculateMarkup = (baseAmount, sellPrice) => {
+//     return sellPrice - baseAmount
+//   }
+
+//   useEffect(() => {
+//     const context = JSON.parse(sessionStorage.getItem("bookingContext") || "{}")
+
+//     console.log("Booking Context:", context)
+//     setBookingContext(context)
+//   }, [])
+
+//   useEffect(() => {
+//     const storedValue = sessionStorage.getItem("ticketResponse")
+
+//     if (!storedValue) {
+//       console.error("ticketResponse not found in sessionStorage")
+//       setSuccessMessage("No booking data found. Please try again.")
+//       return
+//     }
+
+//     try {
+//       const response = JSON.parse(storedValue)
+//       console.log("Parsed response:", response)
+
+//       // Normalize response to always be an array
+//       const responseArray = Array.isArray(response) ? response : [response]
+      
+//       // Extract UniversalRecords from each response
+//       const universalRecords = responseArray
+//         .map(res => res?.["UniversalRecordRetrieveRsp"]?.["universal:UniversalRecord"])
+//         .filter(Boolean)
+      
+//       // Normalize UniversalRecords to always be an array
+//       const universalRecordArray = universalRecords.flatMap(record => 
+//         Array.isArray(record) ? record : [record]
+//       )
+
+//       if (universalRecordArray.length === 0) {
+//         console.error("No UniversalRecord found in response")
+//         setSuccessMessage("No booking data available.")
+//         return
+//       }
+
+//       setUniversalRecords(universalRecordArray)
+
+//       // Process each UniversalRecord
+//       const newRecordData = {}
+//       universalRecordArray.forEach(record => {
+//         const locatorCode = record?.LocatorCode
+//         const gdslocatorCode = record?.["universal:ProviderReservationInfo"]?.LocatorCode || "N/A"
+        
+//         // Normalize AirReservation
+//         const airReservations = Array.isArray(record?.["air:AirReservation"])
+//           ? record["air:AirReservation"]
+//           : record?.["air:AirReservation"]
+//             ? [record["air:AirReservation"]]
+//             : []
+
+//         // Normalize BookingTraveler
+//         const travelers = Array.isArray(record?.["common_v52_0:BookingTraveler"])
+//           ? record["common_v52_0:BookingTraveler"]
+//           : record?.["common_v52_0:BookingTraveler"]
+//             ? [record["common_v52_0:BookingTraveler"]]
+//             : []
+
+//         // Normalize AirSeatAssignment
+//         const freeSeats = Array.isArray(record?.["common_v52_0:BookingTraveler"]?.["common_v52_0:AirSeatAssignment"])
+//           ? record["common_v52_0:BookingTraveler"]?.["common_v52_0:AirSeatAssignment"]
+//           : record?.["common_v52_0:BookingTraveler"]?.["common_v52_0:AirSeatAssignment"]
+//             ? [record["common_v52_0:BookingTraveler"]["common_v52_0:AirSeatAssignment"]]
+//             : []
+
+//         // Process Optional Services
+//         const optionalServices = airReservations.flatMap(reservation => {
+//           const services = reservation?.["air:OptionalServices"]?.["air:OptionalService"]
+//           const total = reservation?.["air:OptionalServices"]?.["air:OptionalServicesTotal"]
+//           return { services: Array.isArray(services) ? services : services ? [services] : [], total }
+//         })
+//         newRecordData[locatorCode] = {
+//           locatorCode: locatorCode,
+//           gdspnr: gdslocatorCode,
+//           airlinepnr: airReservations[0]?.["common_v52_0:SupplierLocator"]?.SupplierLocatorCode || "N/A",
+//           airReservations,
+//           bookingTravelers: travelers,
+//           formOfPayment: record?.["common_v52_0:FormOfPayment"] || null,
+//           freeSeats,
+//           optionalServices: optionalServices.map(os => os.services).flat(),
+//           optionalServiceTotal: optionalServices.find(os => os.total)?.total || null,
+//           isCancelled: record?.Status === "Cancelled",
+//           isCancelling: false
+//         }
+//       })
+//       setRecordData(newRecordData)
+//     } catch (error) {
+//       console.error("Error parsing ticketResponse:", error)
+//       setSuccessMessage("Failed to load booking data. Please try again.")
+//     }
+//   }, [])
+
+//   const getSeatForSegment = (segmentKey, freeSeats, optionalServices) => {
+//     const seatService = optionalServices.find(
+//       service =>
+//         service.Type === "PreReservedSeatAssignment" &&
+//         service?.["common_v52_0:ServiceData"]?.AirSegmentRef === segmentKey
+//     )
+
+//     const free = Array.isArray(freeSeats) ? freeSeats : freeSeats ? [freeSeats] : []
+//     const freeSeat = free.find(seat => seat.SegmentRef === segmentKey)
+
+//     return seatService?.["common_v52_0:ServiceData"]?.Data || freeSeat?.Seat || "Preferred Seats"
+//   }
+
+//   const generateFlightInvoicePDF = (recordData, locatorCode, travelers, segments, gdspnr, airlinepnr, airReservations, optionalServices, optionalServiceTotal) => {
+//     const doc = new jsPDF();
+//     const pageWidth = doc.internal.pageSize.getWidth();
+//     const pageHeight = doc.internal.pageSize.getHeight();
+//     const margin = 10;
+//     let currentY = margin;
+
+//     // Header Section: Logo, Title, and PNRs
+//     doc.setFillColor(37, 99, 235); // bg-blue-600
+//     doc.rect(0, 0, pageWidth, 50, 'F');
+//     doc.addImage(urbaneLogo, "PNG", margin, currentY, 40, 20);
+//     doc.setFontSize(24);
+//     doc.setTextColor(255, 255, 255);
+//     doc.text("Urbane", margin + 50, currentY + 15);
+//     doc.setFontSize(12);
+//     doc.text(`Invoice #${gdspnr || "N/A"}`, pageWidth - margin - 10, currentY + 15, { align: "right" });
+//     doc.setFontSize(16);
+//     doc.text("Flight Confirmation", margin, currentY + 35);
+//     currentY += 50;
+
+//     // Corporate and Project Information Section
+//     doc.setFillColor(241, 245, 249); // bg-slate-50
+//     doc.roundedRect(margin, currentY, pageWidth - 2 * margin, 80, 5, 5, 'F');
+//     doc.setFillColor(191, 219, 254); // bg-blue-100
+//     doc.circle(margin + 10, currentY + 15, 10, 'F');
+//     doc.setFontSize(14);
+//     doc.setTextColor(15, 23, 42); // text-slate-800
+//     doc.text("Corporate & Project Information", margin + 30, currentY + 18);
+//     currentY += 25;
+
+//     const corporateTable = [
+//       [
+//         bookingContext?.cooperateInfo?.name || "N/A",
+//         bookingContext?.cooperateInfo?.email || "N/A",
+//         bookingContext?.productionInfo?.productionName || "N/A",
+//         bookingContext?.project?.name || "N/A"
+//       ]
+//     ];
+
+//     autoTable(doc, {
+//       startY: currentY,
+//       head: [["Corporate Staff", "Email", "Production", "Project"]],
+//       body: corporateTable,
+//       theme: "grid",
+//       styles: { fontSize: 8, cellPadding: 2, textColor: [15, 23, 42] },
+//       headStyles: { fillColor: [59, 130, 246], textColor: [255, 255, 255], fontSize: 8 },
+//       margin: { left: margin + 10, right: margin + 10 },
+//       tableWidth: pageWidth - 4 * margin,
+//     });
+//     currentY = doc.lastAutoTable.finalY + 10;
+
+//     // Booking Reference (GDS PNR and Airline PNR)
+//     doc.setFillColor(255, 255, 255, 0.1); // bg-white/10
+//     doc.roundedRect(pageWidth - 80 - margin, currentY, 80, 40, 5, 5, 'F');
+//     doc.setFontSize(10);
+//     doc.setTextColor(147, 197, 253); // text-blue-100
+//     doc.text("GDS PNR", pageWidth - 70 - margin, currentY + 10);
+//     doc.setFontSize(12);
+//     doc.setTextColor(255, 255, 255);
+//     doc.text(gdspnr || "N/A", pageWidth - 70 - margin, currentY + 18);
+//     doc.setFontSize(10);
+//     doc.setTextColor(147, 197, 253);
+//     doc.text("Airline PNR", pageWidth - 70 - margin, currentY + 28);
+//     doc.setFontSize(11);
+//     doc.setTextColor(255, 255, 255);
+//     doc.text(airlinepnr || "N/A", pageWidth - 70 - margin, currentY + 36);
+//     currentY += 50;
+
+//     // Passenger Information Section
+//     doc.setFillColor(241, 245, 249); // bg-slate-50
+//     doc.roundedRect(margin, currentY, pageWidth - 2 * margin, 80, 5, 5, 'F');
+//     doc.setFillColor(191, 219, 254); // bg-blue-100
+//     doc.circle(margin + 10, currentY + 15, 10, 'F');
+//     doc.setFontSize(14);
+//     doc.setTextColor(15, 23, 42); // text-slate-800
+//     doc.text("Passenger Information", margin + 30, currentY + 18);
+//     currentY += 25;
+
+//     const travelerTable = travelers.map(traveler => [
+//       `${traveler?.["common_v52_0:BookingTravelerName"]?.Prefix || ""} ${traveler?.["common_v52_0:BookingTravelerName"]?.First || ""} ${traveler?.["common_v52_0:BookingTravelerName"]?.Last || ""}`,
+//       traveler?.["common_v52_0:PhoneNumber"]?.Number || "N/A",
+//       traveler?.["common_v52_0:Email"]?.EmailID || "N/A",
+//       traveler?.TravelerType || "N/A"
+//     ]);
+
+//     autoTable(doc, {
+//       startY: currentY,
+//       head: [["Full Name", "Contact Number", "Email Address", "Passenger Type"]],
+//       body: travelerTable,
+//       theme: "grid",
+//       styles: { fontSize: 8, cellPadding: 2, textColor: [15, 23, 42] },
+//       headStyles: { fillColor: [59, 130, 246], textColor: [255, 255, 255], fontSize: 8 },
+//       margin: { left: margin + 10, right: margin + 10 },
+//       tableWidth: pageWidth - 4 * margin,
+//     });
+//     currentY = doc.lastAutoTable.finalY + 10;
+
+//     // Flight Itinerary Section
+//     doc.setFillColor(219, 234, 254); // bg-blue-50
+//     doc.roundedRect(margin, currentY, pageWidth - 2 * margin, segments.length * 40 + 20, 5, 5, 'F');
+//     doc.setFillColor(224, 231, 255); // bg-indigo-100
+//     doc.circle(margin + 10, currentY + 15, 10, 'F');
+//     doc.setFontSize(14);
+//     doc.setTextColor(15, 23, 42);
+//     doc.text("Flight Itinerary", margin + 30, currentY + 18);
+//     currentY += 25;
+
+//     const itineraryTable = segments.map(segment => [
+//       `${segment?.Carrier || "N/A"} ${segment?.FlightNumber || "N/A"} (${segment?.Origin || "N/A"} → ${segment?.Destination || "N/A"})`,
+//       getSeatForSegment(segment?.Key, recordData[locatorCode]?.freeSeats, recordData[locatorCode]?.optionalServices),
+//     ]);
+
+//     autoTable(doc, {
+//       startY: currentY,
+//       head: [["Flight", "Seat"]],
+//       body: itineraryTable,
+//       theme: "grid",
+//       styles: { fontSize: 8, cellPadding: 2, textColor: [15, 23, 42] },
+//       headStyles: { fillColor: [59, 130, 246], textColor: [255, 255, 255], fontSize: 8 },
+//       margin: { left: margin + 10, right: margin + 10 },
+//       tableWidth: pageWidth - 4 * margin,
+//     });
+//     currentY = doc.lastAutoTable.finalY + 10;
+
+//     // Flight Schedule Section
+//     doc.setFillColor(241, 245, 249); // bg-white
+//     doc.roundedRect(margin, currentY, pageWidth - 2 * margin, segments.length * 20 + 30, 5, 5, 'F');
+//     doc.setFillColor(167, 243, 208); // bg-emerald-100
+//     doc.circle(margin + 10, currentY + 15, 10, 'F');
+//     doc.setFontSize(14);
+//     doc.setTextColor(15, 23, 42);
+//     doc.text("Flight Schedule", margin + 30, currentY + 18);
+//     currentY += 25;
+
+//     const scheduleTable = segments.map(segment => [
+//       `${segment?.Carrier || "N/A"} ${segment?.FlightNumber || "N/A"}`,
+//       segment?.DepartureTime ? new Date(segment.DepartureTime).toLocaleString() : "N/A",
+//       segment?.ArrivalTime ? new Date(segment.ArrivalTime).toLocaleString() : "N/A",
+//       `${segment?.TravelTime || "N/A"} min`,
+//       segment?.CabinClass || "N/A",
+//     ]);
+
+//     autoTable(doc, {
+//       startY: currentY,
+//       head: [["Flight", "Departure", "Arrival", "Duration", "Class"]],
+//       body: scheduleTable,
+//       theme: "grid",
+//       styles: { fontSize: 7, cellPadding: 2, textColor: [15, 23, 42] },
+//       headStyles: { fillColor: [59, 130, 246], textColor: [255, 255, 255], fontSize: 7 },
+//       margin: { left: margin + 10, right: margin + 10 },
+//       tableWidth: pageWidth - 4 * margin,
+//     });
+//     currentY = doc.lastAutoTable.finalY + 10;
+
+//     // Pricing Details Section
+//     doc.setFillColor(204, 251, 241); // bg-emerald-50
+//     doc.roundedRect(margin, currentY, pageWidth - 2 * margin, 60, 5, 5, 'F');
+//     doc.setFillColor(167, 243, 208); // bg-emerald-100
+//     doc.circle(margin + 10, currentY + 15, 10, 'F');
+//     doc.setFontSize(14);
+//     doc.setTextColor(15, 23, 42);
+//     doc.text("Pricing Details", margin + 30, currentY + 18);
+//     currentY += 25;
+
+//     let totalBase = 0;
+//     let totalTaxes = 0;
+//     let totalAmount = 0;
+//     airReservations.forEach(reservation => {
+//       const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"]) ? reservation["air:AirPricingInfo"] : [reservation["air:AirPricingInfo"]];
+//       pricingInfos.forEach(pricing => {
+//         totalBase += parseFloat(pricing?.BasePrice?.replace("INR", "") || 0);
+//         totalTaxes += parseFloat(pricing?.Taxes?.replace("INR", "") || 0);
+//         totalAmount += parseFloat(pricing?.TotalPrice?.replace("INR", "") || 0);
+//       });
+//     });
+
+//     const pricingTable = [
+//       ["Base Price", `INR${totalBase.toFixed(2)}`],
+//       ["Taxes & Fees", `INR${totalTaxes.toFixed(2)}`],
+//       ["Total Amount", `INR${totalAmount.toFixed(2)}`]
+//     ];
+
+//     autoTable(doc, {
+//       startY: currentY,
+//       head: [["Description", "Amount"]],
+//       body: pricingTable,
+//       theme: "grid",
+//       styles: { fontSize: 8, cellPadding: 2, textColor: [15, 23, 42] },
+//       headStyles: { fillColor: [16, 185, 129], textColor: [255, 255, 255], fontSize: 8 },
+//       margin: { left: margin + 10, right: margin + 10 },
+//       tableWidth: pageWidth - 4 * margin,
+//     });
+//     currentY = doc.lastAutoTable.finalY + 10;
+
+//     // Additional Services Section (Conditional)
+//     if (optionalServices.length > 0) {
+//       doc.setFillColor(241, 245, 249); // bg-white
+//       doc.roundedRect(margin, currentY, pageWidth - 2 * margin, optionalServices.length * 20 + 30, 5, 5, 'F');
+//       doc.setFillColor(221, 214, 254); // bg-purple-100
+//       doc.circle(margin + 10, currentY + 15, 10, 'F');
+//       doc.setFontSize(14);
+//       doc.setTextColor(15, 23, 42);
+//       doc.text("Additional Services", margin + 30, currentY + 18);
+//       currentY += 25;
+
+//       const servicesTable = optionalServices.map(service => [
+//         service?.["common_v52_0:ServiceInfo"]?.["common_v52_0:Description"] || "N/A",
+//         service?.TotalPrice || "N/A"
+//       ]);
+//       servicesTable.push(["Total Services", optionalServiceTotal?.TotalPrice || "N/A"]);
+
+//       autoTable(doc, {
+//         startY: currentY,
+//         head: [["Service", "Price"]],
+//         body: servicesTable,
+//         theme: "grid",
+//         styles: { fontSize: 7, cellPadding: 2, textColor: [15, 23, 42] },
+//         headStyles: { fillColor: [59, 130, 246], textColor: [255, 255, 255], fontSize: 7 },
+//         margin: { left: margin + 10, right: margin + 10 },
+//         tableWidth: pageWidth - 4 * margin,
+//       });
+//     }
+
+//     // Save the PDF
+//     doc.save(`pnr_confirmation_${locatorCode || "unknown"}.pdf`);
+//   };
+
+//   const handlePrintTicket = () => {
+//     window.print()
+//   }
+
+//   const handleShareItinerary = async (travelers, segments, locatorCode) => {
+//     const passengersText = travelers.map(traveler => {
+//       return `Passenger: ${traveler?.["common_v52_0:BookingTravelerName"]?.Prefix || ""} ${traveler?.["common_v52_0:BookingTravelerName"]?.First || ""} ${traveler?.["common_v52_0:BookingTravelerName"]?.Last || ""}\nContact: ${traveler?.["common_v52_0:PhoneNumber"]?.Number || "N/A"}\nEmail: ${traveler?.["common_v52_0:Email"]?.EmailID || "N/A"}`
+//     }).join("\n\n");
+
+//     const itineraryText = segments
+//       .map(
+//         segment =>
+//           `Flight: ${segment?.Carrier || "N/A"} ${segment?.FlightNumber || "N/A"} (${segment?.Origin || "N/A"} → ${segment?.Destination || "N/A"})\nDeparture: ${
+//             segment?.DepartureTime ? new Date(segment.DepartureTime).toLocaleString() : "N/A"
+//           }\nArrival: ${
+//             segment?.ArrivalTime ? new Date(segment.ArrivalTime).toLocaleString() : "N/A"
+//           }\nSeat: ${getSeatForSegment(segment?.Key, recordData[locatorCode]?.freeSeats, recordData[locatorCode]?.optionalServices)}`
+//       )
+//       .join("\n\n")
+
+//     const corporateInfoText = `Corporate Staff: ${bookingContext?.cooperateInfo?.name || "N/A"}\nCorporate Email: ${bookingContext?.cooperateInfo?.email || "N/A"}\nProduction: ${bookingContext?.productionInfo?.productionName || "N/A"}\nProject: ${bookingContext?.project?.name || "N/A"}`
+
+//     const shareText = `PNR Confirmation\nPNR: ${locatorCode || "N/A"}\n${corporateInfoText}\n${passengersText}\n${itineraryText}\nTotal Price: N/A`
+
+//     if (navigator.share) {
+//       try {
+//         await navigator.share({
+//           title: "PNR Confirmation",
+//           text: shareText
+//         })
+//       } catch (error) {
+//         console.error("Error sharing itinerary:", error)
+//       }
+//     } else {
+//       navigator.clipboard.writeText(shareText)
+//       setSuccessMessage("PNR details copied to clipboard!")
+//       setTimeout(() => setSuccessMessage(""), 3000)
+//     }
+//   }
+
+//   const handleAirCancelTicketingReq = async (locatorCode) => {
+//     if (recordData[locatorCode]?.isCancelled) return
+//     setRecordData(prev => ({
+//       ...prev,
+//       [locatorCode]: { ...prev[locatorCode], isCancelling: true }
+//     }))
+
+//     try {
+//       const requestData = {
+//         universalLocatorCode: locatorCode,
+//         traceId: traceId
+//       }
+      
+//       console.log("Request data ",requestData)
+//       const response = await AirCancelTicketingReq(requestData)
+//       setRecordData(prev => ({
+//         ...prev,
+//         [locatorCode]: { ...prev[locatorCode], isCancelled: true, isCancelling: false }
+//       }))
+//       setSuccessMessage(`PNR ${locatorCode} cancelled successfully!`)
+//       setTimeout(() => setSuccessMessage(""), 3000)
+//     } catch (error) {
+//       console.error("Error cancelling PNR:", error)
+//       const isAlreadyCancelled =
+//         error?.response?.status === 400 &&
+//         error?.response?.data?.error?.includes(`Universal Record ${locatorCode} has already been cancelled`)
+//       if (isAlreadyCancelled) {
+//         setRecordData(prev => ({
+//           ...prev,
+//           [locatorCode]: { ...prev[locatorCode], isCancelled: true, isCancelling: false }
+//         }))
+//         setSuccessMessage(`PNR ${locatorCode} was already cancelled.`)
+//       } else {
+//         setSuccessMessage(`Failed to cancel PNR ${locatorCode}. Please try again.`)
+//       }
+//       setTimeout(() => setSuccessMessage(""), 3000)
+//     }
+//   }
+
+//   const getAirlineLogo = (carrier) => {
+//     return `https://pics.avs.io/al_square/120/120/${carrier}.png`
+//   }
+
+//   const handleAirTicketing = async (locatorCode) => {
+//     setIsGenerating(prev => ({ ...prev, [locatorCode]: true }))
+
+//     try {
+//       const requestData = {
+//         locatorCode: locatorCode,
+//         traceId: traceId
+//       }
+
+//       console.log("Air ticketing request:", requestData)
+
+//       const response = await AirTicketingReq(requestData)
+//       console.log("Air ticketing response:", response)
+
+//       const airEtrs = response?.data?.AirTicketingRsp?.["air:ETR"]
+//       const etrs = Array.isArray(airEtrs) ? airEtrs : airEtrs ? [airEtrs] : []
+
+//       if (etrs.length === 0) {
+//         console.warn("No ETRs found in response for locator:", locatorCode)
+//         setSuccessMessage(`No tickets found for PNR ${locatorCode}.`)
+//         setTimeout(() => setSuccessMessage(""), 3000)
+//         return
+//       }
+
+//       const allTickets = []
+
+//       for (const etr of etrs) {
+//         const tickets = Array.isArray(etr?.["air:Ticket"])
+//           ? etr["air:Ticket"]
+//           : etr?.["air:Ticket"]
+//             ? [etr["air:Ticket"]]
+//             : []
+
+//         if (tickets.length === 0) {
+//           console.warn("No tickets found in ETR:", etr)
+//           continue
+//         }
+
+//         for (const ticket of tickets) {
+//           if (ticket?.TicketNumber) {
+//             allTickets.push(ticket.TicketNumber)
+//           } else {
+//             console.warn("Invalid ticket structure or missing TicketNumber:", ticket)
+//           }
+//         }
+//       }
+
+//       if (allTickets.length > 0) {
+//         setTickets(prev => ({ ...prev, [locatorCode]: allTickets }))
+//         setSuccessMessage(`Air ticketing completed for PNR ${locatorCode}! Ticket numbers: ${allTickets.join(", ")}`)
+//       } else {
+//         setSuccessMessage(`No valid tickets found for PNR ${locatorCode}.`)
+//       }
+//       setTimeout(() => setSuccessMessage(""), 3000)
+//     } catch (error) {
+//       console.error("Error in air ticketing:", error)
+//       setSuccessMessage(`Air ticketing failed for PNR ${locatorCode}: ${error.message || "Unknown error"}`)
+//       setTimeout(() => setSuccessMessage(""), 3000)
+//     } finally {
+//       setIsGenerating(prev => ({ ...prev, [locatorCode]: false }))
+//     }
+//   }
+
+//   const handleMarkupChange = (locatorCode, category, value) => {
+//     // Remove non-numeric characters except decimal point
+//     const cleanValue = value.replace(/[^0-9.]/g, '')
+//     // Ensure only one decimal point
+//     const parts = cleanValue.split('.')
+//     const formattedValue = parts.length > 1 ? `${parts[0]}.${parts.slice(1).join('')}` : cleanValue
+    
+//     // Convert to number and validate
+//     const numValue = Number.parseFloat(formattedValue) || 0
+    
+//     setMarkupData(prev => ({
+//       ...prev,
+//       [locatorCode]: {
+//         ...prev[locatorCode] || {},
+//         [category]: numValue
+//       }
+//     }))
+//   }
+
+//   const handleSaveMarkup = async (locatorCode) => {
+//     setIsLoading(true)
+//     try {
+//       const data = recordData[locatorCode]
+//       const bookingTravelers = data.bookingTravelers
+//       const optionalServices = data.optionalServices
+//       const airReservations = data.airReservations
+//       let allAssigned = true
+
+//       bookingTravelers.forEach(traveler => {
+//         const pricingInfo = airReservations.reduce((found, res) => {
+//           const pricingInfos = Array.isArray(res["air:AirPricingInfo"]) ? res["air:AirPricingInfo"] : [res["air:AirPricingInfo"]];
+//           return found || pricingInfos.find(p => p?.["air:PassengerType"]?.Code === traveler.TravelerType)
+//         }, null)
+
+//         console.log(pricingInfo);
+//         console.log(pricingInfo?.Key)
+//         const category = `flight_${pricingInfo?.Key}`
+//         console.log(category)
+//         const base = parseFloat(pricingInfo?.TotalPrice.replace("INR", "") || 0)
+//         const sell = markupData[locatorCode]?.[category] ?? base
+//         if (sell < base) {
+//           allAssigned = false
+//           setError(`Sell price for ${traveler["common_v52_0:BookingTravelerName"]?.First || ""} ${traveler["common_v52_0:BookingTravelerName"]?.Last || ""} must be at least ₹${base.toLocaleString()}`)
+//         }
+//       })
+
+//       optionalServices.forEach(service => {
+//         const category = `optional_${service.Key}`
+//         const base = parseFloat(service.TotalPrice.replace("INR", "") || 0)
+//         const sell = markupData[locatorCode]?.[category] ?? base
+//         if (sell < base) {
+//           allAssigned = false
+//           setError(`Sell price for ${service["common_v52_0:ServiceInfo"]?.["common_v52_0:Description"] || "Additional Service"} must be at least ₹${base.toLocaleString()}`)
+//         }
+//       })
+
+//       if (!allAssigned) {
+//         setTimeout(() => setError(""), 5000)
+//         return
+//       }
+//       console.log(markupData[locatorCode])
+//       console.log("Saving markup data:", markupData[locatorCode])
+
+//       // Separate variables
+//       const flightKeys = [];
+//       const optionalKeys = [];
+
+//       for (const key of Object.keys(markupData[locatorCode])) {
+//         if (key.startsWith("flight_")) {
+//           flightKeys.push(key);
+//         } else if (key.startsWith("optional_")) {
+//           optionalKeys.push(key);
+//         }
+//       }
+
+//       console.log("Flight keys (raw):", flightKeys);
+//       console.log("Optional service keys (raw):", optionalKeys);
+
+//       // Extract IDs and keep values too
+//       const flightData = flightKeys.map(flightKey => ({
+//         id: flightKey.split("flight_")[1],
+//         value: markupData[locatorCode][flightKey],
+//       }));
+
+//       const optionalData = optionalKeys.map(optionalKey => ({
+//         id: optionalKey.split("optional_")[1],
+//         value: markupData[locatorCode][optionalKey],
+//       }));
+
+//       console.log("Flight Data:", flightData);
+//       console.log("Optional Service Data:", optionalData);
+//       const respCreateReservation = JSON.parse(sessionStorage.getItem("respCreateReservation") || "{}")
+//       console.log("Booking respCreateReservation:", respCreateReservation)
+
+//       const requestData = {
+//         flights: flightData,
+//         optionals: optionalData,
+//         bookingContext,
+//         respCreateReservation
+//       };
+
+//       console.log("Request Data of the Save MarkUp request", requestData);
+//       const responseSellPrice = await saveCorporateSellPrice(requestData);
+//       console.log("Saved responseSellPrice Response ", responseSellPrice);
+
+//       setSuccessMessage("Markup saved successfully!")
+//       setIsMarkupSaved(prev => ({ ...prev, [locatorCode]: true }))
+//       setTimeout(() => setSuccessMessage(""), 3000)
+//     } catch (err) {
+//       setError("Failed to save markup")
+//       setTimeout(() => setError(""), 5000)
+//     } finally {
+//       setIsLoading(false)
+//     }
+//   }
+
+//   // Format price for display
+//   const formatPrice = (price) => {
+//     if (typeof price === "string") {
+//       return Number.parseFloat(price.replace(/[^\d.]/g, "") || 0).toLocaleString()
+//     }
+//     return Number.parseFloat(price || 0).toLocaleString()
+//   }
+
+//   const MarkupInput = ({ label, category, baseAmount, icon: Icon, locatorCode }) => {
+//     const [inputError, setInputError] = useState("")
+    
+//     const handleInputChange = (e) => {
+//       const value = e.target.value
+//       const numValue = Number.parseFloat(value.replace(/[^0-9.]/g, "")) || 0
+      
+//       if (numValue < baseAmount) {
+//         setInputError(`Sell price must be at least ₹${baseAmount.toLocaleString()}`)
+//       } else {
+//         setInputError("")
+//       }
+      
+//       handleMarkupChange(locatorCode, category, value)
+//     }
+
+//     return (
+//       <div className="bg-white rounded-lg p-4 border border-gray-200">
+//         <div className="flex items-center justify-between mb-3">
+//           <div className="flex items-center">
+//             <Icon className="w-5 h-5 text-blue-600 mr-2" />
+//             <span className="font-medium text-gray-800">{label}</span>
+//           </div>
+//         </div>
+
+//         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+//           <div>
+//             <label className="block text-xs font-medium text-gray-700 mb-1">Purchase Price</label>
+//             <div className="px-3 py-2 bg-blue-50 border border-blue-200 rounded-md text-sm font-medium text-blue-700">
+//               ₹{baseAmount.toLocaleString()}
+//             </div>
+//           </div>
+
+//           <div>
+//             <label className="block text-xs font-medium text-gray-700 mb-1">Sell Price</label>
+//             <div className="relative">
+//               <input
+//                 type="number"
+//                 min={baseAmount}
+//                 step="0.01"
+//                 value={markupData[locatorCode]?.[category] ?? ''}
+//                 placeholder={baseAmount.toLocaleString()}
+//                 onChange={handleInputChange}
+//                 className={`w-full px-3 py-2 border ${inputError ? 'border-red-500' : 'border-gray-300'} rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500`}
+//               />
+//               {inputError && (
+//                 <div className="absolute -bottom-6 text-xs text-red-500">{inputError}</div>
+//               )}
+//             </div>
+//           </div>
+
+//           {/* <div>
+//             <label className="block text-xs font-medium text-gray-700 mb-1">Urbane Charges</label>
+//             <div className="px-3 py-2 bg-green-50 border border-green-200 rounded-md text-sm font-medium text-green-700">
+//               ₹{calculateMarkup(baseAmount, markupData[locatorCode]?.[category] ?? baseAmount).toLocaleString()}
+//             </div>
+//           </div> */}
+//         </div>
+//       </div>
+//     )
+//   }
+
+//   return (
+//     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 pt-16 print:bg-white">
+//       {successMessage && (
+//         <div className="fixed top-4 right-4 bg-emerald-500 text-white px-6 py-3 rounded-xl shadow-lg animate-fade-in z-50 flex items-center gap-2">
+//           <CheckCircle2 className="w-5 h-5" />
+//           {successMessage}
+//         </div>
+//       )}
+//       {error && (
+//         <div className="fixed top-4 right-4 bg-red-500 text-white px-6 py-3 rounded-xl shadow-lg animate-fade-in z-50 flex items-center gap-2">
+//           <AlertTriangle className="w-5 h-5" />
+//           {error}
+//         </div>
+//       )}
+
+//       <div className="container mx-auto px-4 py-8">
+//         <div className="max-w-6xl mx-auto">
+//           <div className="text-center mb-12">
+//             <div className="inline-flex items-center justify-center w-20 h-20 bg-emerald-100 rounded-full mb-6">
+//               <CheckCircle2 className="w-12 h-12 text-emerald-600" />
+//             </div>
+//             <h1 className="text-4xl md:text-5xl font-bold text-slate-800 mb-4">Booking Confirmed!</h1>
+//             <p className="text-xl text-slate-600 max-w-2xl mx-auto">
+//               Your flight reservation has been successfully processed.
+//               {universalRecords.reduce((acc, record) => acc + (recordData[record?.LocatorCode]?.bookingTravelers?.length || 0), 0)} traveler(s) confirmed.
+//             </p>
+//           </div>
+
+//           {universalRecords.map((record, recordIndex) => {
+//             const locatorCode = record?.LocatorCode
+//             const data = recordData[locatorCode] || {}
+//             const { airReservations = [], bookingTravelers = [], airlinepnr = "N/A", formOfPayment = null, optionalServices = [], optionalServiceTotal = null, isCancelled = false, isCancelling = false } = data
+//             const gdspnr = record?.["universal:ProviderReservationInfo"]?.LocatorCode || "N/A"
+//             const segments = airReservations.reduce((acc, reservation) => {
+//               const reservationSegments = Array.isArray(reservation?.["air:AirSegment"])
+//                 ? reservation["air:AirSegment"]
+//                 : reservation?.["air:AirSegment"]
+//                   ? [reservation["air:AirSegment"]]
+//                   : []
+//               return [...acc, ...reservationSegments]
+//             }, [])
+//             const airReservationLocatorCode = airReservations[0]?.LocatorCode || ''
+
+//             return (
+//               <div
+//                 key={recordIndex}
+//                 className="bg-white rounded-3xl shadow-xl mb-8 overflow-hidden border border-slate-200 print:shadow-none print:border-none print:mb-4"
+//               >
+//                 <div className="bg-gradient-to-r from-blue-600 to-indigo-700 p-8 text-white">
+//                   <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+//                     <div className="flex items-center gap-4">
+//                       <img src={urbaneLogo || "/placeholder.svg"} alt="Urbane Logo" className="h-12 w-auto" />
+//                       <div>
+//                         <h2 className="text-2xl font-bold">Flight Confirmation</h2>
+//                         <p className="text-blue-100">Booking Reference</p>
+//                       </div>
+//                     </div>
+//                     <div className="text-right">
+//                       <div className="bg-white/10 backdrop-blur-sm rounded-xl p-4">
+//                         <p className="text-sm text-blue-100 mb-1">GDS PNR</p>
+//                         <p className="text-xl font-bold">{gdspnr}</p>
+//                         <p className="text-sm text-blue-100 mb-1 mt-2">Airline PNR</p>
+//                         <p className="text-lg font-semibold">{airlinepnr}</p>
+//                       </div>
+//                     </div>
+//                   </div>
+//                 </div>
+
+//                 <div className="p-8 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl border border-blue-100">
+//                   <div className="flex items-center gap-3 mb-6">
+//                     <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
+//                       <Building className="w-5 h-5 text-blue-600" />
+//                     </div>
+//                     <h3 className="text-2xl font-bold text-slate-800">Corporate & Project Information</h3>
+//                   </div>
+//                   <div className="grid md:grid-cols-2 gap-6">
+//                     <div className="space-y-4">
+//                       <div className="flex items-center gap-3">
+//                         <User className="w-5 h-5 text-slate-500" />
+//                         <div>
+//                           <p className="text-sm text-slate-500">Corporate Staff</p>
+//                           <p className="font-semibold text-slate-800">{bookingContext?.cooperateInfo?.name || "N/A"}</p>
+//                         </div>
+//                       </div>
+//                       <div className="flex items-center gap-3">
+//                         <Mail className="w-5 h-5 text-slate-500" />
+//                         <div>
+//                           <p className="text-sm text-slate-500">Corporate Email</p>
+//                           <p className="font-semibold text-slate-800">{bookingContext?.cooperateInfo?.email || "N/A"}</p>
+//                         </div>
+//                       </div>
+//                     </div>
+//                     <div className="space-y-4">
+//                       <div className="flex items-center gap-3">
+//                         <Building className="w-5 h-5 text-slate-500" />
+//                         <div>
+//                           <p className="text-sm text-slate-500">Production</p>
+//                           <p className="font-semibold text-slate-800">{bookingContext?.productionInfo?.productionName || "N/A"}</p>
+//                         </div>
+//                       </div>
+//                       <div className="flex items-center gap-3">
+//                         <Briefcase className="w-5 h-5 text-slate-500" />
+//                         <div>
+//                           <p className="text-sm text-slate-500">Project</p>
+//                           <p className="font-semibold text-slate-800">{bookingContext?.project?.name || "N/A"}</p>
+//                         </div>
+//                       </div>
+//                     </div>
+//                   </div>
+//                 </div>
+
+//                 {tickets[locatorCode]?.length > 0 && (
+//                   <div className="bg-gradient-to-r from-blue-300 to-indigo-400 text-white px-8 py-2">
+//                     <div className="flex flex-col justify-between items-end">
+//                       <div className="flex items-center">
+//                         <div>
+//                           <h2 className="text-2xl font-bold">Ticket Number</h2>
+//                           {tickets[locatorCode].map((ticket, index) => (
+//                             <p key={index} className="text-blue-100">
+//                               {ticket}
+//                             </p>
+//                           ))}
+//                         </div>
+//                       </div>
+//                     </div>
+//                   </div>
+//                 )}
+
+//                 <div className="p-8 space-y-8">
+//                   <div className="space-y-6">
+//                     {bookingTravelers.map((traveler, travelerIndex) => {
+//                       const travelerType = traveler?.TravelerType || "ADT"
+//                       const pricingInfo = airReservations.reduce((found, reservation) => {
+//                         const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"])
+//                           ? reservation["air:AirPricingInfo"]
+//                           : reservation?.["air:AirPricingInfo"]
+//                             ? [reservation["air:AirPricingInfo"]]
+//                             : []
+//                         return found || pricingInfos.find(p => p?.["air:PassengerType"]?.Code === travelerType)
+//                       }, null)
+//                       const basePrice = parseFloat(pricingInfo?.BasePrice?.replace("INR", "") || 0)
+//                       const taxes = parseFloat(pricingInfo?.Taxes?.replace("INR", "") || 0)
+//                       const totalPrice = parseFloat(pricingInfo?.TotalPrice?.replace("INR", "") || 0)
+//                       const flightCategory = `flight_${pricingInfo.Key}`
+//                       const flightSell = markupData[locatorCode]?.[flightCategory] ?? 0
+
+//                       return (
+//                         <div key={travelerIndex} className="bg-slate-50 rounded-2xl p-6">
+//                           <div className="flex items-center gap-3 mb-6">
+//                             <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
+//                               <User className="w-5 h-5 text-blue-600" />
+//                             </div>
+//                             <h3 className="text-2xl font-bold text-slate-800">Passenger Information</h3>
+//                           </div>
+
+//                           <div className="grid md:grid-cols-2 gap-6">
+//                             <div className="space-y-4">
+//                               <div className="flex items-center gap-3">
+//                                 <User className="w-5 h-5 text-slate-500" />
+//                                 <div>
+//                                   <p className="text-sm text-slate-500">Full Name</p>
+//                                   <p className="font-semibold text-slate-800">
+//                                     {traveler?.["common_v52_0:BookingTravelerName"]?.Prefix || ""}{" "}
+//                                     {traveler?.["common_v52_0:BookingTravelerName"]?.First || ""}{" "}
+//                                     {traveler?.["common_v52_0:BookingTravelerName"]?.Last || ""}
+//                                   </p>
+//                                 </div>
+//                               </div>
+
+//                               <div className="flex items-center gap-3">
+//                                 <Phone className="w-5 h-5 text-slate-500" />
+//                                 <div>
+//                                   <p className="text-sm text-slate-500">Contact Number</p>
+//                                   <p className="font-semibold text-slate-800">
+//                                     {traveler?.["common_v52_0:PhoneNumber"]?.Number || "N/A"}
+//                                   </p>
+//                                 </div>
+//                               </div>
+//                             </div>
+
+//                             <div className="space-y-4">
+//                               <div className="flex items-center gap-3">
+//                                 <Mail className="w-5 h-5 text-slate-500" />
+//                                 <div>
+//                                   <p className="text-sm text-slate-500">Email Address</p>
+//                                   <p className="font-semibold text-slate-800">
+//                                     {traveler?.["common_v52_0:Email"]?.EmailID || "N/A"}
+//                                   </p>
+//                                 </div>
+//                               </div>
+
+//                               <div className="flex items-center gap-3">
+//                                 <CreditCard className="w-5 h-5 text-slate-500" />
+//                                 <div>
+//                                   <p className="text-sm text-slate-500">Passenger Type</p>
+//                                   <p className="font-semibold text-slate-800">{traveler?.TravelerType || "N/A"}</p>
+//                                 </div>
+//                               </div>
+//                             </div>
+//                           </div>
+
+//                           <div className="mt-8 bg-gradient-to-r from-emerald-50 to-teal-50 rounded-2xl p-6 border border-emerald-200">
+//                             <div className="flex items-center gap-3 mb-6">
+//                               <div className="w-10 h-10 bg-emerald-100 rounded-full flex items-center justify-center">
+//                                 <CreditCard className="w-5 h-5 text-emerald-600" />
+//                               </div>
+//                               <h3 className="text-2xl font-bold text-slate-800">Pricing Details</h3>
+//                             </div>
+//                             <div className="grid md:grid-cols-4 gap-6">
+//                               <div className="bg-white rounded-xl p-4 border border-emerald-200">
+//                                 <p className="text-sm text-slate-500 mb-1">Base Price</p>
+//                                 <p className="text-xl font-bold text-slate-800">
+//                                   INR{basePrice.toFixed(2)}
+//                                 </p>
+//                               </div>
+//                               <div className="bg-white rounded-xl p-4 border border-emerald-200">
+//                                 <p className="text-sm text-slate-500 mb-1">Taxes & Fees</p>
+//                                 <p className="text-xl font-bold text-slate-800">
+//                                   INR{taxes.toFixed(2)}
+//                                 </p>
+//                               </div>
+//                               <div className="bg-white rounded-xl p-4 border border-emerald-200">
+//                                 <p className="text-sm text-slate-500 mb-1">Total Purchase</p>
+//                                 <p className="text-2xl font-bold text-emerald-600">
+//                                   INR{totalPrice.toFixed(2)}
+//                                 </p>
+//                               </div>
+//                               <div className="bg-white rounded-xl p-4 border border-emerald-200">
+//                                 <p className="text-sm text-slate-500 mb-1">Total Sell</p>
+//                                 <p className="text-2xl font-bold text-emerald-600">
+//                                   INR{flightSell.toFixed(2)}
+//                                 </p>
+//                               </div>
+//                             </div>
+//                           </div>
+//                         </div>
+//                       );
+//                     })}
+//                   </div>
+
+//                   <div className="bg-gradient-to-br from-purple-50 to-indigo-50 rounded-xl p-6 border border-purple-100">
+//                     <h3 className="text-xl font-semibold text-gray-800 flex items-center mb-6">
+//                       <div className="bg-purple-500 p-2 rounded-full mr-3">
+//                         <Plus className="w-5 h-5 text-white" />
+//                       </div>
+//                       Add Charges
+//                     </h3>
+
+//                     <div className="space-y-4">
+//                       {bookingTravelers.map((traveler, travelerIndex) => {
+//                         const travelerType = traveler?.TravelerType || "ADT"
+//                         const pricingInfo = airReservations.reduce((found, reservation) => {
+//                           const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"])
+//                             ? reservation["air:AirPricingInfo"]
+//                             : reservation?.["air:AirPricingInfo"]
+//                               ? [reservation["air:AirPricingInfo"]]
+//                               : []
+//                           return found || pricingInfos.find(p => p?.["air:PassengerType"]?.Code === travelerType)
+//                         }, null)
+//                         const baseAmount = parseFloat(pricingInfo?.TotalPrice?.replace("INR", "") || 0)
+//                         const category = `flight_${pricingInfo.Key}`
+//                         const label = `Flight Price for ${traveler["common_v52_0:BookingTravelerName"]?.First || ""} ${traveler["common_v52_0:BookingTravelerName"]?.Last || ""}`
+
+//                         return (
+//                           <MarkupInput
+//                             key={category}
+//                             label={label}
+//                             category={category}
+//                             baseAmount={baseAmount}
+//                             icon={Plane}
+//                             locatorCode={locatorCode}
+//                           />
+//                         )
+//                       })}
+
+//                       {optionalServices.map((service, idx) => {
+//                         const baseAmount = parseFloat(service.TotalPrice?.replace("INR", "") || 0)
+//                         const label = service["common_v52_0:ServiceInfo"]?.["common_v52_0:Description"] || "Additional Service"
+//                         const category = `optional_${service.Key || idx}` // Use Key if available, else index
+
+//                         return (
+//                           <MarkupInput
+//                             key={category}
+//                             label={label}
+//                             category={category}
+//                             baseAmount={baseAmount}
+//                             icon={Gift}
+//                             locatorCode={locatorCode}
+//                           />
+//                         )
+//                       })}
+//                     </div>
+
+//                     <button
+//                       onClick={() => handleSaveMarkup(locatorCode)}
+//                       disabled={isLoading}
+//                       className="w-full mt-4 bg-purple-600 hover:bg-purple-700 disabled:bg-purple-400 text-white font-medium py-3 rounded-lg transition duration-300 flex items-center justify-center"
+//                     >
+//                       <Save className="w-4 h-4 mr-2" />
+//                       {isLoading ? "Saving..." : "Save Settings"}
+//                     </button>
+//                   </div>
+
+//                   {/* <div className="bg-gradient-to-br from-yellow-50 to-amber-50 rounded-xl p-4 border border-yellow-200">
+//                     <h3 className="font-semibold text-amber-800 flex items-center mb-3">
+//                       <Award className="w-5 h-5 text-amber-600 mr-2" />
+//                       Price Breakdown
+//                     </h3>
+
+//                     <div className="space-y-2">
+//                       {bookingTravelers.map((traveler, travelerIndex) => {
+//                         const travelerType = traveler?.TravelerType || "ADT"
+//                         const pricingInfo = airReservations.reduce((found, reservation) => {
+//                           const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"])
+//                             ? reservation["air:AirPricingInfo"]
+//                             : reservation?.["air:AirPricingInfo"]
+//                               ? [reservation["air:AirPricingInfo"]]
+//                               : []
+//                           return found || pricingInfos.find(p => p?.["air:PassengerType"]?.Code === travelerType)
+//                         }, null)
+//                         const base = parseFloat(pricingInfo?.TotalPrice?.replace("INR", "") || 0)
+//                         const category = `flight_${traveler.Key}`
+//                         const sell = markupData[locatorCode]?.[category] ?? base
+//                         const markupAmount = calculateMarkup(base, sell)
+//                         const label = `Flight Markup for ${traveler["common_v52_0:BookingTravelerName"]?.First || ""} ${traveler["common_v52_0:BookingTravelerName"]?.Last || ""}`
+
+//                         if (markupAmount > 0) {
+//                           return (
+//                             <div key={travelerIndex} className="flex justify-between items-center text-sm">
+//                               <span className="text-amber-700">{label}</span>
+//                               <span className="font-semibold text-amber-800">₹{formatPrice(markupAmount)}</span>
+//                             </div>
+//                           )
+//                         }
+//                         return null
+//                       })}
+
+//                       {optionalServices.map((service, idx) => {
+//                         const base = parseFloat(service.TotalPrice?.replace("INR", "") || 0)
+//                         const label = service["common_v52_0:ServiceInfo"]?.["common_v52_0:Description"] || "Additional Service"
+//                         const category = `optional_${service.Key || idx}`
+//                         const sell = markupData[locatorCode]?.[category] ?? base
+//                         const markupAmount = calculateMarkup(base, sell)
+
+//                         if (markupAmount > 0) {
+//                           return (
+//                             <div key={idx} className="flex justify-between items-center text-sm">
+//                               <span className="text-amber-700">{label} Markup</span>
+//                               <span className="font-semibold text-amber-800">₹{formatPrice(markupAmount)}</span>
+//                             </div>
+//                           )
+//                         }
+//                         return null
+//                       })}
+
+//                       <div className="border-t border-amber-200 pt-2 mt-2">
+//                         <div className="flex justify-between items-center">
+//                           <span className="font-semibold text-amber-800">Total Markup</span>
+//                           <span className="font-bold text-amber-900">₹{formatPrice(bookingTravelers.reduce((sum, traveler) => {
+//                             const travelerType = traveler?.TravelerType || "ADT"
+//                             const pricingInfo = airReservations.reduce((found, reservation) => {
+//                               const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"])
+//                                 ? reservation["air:AirPricingInfo"]
+//                                 : reservation?.["air:AirPricingInfo"]
+//                                   ? [reservation["air:AirPricingInfo"]]
+//                                   : []
+//                               return found || pricingInfos.find(p => p?.["air:PassengerType"]?.Code === travelerType)
+//                             }, null)
+//                             const base = parseFloat(pricingInfo?.TotalPrice?.replace("INR", "") || 0)
+//                             const category = `flight_${traveler.Key}`
+//                             const sell = markupData[locatorCode]?.[category] ?? base
+//                             return sum + calculateMarkup(base, sell)
+//                           }, 0) + optionalServices.reduce((sum, service) => {
+//                             const base = parseFloat(service.TotalPrice?.replace("INR", "") || 0)
+//                             const category = `optional_${service.Key || optionalServices.indexOf(service)}`
+//                             const sell = markupData[locatorCode]?.[category] ?? base
+//                             return sum + calculateMarkup(base, sell)
+//                           }, 0))}</span>
+//                         </div>
+//                       </div>
+//                     </div>
+//                   </div> */}
+
+//                   <div className="bg-gradient-to-r from-orange-50 to-red-50 rounded-xl p-4 border-2 border-orange-200">
+//                     <div className="space-y-2">
+//                       <div className="flex justify-between items-center">
+//                         <div className="text-lg font-semibold text-gray-700">Subtotal (Purchase)</div>
+//                         <div className="text-xl font-semibold text-gray-800">₹{formatPrice(bookingTravelers.reduce((sum, traveler) => {
+//                           const travelerType = traveler?.TravelerType || "ADT"
+//                           const pricingInfo = airReservations.reduce((found, reservation) => {
+//                             const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"])
+//                               ? reservation["air:AirPricingInfo"]
+//                               : reservation?.["air:AirPricingInfo"]
+//                                 ? [reservation["air:AirPricingInfo"]]
+//                                 : []
+//                             return found || pricingInfos.find(p => p?.["air:PassengerType"]?.Code === travelerType)
+//                           }, null)
+//                           return sum + parseFloat(pricingInfo?.TotalPrice?.replace("INR", "") || 0)
+//                         }, 0) + optionalServices.reduce((sum, service) => sum + parseFloat(service.TotalPrice?.replace("INR", "") || 0), 0))}</div>
+//                       </div>
+
+//                       {/* <div className="flex justify-between items-center">
+//                         <div className="text-lg font-semibold text-amber-700">Total Markup</div>
+//                         <div className="text-xl font-semibold text-amber-800">₹{formatPrice(bookingTravelers.reduce((sum, traveler) => {
+//                           const travelerType = traveler?.TravelerType || "ADT"
+//                           const pricingInfo = airReservations.reduce((found, reservation) => {
+//                             const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"])
+//                               ? reservation["air:AirPricingInfo"]
+//                               : reservation?.["air:AirPricingInfo"]
+//                                 ? [reservation["air:AirPricingInfo"]]
+//                                 : []
+//                             return found || pricingInfos.find(p => p?.["air:PassengerType"]?.Code === travelerType)
+//                           }, null)
+//                           const base = parseFloat(pricingInfo?.TotalPrice?.replace("INR", "") || 0)
+//                           const category = `flight_${traveler.Key}`
+//                           const sell = markupData[locatorCode]?.[category] ?? base
+//                           return sum + calculateMarkup(base, sell)
+//                         }, 0) + optionalServices.reduce((sum, service) => {
+//                           const base = parseFloat(service.TotalPrice?.replace("INR", "") || 0)
+//                           const category = `optional_${service.Key || optionalServices.indexOf(service)}`
+//                           const sell = markupData[locatorCode]?.[category] ?? base
+//                           return sum + calculateMarkup(base, sell)
+//                         }, 0))}</div>
+//                       </div> */}
+
+//                       <div className="border-t border-orange-200 pt-2">
+//                         <div className="flex justify-between items-center">
+//                           <div className="font-bold text-xl text-gray-800">Final Total (Sell)</div>
+//                           <div className="text-3xl font-bold text-orange-600">₹{formatPrice(bookingTravelers.reduce((sum, traveler) => {
+//                             const travelerType = traveler?.TravelerType || "ADT"
+//                             const pricingInfo = airReservations.reduce((found, reservation) => {
+//                               const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"])
+//                                 ? reservation["air:AirPricingInfo"]
+//                                 : reservation?.["air:AirPricingInfo"]
+//                                   ? [reservation["air:AirPricingInfo"]]
+//                                   : []
+//                               return found || pricingInfos.find(p => p?.["air:PassengerType"]?.Code === travelerType)
+//                             }, null)
+//                             const base = parseFloat(pricingInfo?.TotalPrice?.replace("INR", "") || 0)
+//                             const category = `flight_${pricingInfo.Key}`
+//                             const sell = markupData[locatorCode]?.[category] ?? base
+//                             return sum + sell
+//                           }, 0) + optionalServices.reduce((sum, service) => {
+//                             const category = `optional_${service.Key || optionalServices.indexOf(service)}`
+//                             const sell = markupData[locatorCode]?.[category] ?? parseFloat(service.TotalPrice?.replace("INR", "") || 0)
+//                             return sum + sell
+//                           }, 0))}</div>
+//                         </div>
+//                       </div>
+//                     </div>                                
+//                   </div>                           
+
+//                   <div>
+//                     <div className="flex items-center gap-3 mb-6">
+//                       <div className="w-10 h-10 bg-indigo-100 rounded-full flex items-center justify-center">
+//                         <Plane className="w-5 h-5 text-indigo-600" />
+//                       </div>
+//                       <h3 className="text-2xl font-bold text-slate-800">Flight Itinerary</h3>
+//                     </div>
+
+//                     <div className="space-y-4">
+//                       {segments.map((segment, segIndex) => (
+//                         <div
+//                           key={segIndex}
+//                           className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-6 border border-blue-100"
+//                         >
+//                           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+//                             <div className="flex items-center gap-4">
+//                               <div className="w-12 h-12 bg-white rounded-full flex items-center justify-center border-2 border-blue-200 overflow-hidden">
+//                                 <img
+//                                   src={
+//                                     getAirlineLogo(segment?.Carrier) ||
+//                                     "/placeholder.svg?height=40&width=40&text=" + (segment?.Carrier || "AL")
+//                                   }
+//                                   alt={`${segment?.Carrier}`}
+//                                   className="object-contain"
+//                                   onError={(e) => {
+//                                     e.target.src =
+//                                       "/placeholder.svg?height=40&width=40&text=" + (segment?.Carrier || "AL")
+//                                   }}
+//                                 />
+//                               </div>
+//                               <div>
+//                                 <p className="text-lg font-bold text-slate-800">
+//                                   {segment?.Carrier || "N/A"} {segment?.FlightNumber || "N/A"}
+//                                 </p>
+//                                 <p className="text-slate-600">
+//                                   {segment?.Origin || "N/A"} → {segment?.Destination || "N/A"}
+//                                 </p>
+//                               </div>
+//                             </div>
+
+//                             <div className="bg-white rounded-lg px-4 py-2 border border-blue-200">
+//                               <p className="text-sm text-slate-500">Seat</p>
+//                               <p className="font-semibold text-slate-800">
+//                                 {getSeatForSegment(segment?.Key, data.freeSeats, data.optionalServices)}
+//                               </p>
+//                             </div>
+//                           </div>
+//                         </div>
+//                       ))}
+//                     </div>
+//                   </div>
+
+//                   <div>
+//                     <div className="flex items-center gap-3 mb-6">
+//                       <div className="w-10 h-10 bg-emerald-100 rounded-full flex items-center justify-center">
+//                         <Clock className="w-5 h-5 text-emerald-600" />
+//                       </div>
+//                       <h3 className="text-2xl font-bold text-slate-800">Flight Schedule</h3>
+//                     </div>
+
+//                     <div className="overflow-x-auto">
+//                       <table className="w-full bg-white rounded-xl border border-slate-200">
+//                         <thead className="bg-slate-50">
+//                           <tr>
+//                             <th className="px-6 py-4 text-left text-sm font-semibold text-slate-700">Flight</th>
+//                             <th className="px-6 py-4 text-left text-sm font-semibold text-slate-700">Departure</th>
+//                             <th className="px-6 py-4 text-left text-sm font-semibold text-slate-700">Arrival</th>
+//                             <th className="px-6 py-4 text-left text-sm font-semibold text-slate-700">Duration</th>
+//                             <th className="px-6 py-4 text-left text-sm font-semibold text-slate-700">Class</th>
+//                           </tr>
+//                         </thead>
+//                         <tbody className="divide-y divide-slate-200">
+//                           {segments.map((segment, segIndex) => (
+//                             <tr key={segIndex} className="hover:bg-slate-50">
+//                               <td className="px-6 py-4">
+//                                 <div className="font-semibold text-slate-800">
+//                                   {segment?.Carrier || "N/A"} {segment?.FlightNumber || "N/A"}
+//                                 </div>
+//                               </td>
+//                               <td className="px-6 py-4 text-slate-600">
+//                                 {segment?.DepartureTime ? new Date(segment.DepartureTime).toLocaleString() : "N/A"}
+//                               </td>
+//                               <td className="px-6 py-4 text-slate-600">
+//                                 {segment?.ArrivalTime ? new Date(segment.ArrivalTime).toLocaleString() : "N/A"}
+//                               </td>
+//                               <td className="px-6 py-4 text-slate-600">{segment?.TravelTime || "N/A"} min</td>
+//                               <td className="px-6 py-4">
+//                                 <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-blue-100 text-blue-800">
+//                                   {segment?.CabinClass || "N/A"}
+//                                 </span>
+//                               </td>
+//                             </tr>
+//                           ))}
+//                         </tbody>
+//                       </table>
+//                     </div>
+//                   </div>
+
+//                   {optionalServices.length > 0 && (
+//                     <div>
+//                       <div className="flex items-center gap-3 mb-6">
+//                         <div className="w-10 h-10 bg-purple-100 rounded-full flex items-center justify-center">
+//                           <CreditCard className="w-5 h-5 text-purple-600" />
+//                         </div>
+//                         <h3 className="text-2xl font-bold text-slate-800">Additional Services</h3>
+//                       </div>
+
+//                       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+//                         <table className="w-full">
+//                           <thead className="bg-slate-50">
+//                             <tr>
+//                               <th className="px-6 py-4 text-left text-sm font-semibold text-slate-700">Service</th>
+//                               <th className="px-6 py-4 text-right text-sm font-semibold text-slate-700">Purchase Price</th>
+//                               <th className="px-6 py-4 text-right text-sm font-semibold text-slate-700">Sell Price</th>
+//                             </tr>
+//                           </thead>
+//                           <tbody className="divide-y divide-slate-200">
+//                             {optionalServices.map((service, idx) => {
+//                               const base = parseFloat(service.TotalPrice?.replace("INR", "") || 0)
+//                               const category = `optional_${service.Key || idx}`
+//                               const sell = markupData[locatorCode]?.[category] ?? base
+//                               return (
+//                                 <tr key={idx} className="hover:bg-slate-50">
+//                                   <td className="px-6 py-4 text-slate-800">
+//                                     {service?.["common_v52_0:ServiceInfo"]?.["common_v52_0:Description"] || "N/A"}
+//                                   </td>
+//                                   <td className="px-6 py-4 text-right font-semibold text-slate-800">
+//                                     {service?.TotalPrice || "N/A"}
+//                                   </td>
+//                                   <td className="px-6 py-4 text-right font-semibold text-slate-800">
+//                                     INR{sell.toFixed(2)}
+//                                   </td>
+//                                 </tr>
+//                               )
+//                             })}
+//                             <tr className="bg-slate-50 font-semibold">
+//                               <td className="px-6 py-4 text-slate-800">Total Services</td>
+//                               <td className="px-6 py-4 text-right text-slate-800">
+//                                 {optionalServiceTotal?.TotalPrice || "N/A"}
+//                               </td>
+//                               <td className="px-6 py-4 text-right text-slate-800">
+//                                 INR{optionalServices.reduce((sum, service) => {
+//                                   const category = `optional_${service.Key || optionalServices.indexOf(service)}`
+//                                   const sell = markupData[locatorCode]?.[category] ?? parseFloat(service.TotalPrice?.replace("INR", "") || 0)
+//                                   return sum + sell
+//                                 }, 0).toFixed(2)}
+//                               </td>
+//                             </tr>
+//                           </tbody>
+//                         </table>
+//                       </div>
+//                     </div>
+//                   )}
+//                 </div>
+
+//                 <div className="bg-slate-50 p-6 print:hidden">
+//                   <div className="flex flex-wrap gap-4 justify-center">
+//                     <button
+//                       onClick={() => generateFlightInvoicePDF(recordData, locatorCode, bookingTravelers, segments, gdspnr, airlinepnr, airReservations, optionalServices, optionalServiceTotal)}
+//                       disabled={!isMarkupSaved[locatorCode]}
+//                       className={`flex items-center gap-2 px-6 py-3 text-white rounded-xl transition-all duration-200 transform hover:scale-105 shadow-lg hover:shadow-xl ${!isMarkupSaved[locatorCode] ? "bg-slate-400 cursor-not-allowed" : "bg-blue-600 hover:bg-blue-700"}`}
+//                     >
+//                       <Download className="w-5 h-5" />
+//                       Download PDF
+//                     </button>
+
+//                     <button
+//                       onClick={handlePrintTicket}
+//                       disabled={!isMarkupSaved[locatorCode]}
+//                       className={`flex items-center gap-2 px-6 py-3 text-white rounded-xl transition-all duration-200 transform hover:scale-105 shadow-lg hover:shadow-xl ${!isMarkupSaved[locatorCode] ? "bg-slate-400 cursor-not-allowed" : "bg-slate-600 hover:bg-slate-700"}`}
+//                     >
+//                       <Printer className="w-5 h-5" />
+//                       Print Ticket
+//                     </button>
+
+//                     <button
+//                       onClick={() => handleShareItinerary(bookingTravelers, segments, locatorCode)}
+//                       disabled={!isMarkupSaved[locatorCode]}
+//                       className={`flex items-center gap-2 px-6 py-3 text-white rounded-xl transition-all duration-200 transform hover:scale-105 shadow-lg hover:shadow-xl ${!isMarkupSaved[locatorCode] ? "bg-slate-400 cursor-not-allowed" : "bg-emerald-600 hover:bg-emerald-700"}`}
+//                     >
+//                       <Share2 className="w-5 h-5" />
+//                       Share Details
+//                     </button>
+
+//                     <button
+//                       onClick={() => handleAirTicketing(locatorCode)}
+//                       disabled={isGenerating[locatorCode] || !isMarkupSaved[locatorCode]}
+//                       className={`flex items-center gap-2 px-6 py-3 text-white rounded-xl transition-all duration-200 transform hover:scale-105 shadow-lg hover:shadow-xl ${
+//                         isGenerating[locatorCode] || !isMarkupSaved[locatorCode] ? "bg-slate-400 cursor-not-allowed" : "bg-purple-600 hover:bg-purple-700"
+//                       }`}
+//                     >
+//                       {isGenerating[locatorCode] ? (
+//                         <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+//                       ) : (
+//                         <Plane className="w-5 h-5" />
+//                       )}
+//                       {isGenerating[locatorCode] ? "Generating..." : "Generate Ticket"}
+//                     </button>
+
+//                     <div className="relative group">
+//                       <button
+//                         onClick={() => handleAirCancelTicketingReq(locatorCode)}
+//                         disabled={isCancelled || isCancelling || !isMarkupSaved[locatorCode]}
+//                         className={`flex items-center gap-2 px-6 py-3 text-white rounded-xl transition-all duration-200 transform hover:scale-105 shadow-lg hover:shadow-xl ${
+//                           isCancelled || isCancelling || !isMarkupSaved[locatorCode] ? "bg-slate-400 cursor-not-allowed" : "bg-red-600 hover:bg-red-700"
+//                         }`}
+//                       >
+//                         {isCancelling ? (
+//                           <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+//                         ) : (
+//                           <XCircle className="w-5 h-5" />
+//                         )}
+//                         {isCancelling ? "Cancelling..." : "Cancel Booking"}
+//                       </button>
+
+//                       {isCancelled && (
+//                         <div className="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 hidden group-hover:block">
+//                           <div className="bg-slate-800 text-white text-sm px-3 py-2 rounded-lg whitespace-nowrap">
+//                             Booking already cancelled
+//                             <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-slate-800"></div>
+//                           </div>
+//                         </div>
+//                       )}
+//                     </div>
+//                   </div>
+//                 </div>
+//               </div>
+//             )
+//           })}
+//           <div className="text-center mt-12 print:hidden">
+//             <Link
+//               to="/"
+//               className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-700 font-semibold text-lg transition-colors duration-200 group"
+//             >
+//               <MapPin className="w-5 h-5 group-hover:scale-110 transition-transform duration-200" />
+//               Return to Homepage
+//             </Link>
+//           </div>
+//         </div>
+//       </div>
+//     </div>
+//   )
+// }
+
+// export default TicketingSuccess
 // "use client"
 
 // import { useLocation, Link } from "react-router-dom"
@@ -2687,1379 +5494,6 @@
 
 // export default TicketingSuccess
 
-
-"use client"
-
-import { useLocation, Link } from "react-router-dom"
-import {
-  CheckCircle2,
-  Download,
-  Printer,
-  Share2,
-  XCircle,
-  Plane,
-  Clock,
-  MapPin,
-  User,
-  Mail,
-  Phone,
-  CreditCard,
-  Users,
-  Star,
-  Percent,
-  Armchair,
-  Gift,
-  Save,
-  CheckCircle,
-  Shield,
-  AlertTriangle,
-  Info,
-  Calendar,
-  Plus,
-  Award,
-  Building,
-  Briefcase
-} from "lucide-react"
-import { useState, useEffect } from "react"
-import jsPDF from "jspdf"
-import autoTable from "jspdf-autotable"
-import urbaneLogo from "../assets/logo.png"
-import { AirCancelTicketingReq, AirTicketingReq } from "../api/api"
-
-const TicketingSuccess = () => {
-  const location = useLocation()
-  const { supplierLocatorCode, traceId } = location.state || {}
-  const [universalRecords, setUniversalRecords] = useState([])
-  const [recordData, setRecordData] = useState({})
-  const [successMessage, setSuccessMessage] = useState("")
-  const [isGenerating, setIsGenerating] = useState({})
-  const [tickets, setTickets] = useState({})
-  const [markupData, setMarkupData] = useState({})
-  const [isMarkupSaved, setIsMarkupSaved] = useState({})
-  const [error, setError] = useState("")
-  const [isLoading, setIsLoading] = useState(false)
-  const [bookingContext, setBookingContext] = useState({})
-
-  const calculateMarkup = (baseAmount, sellPrice) => {
-    return sellPrice - baseAmount
-  }
-
-  useEffect(() => {
-    const context = JSON.parse(sessionStorage.getItem("bookingContext") || "{}")
-    console.log("Booking Context:", context)
-    setBookingContext(context)
-  }, [])
-
-  useEffect(() => {
-    const storedValue = sessionStorage.getItem("ticketResponse")
-
-    if (!storedValue) {
-      console.error("ticketResponse not found in sessionStorage")
-      setSuccessMessage("No booking data found. Please try again.")
-      return
-    }
-
-    try {
-      const response = JSON.parse(storedValue)
-      console.log("Parsed response:", response)
-
-      // Normalize response to always be an array
-      const responseArray = Array.isArray(response) ? response : [response]
-      
-      // Extract UniversalRecords from each response
-      const universalRecords = responseArray
-        .map(res => res?.["UniversalRecordRetrieveRsp"]?.["universal:UniversalRecord"])
-        .filter(Boolean)
-      
-      // Normalize UniversalRecords to always be an array
-      const universalRecordArray = universalRecords.flatMap(record => 
-        Array.isArray(record) ? record : [record]
-      )
-
-      if (universalRecordArray.length === 0) {
-        console.error("No UniversalRecord found in response")
-        setSuccessMessage("No booking data available.")
-        return
-      }
-
-      setUniversalRecords(universalRecordArray)
-
-      // Process each UniversalRecord
-      const newRecordData = {}
-      universalRecordArray.forEach(record => {
-        const locatorCode = record?.LocatorCode
-        const gdslocatorCode = record?.["universal:ProviderReservationInfo"]?.LocatorCode || "N/A"
-        
-        // Normalize AirReservation
-        const airReservations = Array.isArray(record?.["air:AirReservation"])
-          ? record["air:AirReservation"]
-          : record?.["air:AirReservation"]
-            ? [record["air:AirReservation"]]
-            : []
-
-        // Normalize BookingTraveler
-        const travelers = Array.isArray(record?.["common_v52_0:BookingTraveler"])
-          ? record["common_v52_0:BookingTraveler"]
-          : record?.["common_v52_0:BookingTraveler"]
-            ? [record["common_v52_0:BookingTraveler"]]
-            : []
-
-        // Normalize AirSeatAssignment
-        const freeSeats = Array.isArray(record?.["common_v52_0:BookingTraveler"]?.["common_v52_0:AirSeatAssignment"])
-          ? record["common_v52_0:BookingTraveler"]?.["common_v52_0:AirSeatAssignment"]
-          : record?.["common_v52_0:BookingTraveler"]?.["common_v52_0:AirSeatAssignment"]
-            ? [record["common_v52_0:BookingTraveler"]["common_v52_0:AirSeatAssignment"]]
-            : []
-
-        // Process Optional Services
-        const optionalServices = airReservations.flatMap(reservation => {
-          const services = reservation?.["air:OptionalServices"]?.["air:OptionalService"]
-          const total = reservation?.["air:OptionalServices"]?.["air:OptionalServicesTotal"]
-          return { services: Array.isArray(services) ? services : services ? [services] : [], total }
-        })
-        newRecordData[locatorCode] = {
-          locatorCode: locatorCode,
-          gdspnr: gdslocatorCode,
-          airlinepnr: airReservations[0]?.["common_v52_0:SupplierLocator"]?.SupplierLocatorCode || "N/A",
-          airReservations,
-          bookingTravelers: travelers,
-          formOfPayment: record?.["common_v52_0:FormOfPayment"] || null,
-          freeSeats,
-          optionalServices: optionalServices.map(os => os.services).flat(),
-          optionalServiceTotal: optionalServices.find(os => os.total)?.total || null,
-          isCancelled: record?.Status === "Cancelled",
-          isCancelling: false
-        }
-      })
-      setRecordData(newRecordData)
-    } catch (error) {
-      console.error("Error parsing ticketResponse:", error)
-      setSuccessMessage("Failed to load booking data. Please try again.")
-    }
-  }, [])
-
-  const getSeatForSegment = (segmentKey, freeSeats, optionalServices) => {
-    const seatService = optionalServices.find(
-      service =>
-        service.Type === "PreReservedSeatAssignment" &&
-        service?.["common_v52_0:ServiceData"]?.AirSegmentRef === segmentKey
-    )
-
-    const free = Array.isArray(freeSeats) ? freeSeats : freeSeats ? [freeSeats] : []
-    const freeSeat = free.find(seat => seat.SegmentRef === segmentKey)
-
-    return seatService?.["common_v52_0:ServiceData"]?.Data || freeSeat?.Seat || "Preferred Seats"
-  }
-
-  const generateFlightInvoicePDF = (recordData, locatorCode, travelers, segments, gdspnr, airlinepnr, airReservations, optionalServices, optionalServiceTotal) => {
-    const doc = new jsPDF();
-    const pageWidth = doc.internal.pageSize.getWidth();
-    const pageHeight = doc.internal.pageSize.getHeight();
-    const margin = 10;
-    let currentY = margin;
-
-    // Header Section: Logo, Title, and PNRs
-    doc.setFillColor(37, 99, 235); // bg-blue-600
-    doc.rect(0, 0, pageWidth, 50, 'F');
-    doc.addImage(urbaneLogo, "PNG", margin, currentY, 40, 20);
-    doc.setFontSize(24);
-    doc.setTextColor(255, 255, 255);
-    doc.text("Urbane", margin + 50, currentY + 15);
-    doc.setFontSize(12);
-    doc.text(`Invoice #${gdspnr || "N/A"}`, pageWidth - margin - 10, currentY + 15, { align: "right" });
-    doc.setFontSize(16);
-    doc.text("Flight Confirmation", margin, currentY + 35);
-    currentY += 50;
-
-    // Corporate and Project Information Section
-    doc.setFillColor(241, 245, 249); // bg-slate-50
-    doc.roundedRect(margin, currentY, pageWidth - 2 * margin, 80, 5, 5, 'F');
-    doc.setFillColor(191, 219, 254); // bg-blue-100
-    doc.circle(margin + 10, currentY + 15, 10, 'F');
-    doc.setFontSize(14);
-    doc.setTextColor(15, 23, 42); // text-slate-800
-    doc.text("Corporate & Project Information", margin + 30, currentY + 18);
-    currentY += 25;
-
-    const corporateTable = [
-      [
-        bookingContext?.cooperateInfo?.name || "N/A",
-        bookingContext?.cooperateInfo?.email || "N/A",
-        bookingContext?.productionInfo?.productionName || "N/A",
-        bookingContext?.project?.name || "N/A"
-      ]
-    ];
-
-    autoTable(doc, {
-      startY: currentY,
-      head: [["Corporate Staff", "Email", "Production", "Project"]],
-      body: corporateTable,
-      theme: "grid",
-      styles: { fontSize: 8, cellPadding: 2, textColor: [15, 23, 42] },
-      headStyles: { fillColor: [59, 130, 246], textColor: [255, 255, 255], fontSize: 8 },
-      margin: { left: margin + 10, right: margin + 10 },
-      tableWidth: pageWidth - 4 * margin,
-    });
-    currentY = doc.lastAutoTable.finalY + 10;
-
-    // Booking Reference (GDS PNR and Airline PNR)
-    doc.setFillColor(255, 255, 255, 0.1); // bg-white/10
-    doc.roundedRect(pageWidth - 80 - margin, currentY, 80, 40, 5, 5, 'F');
-    doc.setFontSize(10);
-    doc.setTextColor(147, 197, 253); // text-blue-100
-    doc.text("GDS PNR", pageWidth - 70 - margin, currentY + 10);
-    doc.setFontSize(12);
-    doc.setTextColor(255, 255, 255);
-    doc.text(gdspnr || "N/A", pageWidth - 70 - margin, currentY + 18);
-    doc.setFontSize(10);
-    doc.setTextColor(147, 197, 253);
-    doc.text("Airline PNR", pageWidth - 70 - margin, currentY + 28);
-    doc.setFontSize(11);
-    doc.setTextColor(255, 255, 255);
-    doc.text(airlinepnr || "N/A", pageWidth - 70 - margin, currentY + 36);
-    currentY += 50;
-
-    // Passenger Information Section
-    doc.setFillColor(241, 245, 249); // bg-slate-50
-    doc.roundedRect(margin, currentY, pageWidth - 2 * margin, 80, 5, 5, 'F');
-    doc.setFillColor(191, 219, 254); // bg-blue-100
-    doc.circle(margin + 10, currentY + 15, 10, 'F');
-    doc.setFontSize(14);
-    doc.setTextColor(15, 23, 42); // text-slate-800
-    doc.text("Passenger Information", margin + 30, currentY + 18);
-    currentY += 25;
-
-    const travelerTable = travelers.map(traveler => [
-      `${traveler?.["common_v52_0:BookingTravelerName"]?.Prefix || ""} ${traveler?.["common_v52_0:BookingTravelerName"]?.First || ""} ${traveler?.["common_v52_0:BookingTravelerName"]?.Last || ""}`,
-      traveler?.["common_v52_0:PhoneNumber"]?.Number || "N/A",
-      traveler?.["common_v52_0:Email"]?.EmailID || "N/A",
-      traveler?.TravelerType || "N/A"
-    ]);
-
-    autoTable(doc, {
-      startY: currentY,
-      head: [["Full Name", "Contact Number", "Email Address", "Passenger Type"]],
-      body: travelerTable,
-      theme: "grid",
-      styles: { fontSize: 8, cellPadding: 2, textColor: [15, 23, 42] },
-      headStyles: { fillColor: [59, 130, 246], textColor: [255, 255, 255], fontSize: 8 },
-      margin: { left: margin + 10, right: margin + 10 },
-      tableWidth: pageWidth - 4 * margin,
-    });
-    currentY = doc.lastAutoTable.finalY + 10;
-
-    // Flight Itinerary Section
-    doc.setFillColor(219, 234, 254); // bg-blue-50
-    doc.roundedRect(margin, currentY, pageWidth - 2 * margin, segments.length * 40 + 20, 5, 5, 'F');
-    doc.setFillColor(224, 231, 255); // bg-indigo-100
-    doc.circle(margin + 10, currentY + 15, 10, 'F');
-    doc.setFontSize(14);
-    doc.setTextColor(15, 23, 42);
-    doc.text("Flight Itinerary", margin + 30, currentY + 18);
-    currentY += 25;
-
-    const itineraryTable = segments.map(segment => [
-      `${segment?.Carrier || "N/A"} ${segment?.FlightNumber || "N/A"} (${segment?.Origin || "N/A"} → ${segment?.Destination || "N/A"})`,
-      getSeatForSegment(segment?.Key, recordData[locatorCode]?.freeSeats, recordData[locatorCode]?.optionalServices),
-    ]);
-
-    autoTable(doc, {
-      startY: currentY,
-      head: [["Flight", "Seat"]],
-      body: itineraryTable,
-      theme: "grid",
-      styles: { fontSize: 8, cellPadding: 2, textColor: [15, 23, 42] },
-      headStyles: { fillColor: [59, 130, 246], textColor: [255, 255, 255], fontSize: 8 },
-      margin: { left: margin + 10, right: margin + 10 },
-      tableWidth: pageWidth - 4 * margin,
-    });
-    currentY = doc.lastAutoTable.finalY + 10;
-
-    // Flight Schedule Section
-    doc.setFillColor(241, 245, 249); // bg-white
-    doc.roundedRect(margin, currentY, pageWidth - 2 * margin, segments.length * 20 + 30, 5, 5, 'F');
-    doc.setFillColor(167, 243, 208); // bg-emerald-100
-    doc.circle(margin + 10, currentY + 15, 10, 'F');
-    doc.setFontSize(14);
-    doc.setTextColor(15, 23, 42);
-    doc.text("Flight Schedule", margin + 30, currentY + 18);
-    currentY += 25;
-
-    const scheduleTable = segments.map(segment => [
-      `${segment?.Carrier || "N/A"} ${segment?.FlightNumber || "N/A"}`,
-      segment?.DepartureTime ? new Date(segment.DepartureTime).toLocaleString() : "N/A",
-      segment?.ArrivalTime ? new Date(segment.ArrivalTime).toLocaleString() : "N/A",
-      `${segment?.TravelTime || "N/A"} min`,
-      segment?.CabinClass || "N/A",
-    ]);
-
-    autoTable(doc, {
-      startY: currentY,
-      head: [["Flight", "Departure", "Arrival", "Duration", "Class"]],
-      body: scheduleTable,
-      theme: "grid",
-      styles: { fontSize: 7, cellPadding: 2, textColor: [15, 23, 42] },
-      headStyles: { fillColor: [59, 130, 246], textColor: [255, 255, 255], fontSize: 7 },
-      margin: { left: margin + 10, right: margin + 10 },
-      tableWidth: pageWidth - 4 * margin,
-    });
-    currentY = doc.lastAutoTable.finalY + 10;
-
-    // Pricing Details Section
-    doc.setFillColor(204, 251, 241); // bg-emerald-50
-    doc.roundedRect(margin, currentY, pageWidth - 2 * margin, 60, 5, 5, 'F');
-    doc.setFillColor(167, 243, 208); // bg-emerald-100
-    doc.circle(margin + 10, currentY + 15, 10, 'F');
-    doc.setFontSize(14);
-    doc.setTextColor(15, 23, 42);
-    doc.text("Pricing Details", margin + 30, currentY + 18);
-    currentY += 25;
-
-    let totalBase = 0;
-    let totalTaxes = 0;
-    let totalAmount = 0;
-    airReservations.forEach(reservation => {
-      const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"]) ? reservation["air:AirPricingInfo"] : [reservation["air:AirPricingInfo"]];
-      pricingInfos.forEach(pricing => {
-        totalBase += parseFloat(pricing?.BasePrice?.replace("INR", "") || 0);
-        totalTaxes += parseFloat(pricing?.Taxes?.replace("INR", "") || 0);
-        totalAmount += parseFloat(pricing?.TotalPrice?.replace("INR", "") || 0);
-      });
-    });
-
-    const pricingTable = [
-      ["Base Price", `INR${totalBase.toFixed(2)}`],
-      ["Taxes & Fees", `INR${totalTaxes.toFixed(2)}`],
-      ["Total Amount", `INR${totalAmount.toFixed(2)}`]
-    ];
-
-    autoTable(doc, {
-      startY: currentY,
-      head: [["Description", "Amount"]],
-      body: pricingTable,
-      theme: "grid",
-      styles: { fontSize: 8, cellPadding: 2, textColor: [15, 23, 42] },
-      headStyles: { fillColor: [16, 185, 129], textColor: [255, 255, 255], fontSize: 8 },
-      margin: { left: margin + 10, right: margin + 10 },
-      tableWidth: pageWidth - 4 * margin,
-    });
-    currentY = doc.lastAutoTable.finalY + 10;
-
-    // Additional Services Section (Conditional)
-    if (optionalServices.length > 0) {
-      doc.setFillColor(241, 245, 249); // bg-white
-      doc.roundedRect(margin, currentY, pageWidth - 2 * margin, optionalServices.length * 20 + 30, 5, 5, 'F');
-      doc.setFillColor(221, 214, 254); // bg-purple-100
-      doc.circle(margin + 10, currentY + 15, 10, 'F');
-      doc.setFontSize(14);
-      doc.setTextColor(15, 23, 42);
-      doc.text("Additional Services", margin + 30, currentY + 18);
-      currentY += 25;
-
-      const servicesTable = optionalServices.map(service => [
-        service?.["common_v52_0:ServiceInfo"]?.["common_v52_0:Description"] || "N/A",
-        service?.TotalPrice || "N/A"
-      ]);
-      servicesTable.push(["Total Services", optionalServiceTotal?.TotalPrice || "N/A"]);
-
-      autoTable(doc, {
-        startY: currentY,
-        head: [["Service", "Price"]],
-        body: servicesTable,
-        theme: "grid",
-        styles: { fontSize: 7, cellPadding: 2, textColor: [15, 23, 42] },
-        headStyles: { fillColor: [59, 130, 246], textColor: [255, 255, 255], fontSize: 7 },
-        margin: { left: margin + 10, right: margin + 10 },
-        tableWidth: pageWidth - 4 * margin,
-      });
-    }
-
-    // Save the PDF
-    doc.save(`pnr_confirmation_${locatorCode || "unknown"}.pdf`);
-  };
-
-  const handlePrintTicket = () => {
-    window.print()
-  }
-
-  const handleShareItinerary = async (travelers, segments, locatorCode) => {
-    const passengersText = travelers.map(traveler => {
-      return `Passenger: ${traveler?.["common_v52_0:BookingTravelerName"]?.Prefix || ""} ${traveler?.["common_v52_0:BookingTravelerName"]?.First || ""} ${traveler?.["common_v52_0:BookingTravelerName"]?.Last || ""}\nContact: ${traveler?.["common_v52_0:PhoneNumber"]?.Number || "N/A"}\nEmail: ${traveler?.["common_v52_0:Email"]?.EmailID || "N/A"}`
-    }).join("\n\n");
-
-    const itineraryText = segments
-      .map(
-        segment =>
-          `Flight: ${segment?.Carrier || "N/A"} ${segment?.FlightNumber || "N/A"} (${segment?.Origin || "N/A"} → ${segment?.Destination || "N/A"})\nDeparture: ${
-            segment?.DepartureTime ? new Date(segment.DepartureTime).toLocaleString() : "N/A"
-          }\nArrival: ${
-            segment?.ArrivalTime ? new Date(segment.ArrivalTime).toLocaleString() : "N/A"
-          }\nSeat: ${getSeatForSegment(segment?.Key, recordData[locatorCode]?.freeSeats, recordData[locatorCode]?.optionalServices)}`
-      )
-      .join("\n\n")
-
-    const corporateInfoText = `Corporate Staff: ${bookingContext?.cooperateInfo?.name || "N/A"}\nCorporate Email: ${bookingContext?.cooperateInfo?.email || "N/A"}\nProduction: ${bookingContext?.productionInfo?.productionName || "N/A"}\nProject: ${bookingContext?.project?.name || "N/A"}`
-
-    const shareText = `PNR Confirmation\nPNR: ${locatorCode || "N/A"}\n${corporateInfoText}\n${passengersText}\n${itineraryText}\nTotal Price: N/A`
-
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: "PNR Confirmation",
-          text: shareText
-        })
-      } catch (error) {
-        console.error("Error sharing itinerary:", error)
-      }
-    } else {
-      navigator.clipboard.writeText(shareText)
-      setSuccessMessage("PNR details copied to clipboard!")
-      setTimeout(() => setSuccessMessage(""), 3000)
-    }
-  }
-
-  const handleAirCancelTicketingReq = async (locatorCode) => {
-    if (recordData[locatorCode]?.isCancelled) return
-    setRecordData(prev => ({
-      ...prev,
-      [locatorCode]: { ...prev[locatorCode], isCancelling: true }
-    }))
-
-    try {
-      const requestData = {
-        universalLocatorCode: locatorCode,
-        traceId: traceId
-      }
-      
-      console.log("Request data ",requestData)
-      const response = await AirCancelTicketingReq(requestData)
-      setRecordData(prev => ({
-        ...prev,
-        [locatorCode]: { ...prev[locatorCode], isCancelled: true, isCancelling: false }
-      }))
-      setSuccessMessage(`PNR ${locatorCode} cancelled successfully!`)
-      setTimeout(() => setSuccessMessage(""), 3000)
-    } catch (error) {
-      console.error("Error cancelling PNR:", error)
-      const isAlreadyCancelled =
-        error?.response?.status === 400 &&
-        error?.response?.data?.error?.includes(`Universal Record ${locatorCode} has already been cancelled`)
-      if (isAlreadyCancelled) {
-        setRecordData(prev => ({
-          ...prev,
-          [locatorCode]: { ...prev[locatorCode], isCancelled: true, isCancelling: false }
-        }))
-        setSuccessMessage(`PNR ${locatorCode} was already cancelled.`)
-      } else {
-        setSuccessMessage(`Failed to cancel PNR ${locatorCode}. Please try again.`)
-      }
-      setTimeout(() => setSuccessMessage(""), 3000)
-    }
-  }
-
-  const getAirlineLogo = (carrier) => {
-    return `https://pics.avs.io/al_square/120/120/${carrier}.png`
-  }
-
-  const handleAirTicketing = async (locatorCode) => {
-    setIsGenerating(prev => ({ ...prev, [locatorCode]: true }))
-
-    try {
-      const requestData = {
-        locatorCode: locatorCode,
-        traceId: traceId
-      }
-
-      console.log("Air ticketing request:", requestData)
-
-      const response = await AirTicketingReq(requestData)
-      console.log("Air ticketing response:", response)
-
-      const airEtrs = response?.data?.AirTicketingRsp?.["air:ETR"]
-      const etrs = Array.isArray(airEtrs) ? airEtrs : airEtrs ? [airEtrs] : []
-
-      if (etrs.length === 0) {
-        console.warn("No ETRs found in response for locator:", locatorCode)
-        setSuccessMessage(`No tickets found for PNR ${locatorCode}.`)
-        setTimeout(() => setSuccessMessage(""), 3000)
-        return
-      }
-
-      const allTickets = []
-
-      for (const etr of etrs) {
-        const tickets = Array.isArray(etr?.["air:Ticket"])
-          ? etr["air:Ticket"]
-          : etr?.["air:Ticket"]
-            ? [etr["air:Ticket"]]
-            : []
-
-        if (tickets.length === 0) {
-          console.warn("No tickets found in ETR:", etr)
-          continue
-        }
-
-        for (const ticket of tickets) {
-          if (ticket?.TicketNumber) {
-            allTickets.push(ticket.TicketNumber)
-          } else {
-            console.warn("Invalid ticket structure or missing TicketNumber:", ticket)
-          }
-        }
-      }
-
-      if (allTickets.length > 0) {
-        setTickets(prev => ({ ...prev, [locatorCode]: allTickets }))
-        setSuccessMessage(`Air ticketing completed for PNR ${locatorCode}! Ticket numbers: ${allTickets.join(", ")}`)
-      } else {
-        setSuccessMessage(`No valid tickets found for PNR ${locatorCode}.`)
-      }
-      setTimeout(() => setSuccessMessage(""), 3000)
-    } catch (error) {
-      console.error("Error in air ticketing:", error)
-      setSuccessMessage(`Air ticketing failed for PNR ${locatorCode}: ${error.message || "Unknown error"}`)
-      setTimeout(() => setSuccessMessage(""), 3000)
-    } finally {
-      setIsGenerating(prev => ({ ...prev, [locatorCode]: false }))
-    }
-  }
-
-  const handleMarkupChange = (locatorCode, category, value) => {
-    // Remove non-numeric characters except decimal point
-    const cleanValue = value.replace(/[^0-9.]/g, '')
-    // Ensure only one decimal point
-    const parts = cleanValue.split('.')
-    const formattedValue = parts.length > 1 ? `${parts[0]}.${parts.slice(1).join('')}` : cleanValue
-    
-    // Convert to number and validate
-    const numValue = Number.parseFloat(formattedValue) || 0
-    
-    setMarkupData(prev => ({
-      ...prev,
-      [locatorCode]: {
-        ...prev[locatorCode] || {},
-        [category]: numValue
-      }
-    }))
-  }
-
-  const handleSaveMarkup = async (locatorCode) => {
-    setIsLoading(true)
-    try {
-      const data = recordData[locatorCode]
-      const bookingTravelers = data.bookingTravelers
-      const optionalServices = data.optionalServices
-      const airReservations = data.airReservations
-      let allAssigned = true
-
-      bookingTravelers.forEach(traveler => {
-        const category = `flight_${traveler.Key}`
-        const pricingInfo = airReservations.reduce((found, res) => {
-          const pricingInfos = Array.isArray(res["air:AirPricingInfo"]) ? res["air:AirPricingInfo"] : [res["air:AirPricingInfo"]];
-          return found || pricingInfos.find(p => p?.["air:PassengerType"]?.Code === traveler.TravelerType)
-        }, null)
-        const base = parseFloat(pricingInfo?.TotalPrice.replace("INR", "") || 0)
-        const sell = markupData[locatorCode]?.[category] ?? base
-        if (sell < base) {
-          allAssigned = false
-          setError(`Sell price for ${traveler["common_v52_0:BookingTravelerName"]?.First || ""} ${traveler["common_v52_0:BookingTravelerName"]?.Last || ""} must be at least ₹${base.toLocaleString()}`)
-        }
-      })
-
-      optionalServices.forEach(service => {
-        const category = `optional_${service.Key}`
-        const base = parseFloat(service.TotalPrice.replace("INR", "") || 0)
-        const sell = markupData[locatorCode]?.[category] ?? base
-        if (sell < base) {
-          allAssigned = false
-          setError(`Sell price for ${service["common_v52_0:ServiceInfo"]?.["common_v52_0:Description"] || "Additional Service"} must be at least ₹${base.toLocaleString()}`)
-        }
-      })
-
-      if (!allAssigned) {
-        setTimeout(() => setError(""), 5000)
-        return
-      }
-
-      console.log("Saving markup data:", markupData[locatorCode])
-      setSuccessMessage("Markup saved successfully!")
-      setIsMarkupSaved(prev => ({ ...prev, [locatorCode]: true }))
-      setTimeout(() => setSuccessMessage(""), 3000)
-    } catch (err) {
-      setError("Failed to save markup")
-      setTimeout(() => setError(""), 5000)
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  // Format price for display
-  const formatPrice = (price) => {
-    if (typeof price === "string") {
-      return Number.parseFloat(price.replace(/[^\d.]/g, "") || 0).toLocaleString()
-    }
-    return Number.parseFloat(price || 0).toLocaleString()
-  }
-
-  const MarkupInput = ({ label, category, baseAmount, icon: Icon, locatorCode }) => {
-    const [inputError, setInputError] = useState("")
-    
-    const handleInputChange = (e) => {
-      const value = e.target.value
-      const numValue = Number.parseFloat(value.replace(/[^0-9.]/g, "")) || 0
-      
-      if (numValue < baseAmount) {
-        setInputError(`Sell price must be at least ₹${baseAmount.toLocaleString()}`)
-      } else {
-        setInputError("")
-      }
-      
-      handleMarkupChange(locatorCode, category, value)
-    }
-
-    return (
-      <div className="bg-white rounded-lg p-4 border border-gray-200">
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center">
-            <Icon className="w-5 h-5 text-blue-600 mr-2" />
-            <span className="font-medium text-gray-800">{label}</span>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">Purchase Price</label>
-            <div className="px-3 py-2 bg-blue-50 border border-blue-200 rounded-md text-sm font-medium text-blue-700">
-              ₹{baseAmount.toLocaleString()}
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">Sell Price</label>
-            <div className="relative">
-              <input
-                type="number"
-                min={baseAmount}
-                step="0.01"
-                value={markupData[locatorCode]?.[category] ?? ''}
-                placeholder={baseAmount.toLocaleString()}
-                onChange={handleInputChange}
-                className={`w-full px-3 py-2 border ${inputError ? 'border-red-500' : 'border-gray-300'} rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500`}
-              />
-              {inputError && (
-                <div className="absolute -bottom-6 text-xs text-red-500">{inputError}</div>
-              )}
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">Urbane Charges</label>
-            <div className="px-3 py-2 bg-green-50 border border-green-200 rounded-md text-sm font-medium text-green-700">
-              ₹{calculateMarkup(baseAmount, markupData[locatorCode]?.[category] ?? baseAmount).toLocaleString()}
-            </div>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 pt-16 print:bg-white">
-      {successMessage && (
-        <div className="fixed top-4 right-4 bg-emerald-500 text-white px-6 py-3 rounded-xl shadow-lg animate-fade-in z-50 flex items-center gap-2">
-          <CheckCircle2 className="w-5 h-5" />
-          {successMessage}
-        </div>
-      )}
-      {error && (
-        <div className="fixed top-4 right-4 bg-red-500 text-white px-6 py-3 rounded-xl shadow-lg animate-fade-in z-50 flex items-center gap-2">
-          <AlertTriangle className="w-5 h-5" />
-          {error}
-        </div>
-      )}
-
-      <div className="container mx-auto px-4 py-8">
-        <div className="max-w-6xl mx-auto">
-          <div className="text-center mb-12">
-            <div className="inline-flex items-center justify-center w-20 h-20 bg-emerald-100 rounded-full mb-6">
-              <CheckCircle2 className="w-12 h-12 text-emerald-600" />
-            </div>
-            <h1 className="text-4xl md:text-5xl font-bold text-slate-800 mb-4">Booking Confirmed!</h1>
-            <p className="text-xl text-slate-600 max-w-2xl mx-auto">
-              Your flight reservation has been successfully processed.
-              {universalRecords.reduce((acc, record) => acc + (recordData[record?.LocatorCode]?.bookingTravelers?.length || 0), 0)} traveler(s) confirmed.
-            </p>
-          </div>
-
-          {universalRecords.map((record, recordIndex) => {
-            const locatorCode = record?.LocatorCode
-            const data = recordData[locatorCode] || {}
-            const { airReservations = [], bookingTravelers = [], airlinepnr = "N/A", formOfPayment = null, optionalServices = [], optionalServiceTotal = null, isCancelled = false, isCancelling = false } = data
-            const gdspnr = record?.["universal:ProviderReservationInfo"]?.LocatorCode || "N/A"
-            const segments = airReservations.reduce((acc, reservation) => {
-              const reservationSegments = Array.isArray(reservation?.["air:AirSegment"])
-                ? reservation["air:AirSegment"]
-                : reservation?.["air:AirSegment"]
-                  ? [reservation["air:AirSegment"]]
-                  : []
-              return [...acc, ...reservationSegments]
-            }, [])
-            const airReservationLocatorCode = airReservations[0]?.LocatorCode || ''
-
-            return (
-              <div
-                key={recordIndex}
-                className="bg-white rounded-3xl shadow-xl mb-8 overflow-hidden border border-slate-200 print:shadow-none print:border-none print:mb-4"
-              >
-                <div className="bg-gradient-to-r from-blue-600 to-indigo-700 p-8 text-white">
-                  <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                    <div className="flex items-center gap-4">
-                      <img src={urbaneLogo || "/placeholder.svg"} alt="Urbane Logo" className="h-12 w-auto" />
-                      <div>
-                        <h2 className="text-2xl font-bold">Flight Confirmation</h2>
-                        <p className="text-blue-100">Booking Reference</p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <div className="bg-white/10 backdrop-blur-sm rounded-xl p-4">
-                        <p className="text-sm text-blue-100 mb-1">GDS PNR</p>
-                        <p className="text-xl font-bold">{gdspnr}</p>
-                        <p className="text-sm text-blue-100 mb-1 mt-2">Airline PNR</p>
-                        <p className="text-lg font-semibold">{airlinepnr}</p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="p-8 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl border border-blue-100">
-                  <div className="flex items-center gap-3 mb-6">
-                    <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
-                      <Building className="w-5 h-5 text-blue-600" />
-                    </div>
-                    <h3 className="text-2xl font-bold text-slate-800">Corporate & Project Information</h3>
-                  </div>
-                  <div className="grid md:grid-cols-2 gap-6">
-                    <div className="space-y-4">
-                      <div className="flex items-center gap-3">
-                        <User className="w-5 h-5 text-slate-500" />
-                        <div>
-                          <p className="text-sm text-slate-500">Corporate Staff</p>
-                          <p className="font-semibold text-slate-800">{bookingContext?.cooperateInfo?.name || "N/A"}</p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <Mail className="w-5 h-5 text-slate-500" />
-                        <div>
-                          <p className="text-sm text-slate-500">Corporate Email</p>
-                          <p className="font-semibold text-slate-800">{bookingContext?.cooperateInfo?.email || "N/A"}</p>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="space-y-4">
-                      <div className="flex items-center gap-3">
-                        <Building className="w-5 h-5 text-slate-500" />
-                        <div>
-                          <p className="text-sm text-slate-500">Production</p>
-                          <p className="font-semibold text-slate-800">{bookingContext?.productionInfo?.productionName || "N/A"}</p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <Briefcase className="w-5 h-5 text-slate-500" />
-                        <div>
-                          <p className="text-sm text-slate-500">Project</p>
-                          <p className="font-semibold text-slate-800">{bookingContext?.project?.name || "N/A"}</p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {tickets[locatorCode]?.length > 0 && (
-                  <div className="bg-gradient-to-r from-blue-300 to-indigo-400 text-white px-8 py-2">
-                    <div className="flex flex-col justify-between items-end">
-                      <div className="flex items-center">
-                        <div>
-                          <h2 className="text-2xl font-bold">Ticket Number</h2>
-                          {tickets[locatorCode].map((ticket, index) => (
-                            <p key={index} className="text-blue-100">
-                              {ticket}
-                            </p>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                <div className="p-8 space-y-8">
-                  <div className="space-y-6">
-                    {bookingTravelers.map((traveler, travelerIndex) => {
-                      const travelerType = traveler?.TravelerType || "ADT"
-                      const pricingInfo = airReservations.reduce((found, reservation) => {
-                        const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"])
-                          ? reservation["air:AirPricingInfo"]
-                          : reservation?.["air:AirPricingInfo"]
-                            ? [reservation["air:AirPricingInfo"]]
-                            : []
-                        return found || pricingInfos.find(p => p?.["air:PassengerType"]?.Code === travelerType)
-                      }, null)
-                      const basePrice = parseFloat(pricingInfo?.BasePrice?.replace("INR", "") || 0)
-                      const taxes = parseFloat(pricingInfo?.Taxes?.replace("INR", "") || 0)
-                      const totalPrice = parseFloat(pricingInfo?.TotalPrice?.replace("INR", "") || 0)
-                      const flightCategory = `flight_${traveler.Key}`
-                      const flightSell = markupData[locatorCode]?.[flightCategory] ?? totalPrice
-
-                      return (
-                        <div key={travelerIndex} className="bg-slate-50 rounded-2xl p-6">
-                          <div className="flex items-center gap-3 mb-6">
-                            <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
-                              <User className="w-5 h-5 text-blue-600" />
-                            </div>
-                            <h3 className="text-2xl font-bold text-slate-800">Passenger Information</h3>
-                          </div>
-
-                          <div className="grid md:grid-cols-2 gap-6">
-                            <div className="space-y-4">
-                              <div className="flex items-center gap-3">
-                                <User className="w-5 h-5 text-slate-500" />
-                                <div>
-                                  <p className="text-sm text-slate-500">Full Name</p>
-                                  <p className="font-semibold text-slate-800">
-                                    {traveler?.["common_v52_0:BookingTravelerName"]?.Prefix || ""}{" "}
-                                    {traveler?.["common_v52_0:BookingTravelerName"]?.First || ""}{" "}
-                                    {traveler?.["common_v52_0:BookingTravelerName"]?.Last || ""}
-                                  </p>
-                                </div>
-                              </div>
-
-                              <div className="flex items-center gap-3">
-                                <Phone className="w-5 h-5 text-slate-500" />
-                                <div>
-                                  <p className="text-sm text-slate-500">Contact Number</p>
-                                  <p className="font-semibold text-slate-800">
-                                    {traveler?.["common_v52_0:PhoneNumber"]?.Number || "N/A"}
-                                  </p>
-                                </div>
-                              </div>
-                            </div>
-
-                            <div className="space-y-4">
-                              <div className="flex items-center gap-3">
-                                <Mail className="w-5 h-5 text-slate-500" />
-                                <div>
-                                  <p className="text-sm text-slate-500">Email Address</p>
-                                  <p className="font-semibold text-slate-800">
-                                    {traveler?.["common_v52_0:Email"]?.EmailID || "N/A"}
-                                  </p>
-                                </div>
-                              </div>
-
-                              <div className="flex items-center gap-3">
-                                <CreditCard className="w-5 h-5 text-slate-500" />
-                                <div>
-                                  <p className="text-sm text-slate-500">Passenger Type</p>
-                                  <p className="font-semibold text-slate-800">{traveler?.TravelerType || "N/A"}</p>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="mt-8 bg-gradient-to-r from-emerald-50 to-teal-50 rounded-2xl p-6 border border-emerald-200">
-                            <div className="flex items-center gap-3 mb-6">
-                              <div className="w-10 h-10 bg-emerald-100 rounded-full flex items-center justify-center">
-                                <CreditCard className="w-5 h-5 text-emerald-600" />
-                              </div>
-                              <h3 className="text-2xl font-bold text-slate-800">Pricing Details</h3>
-                            </div>
-                            <div className="grid md:grid-cols-4 gap-6">
-                              <div className="bg-white rounded-xl p-4 border border-emerald-200">
-                                <p className="text-sm text-slate-500 mb-1">Base Price</p>
-                                <p className="text-xl font-bold text-slate-800">
-                                  INR{basePrice.toFixed(2)}
-                                </p>
-                              </div>
-                              <div className="bg-white rounded-xl p-4 border border-emerald-200">
-                                <p className="text-sm text-slate-500 mb-1">Taxes & Fees</p>
-                                <p className="text-xl font-bold text-slate-800">
-                                  INR{taxes.toFixed(2)}
-                                </p>
-                              </div>
-                              <div className="bg-white rounded-xl p-4 border border-emerald-200">
-                                <p className="text-sm text-slate-500 mb-1">Total Purchase</p>
-                                <p className="text-2xl font-bold text-emerald-600">
-                                  INR{totalPrice.toFixed(2)}
-                                </p>
-                              </div>
-                              <div className="bg-white rounded-xl p-4 border border-emerald-200">
-                                <p className="text-sm text-slate-500 mb-1">Total Sell</p>
-                                <p className="text-2xl font-bold text-emerald-600">
-                                  INR{flightSell.toFixed(2)}
-                                </p>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  <div className="bg-gradient-to-br from-purple-50 to-indigo-50 rounded-xl p-6 border border-purple-100">
-                    <h3 className="text-xl font-semibold text-gray-800 flex items-center mb-6">
-                      <div className="bg-purple-500 p-2 rounded-full mr-3">
-                        <Plus className="w-5 h-5 text-white" />
-                      </div>
-                      Add Charges
-                    </h3>
-
-                    <div className="space-y-4">
-                      {bookingTravelers.map((traveler, travelerIndex) => {
-                        const travelerType = traveler?.TravelerType || "ADT"
-                        const pricingInfo = airReservations.reduce((found, reservation) => {
-                          const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"])
-                            ? reservation["air:AirPricingInfo"]
-                            : reservation?.["air:AirPricingInfo"]
-                              ? [reservation["air:AirPricingInfo"]]
-                              : []
-                          return found || pricingInfos.find(p => p?.["air:PassengerType"]?.Code === travelerType)
-                        }, null)
-                        const baseAmount = parseFloat(pricingInfo?.TotalPrice?.replace("INR", "") || 0)
-                        const category = `flight_${traveler.Key}`
-                        const label = `Flight Price for ${traveler["common_v52_0:BookingTravelerName"]?.First || ""} ${traveler["common_v52_0:BookingTravelerName"]?.Last || ""}`
-
-                        return (
-                          <MarkupInput
-                            key={category}
-                            label={label}
-                            category={category}
-                            baseAmount={baseAmount}
-                            icon={Plane}
-                            locatorCode={locatorCode}
-                          />
-                        )
-                      })}
-
-                      {optionalServices.map((service, idx) => {
-                        const baseAmount = parseFloat(service.TotalPrice?.replace("INR", "") || 0)
-                        const label = service["common_v52_0:ServiceInfo"]?.["common_v52_0:Description"] || "Additional Service"
-                        const category = `optional_${service.Key || idx}` // Use Key if available, else index
-
-                        return (
-                          <MarkupInput
-                            key={category}
-                            label={label}
-                            category={category}
-                            baseAmount={baseAmount}
-                            icon={Gift}
-                            locatorCode={locatorCode}
-                          />
-                        )
-                      })}
-                    </div>
-
-                    <button
-                      onClick={() => handleSaveMarkup(locatorCode)}
-                      disabled={isLoading}
-                      className="w-full mt-4 bg-purple-600 hover:bg-purple-700 disabled:bg-purple-400 text-white font-medium py-3 rounded-lg transition duration-300 flex items-center justify-center"
-                    >
-                      <Save className="w-4 h-4 mr-2" />
-                      {isLoading ? "Saving..." : "Save Markup Settings"}
-                    </button>
-                  </div>
-
-                  <div className="bg-gradient-to-br from-yellow-50 to-amber-50 rounded-xl p-4 border border-yellow-200">
-                    <h3 className="font-semibold text-amber-800 flex items-center mb-3">
-                      <Award className="w-5 h-5 text-amber-600 mr-2" />
-                      Price Breakdown
-                    </h3>
-
-                    <div className="space-y-2">
-                      {bookingTravelers.map((traveler, travelerIndex) => {
-                        const travelerType = traveler?.TravelerType || "ADT"
-                        const pricingInfo = airReservations.reduce((found, reservation) => {
-                          const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"])
-                            ? reservation["air:AirPricingInfo"]
-                            : reservation?.["air:AirPricingInfo"]
-                              ? [reservation["air:AirPricingInfo"]]
-                              : []
-                          return found || pricingInfos.find(p => p?.["air:PassengerType"]?.Code === travelerType)
-                        }, null)
-                        const base = parseFloat(pricingInfo?.TotalPrice?.replace("INR", "") || 0)
-                        const category = `flight_${traveler.Key}`
-                        const sell = markupData[locatorCode]?.[category] ?? base
-                        const markupAmount = calculateMarkup(base, sell)
-                        const label = `Flight Markup for ${traveler["common_v52_0:BookingTravelerName"]?.First || ""} ${traveler["common_v52_0:BookingTravelerName"]?.Last || ""}`
-
-                        if (markupAmount > 0) {
-                          return (
-                            <div key={travelerIndex} className="flex justify-between items-center text-sm">
-                              <span className="text-amber-700">{label}</span>
-                              <span className="font-semibold text-amber-800">₹{formatPrice(markupAmount)}</span>
-                            </div>
-                          )
-                        }
-                        return null
-                      })}
-
-                      {optionalServices.map((service, idx) => {
-                        const base = parseFloat(service.TotalPrice?.replace("INR", "") || 0)
-                        const label = service["common_v52_0:ServiceInfo"]?.["common_v52_0:Description"] || "Additional Service"
-                        const category = `optional_${service.Key || idx}`
-                        const sell = markupData[locatorCode]?.[category] ?? base
-                        const markupAmount = calculateMarkup(base, sell)
-
-                        if (markupAmount > 0) {
-                          return (
-                            <div key={idx} className="flex justify-between items-center text-sm">
-                              <span className="text-amber-700">{label} Markup</span>
-                              <span className="font-semibold text-amber-800">₹{formatPrice(markupAmount)}</span>
-                            </div>
-                          )
-                        }
-                        return null
-                      })}
-
-                      <div className="border-t border-amber-200 pt-2 mt-2">
-                        <div className="flex justify-between items-center">
-                          <span className="font-semibold text-amber-800">Total Markup</span>
-                          <span className="font-bold text-amber-900">₹{formatPrice(bookingTravelers.reduce((sum, traveler) => {
-                            const travelerType = traveler?.TravelerType || "ADT"
-                            const pricingInfo = airReservations.reduce((found, reservation) => {
-                              const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"])
-                                ? reservation["air:AirPricingInfo"]
-                                : reservation?.["air:AirPricingInfo"]
-                                  ? [reservation["air:AirPricingInfo"]]
-                                  : []
-                              return found || pricingInfos.find(p => p?.["air:PassengerType"]?.Code === travelerType)
-                            }, null)
-                            const base = parseFloat(pricingInfo?.TotalPrice?.replace("INR", "") || 0)
-                            const category = `flight_${traveler.Key}`
-                            const sell = markupData[locatorCode]?.[category] ?? base
-                            return sum + calculateMarkup(base, sell)
-                          }, 0) + optionalServices.reduce((sum, service) => {
-                            const base = parseFloat(service.TotalPrice?.replace("INR", "") || 0)
-                            const category = `optional_${service.Key || optionalServices.indexOf(service)}`
-                            const sell = markupData[locatorCode]?.[category] ?? base
-                            return sum + calculateMarkup(base, sell)
-                          }, 0))}</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="bg-gradient-to-r from-orange-50 to-red-50 rounded-xl p-4 border-2 border-orange-200">
-                    <div className="space-y-2">
-                      <div className="flex justify-between items-center">
-                        <div className="text-lg font-semibold text-gray-700">Subtotal (Purchase)</div>
-                        <div className="text-xl font-semibold text-gray-800">₹{formatPrice(bookingTravelers.reduce((sum, traveler) => {
-                          const travelerType = traveler?.TravelerType || "ADT"
-                          const pricingInfo = airReservations.reduce((found, reservation) => {
-                            const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"])
-                              ? reservation["air:AirPricingInfo"]
-                              : reservation?.["air:AirPricingInfo"]
-                                ? [reservation["air:AirPricingInfo"]]
-                                : []
-                            return found || pricingInfos.find(p => p?.["air:PassengerType"]?.Code === travelerType)
-                          }, null)
-                          return sum + parseFloat(pricingInfo?.TotalPrice?.replace("INR", "") || 0)
-                        }, 0) + optionalServices.reduce((sum, service) => sum + parseFloat(service.TotalPrice?.replace("INR", "") || 0), 0))}</div>
-                      </div>
-
-                      <div className="flex justify-between items-center">
-                        <div className="text-lg font-semibold text-amber-700">Total Markup</div>
-                        <div className="text-xl font-semibold text-amber-800">₹{formatPrice(bookingTravelers.reduce((sum, traveler) => {
-                          const travelerType = traveler?.TravelerType || "ADT"
-                          const pricingInfo = airReservations.reduce((found, reservation) => {
-                            const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"])
-                              ? reservation["air:AirPricingInfo"]
-                              : reservation?.["air:AirPricingInfo"]
-                                ? [reservation["air:AirPricingInfo"]]
-                                : []
-                            return found || pricingInfos.find(p => p?.["air:PassengerType"]?.Code === travelerType)
-                          }, null)
-                          const base = parseFloat(pricingInfo?.TotalPrice?.replace("INR", "") || 0)
-                          const category = `flight_${traveler.Key}`
-                          const sell = markupData[locatorCode]?.[category] ?? base
-                          return sum + calculateMarkup(base, sell)
-                        }, 0) + optionalServices.reduce((sum, service) => {
-                          const base = parseFloat(service.TotalPrice?.replace("INR", "") || 0)
-                          const category = `optional_${service.Key || optionalServices.indexOf(service)}`
-                          const sell = markupData[locatorCode]?.[category] ?? base
-                          return sum + calculateMarkup(base, sell)
-                        }, 0))}</div>
-                      </div>
-
-                      <div className="border-t border-orange-200 pt-2">
-                        <div className="flex justify-between items-center">
-                          <div className="font-bold text-xl text-gray-800">Final Total (Sell)</div>
-                          <div className="text-3xl font-bold text-orange-600">₹{formatPrice(bookingTravelers.reduce((sum, traveler) => {
-                            const travelerType = traveler?.TravelerType || "ADT"
-                            const pricingInfo = airReservations.reduce((found, reservation) => {
-                              const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"])
-                                ? reservation["air:AirPricingInfo"]
-                                : reservation?.["air:AirPricingInfo"]
-                                  ? [reservation["air:AirPricingInfo"]]
-                                  : []
-                              return found || pricingInfos.find(p => p?.["air:PassengerType"]?.Code === travelerType)
-                            }, null)
-                            const base = parseFloat(pricingInfo?.TotalPrice?.replace("INR", "") || 0)
-                            const category = `flight_${traveler.Key}`
-                            const sell = markupData[locatorCode]?.[category] ?? base
-                            return sum + sell
-                          }, 0) + optionalServices.reduce((sum, service) => {
-                            const category = `optional_${service.Key || optionalServices.indexOf(service)}`
-                            const sell = markupData[locatorCode]?.[category] ?? parseFloat(service.TotalPrice?.replace("INR", "") || 0)
-                            return sum + sell
-                          }, 0))}</div>
-                        </div>
-                      </div>
-                    </div>                                
-                  </div>                           
-
-                  <div>
-                    <div className="flex items-center gap-3 mb-6">
-                      <div className="w-10 h-10 bg-indigo-100 rounded-full flex items-center justify-center">
-                        <Plane className="w-5 h-5 text-indigo-600" />
-                      </div>
-                      <h3 className="text-2xl font-bold text-slate-800">Flight Itinerary</h3>
-                    </div>
-
-                    <div className="space-y-4">
-                      {segments.map((segment, segIndex) => (
-                        <div
-                          key={segIndex}
-                          className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-6 border border-blue-100"
-                        >
-                          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                            <div className="flex items-center gap-4">
-                              <div className="w-12 h-12 bg-white rounded-full flex items-center justify-center border-2 border-blue-200 overflow-hidden">
-                                <img
-                                  src={
-                                    getAirlineLogo(segment?.Carrier) ||
-                                    "/placeholder.svg?height=40&width=40&text=" + (segment?.Carrier || "AL")
-                                  }
-                                  alt={`${segment?.Carrier}`}
-                                  className="object-contain"
-                                  onError={(e) => {
-                                    e.target.src =
-                                      "/placeholder.svg?height=40&width=40&text=" + (segment?.Carrier || "AL")
-                                  }}
-                                />
-                              </div>
-                              <div>
-                                <p className="text-lg font-bold text-slate-800">
-                                  {segment?.Carrier || "N/A"} {segment?.FlightNumber || "N/A"}
-                                </p>
-                                <p className="text-slate-600">
-                                  {segment?.Origin || "N/A"} → {segment?.Destination || "N/A"}
-                                </p>
-                              </div>
-                            </div>
-
-                            <div className="bg-white rounded-lg px-4 py-2 border border-blue-200">
-                              <p className="text-sm text-slate-500">Seat</p>
-                              <p className="font-semibold text-slate-800">
-                                {getSeatForSegment(segment?.Key, data.freeSeats, data.optionalServices)}
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="flex items-center gap-3 mb-6">
-                      <div className="w-10 h-10 bg-emerald-100 rounded-full flex items-center justify-center">
-                        <Clock className="w-5 h-5 text-emerald-600" />
-                      </div>
-                      <h3 className="text-2xl font-bold text-slate-800">Flight Schedule</h3>
-                    </div>
-
-                    <div className="overflow-x-auto">
-                      <table className="w-full bg-white rounded-xl border border-slate-200">
-                        <thead className="bg-slate-50">
-                          <tr>
-                            <th className="px-6 py-4 text-left text-sm font-semibold text-slate-700">Flight</th>
-                            <th className="px-6 py-4 text-left text-sm font-semibold text-slate-700">Departure</th>
-                            <th className="px-6 py-4 text-left text-sm font-semibold text-slate-700">Arrival</th>
-                            <th className="px-6 py-4 text-left text-sm font-semibold text-slate-700">Duration</th>
-                            <th className="px-6 py-4 text-left text-sm font-semibold text-slate-700">Class</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-200">
-                          {segments.map((segment, segIndex) => (
-                            <tr key={segIndex} className="hover:bg-slate-50">
-                              <td className="px-6 py-4">
-                                <div className="font-semibold text-slate-800">
-                                  {segment?.Carrier || "N/A"} {segment?.FlightNumber || "N/A"}
-                                </div>
-                              </td>
-                              <td className="px-6 py-4 text-slate-600">
-                                {segment?.DepartureTime ? new Date(segment.DepartureTime).toLocaleString() : "N/A"}
-                              </td>
-                              <td className="px-6 py-4 text-slate-600">
-                                {segment?.ArrivalTime ? new Date(segment.ArrivalTime).toLocaleString() : "N/A"}
-                              </td>
-                              <td className="px-6 py-4 text-slate-600">{segment?.TravelTime || "N/A"} min</td>
-                              <td className="px-6 py-4">
-                                <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-blue-100 text-blue-800">
-                                  {segment?.CabinClass || "N/A"}
-                                </span>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-
-                  {optionalServices.length > 0 && (
-                    <div>
-                      <div className="flex items-center gap-3 mb-6">
-                        <div className="w-10 h-10 bg-purple-100 rounded-full flex items-center justify-center">
-                          <CreditCard className="w-5 h-5 text-purple-600" />
-                        </div>
-                        <h3 className="text-2xl font-bold text-slate-800">Additional Services</h3>
-                      </div>
-
-                      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-                        <table className="w-full">
-                          <thead className="bg-slate-50">
-                            <tr>
-                              <th className="px-6 py-4 text-left text-sm font-semibold text-slate-700">Service</th>
-                              <th className="px-6 py-4 text-right text-sm font-semibold text-slate-700">Purchase Price</th>
-                              <th className="px-6 py-4 text-right text-sm font-semibold text-slate-700">Sell Price</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-200">
-                            {optionalServices.map((service, idx) => {
-                              const base = parseFloat(service.TotalPrice?.replace("INR", "") || 0)
-                              const category = `optional_${service.Key || idx}`
-                              const sell = markupData[locatorCode]?.[category] ?? base
-                              return (
-                                <tr key={idx} className="hover:bg-slate-50">
-                                  <td className="px-6 py-4 text-slate-800">
-                                    {service?.["common_v52_0:ServiceInfo"]?.["common_v52_0:Description"] || "N/A"}
-                                  </td>
-                                  <td className="px-6 py-4 text-right font-semibold text-slate-800">
-                                    {service?.TotalPrice || "N/A"}
-                                  </td>
-                                  <td className="px-6 py-4 text-right font-semibold text-slate-800">
-                                    INR{sell.toFixed(2)}
-                                  </td>
-                                </tr>
-                              )
-                            })}
-                            <tr className="bg-slate-50 font-semibold">
-                              <td className="px-6 py-4 text-slate-800">Total Services</td>
-                              <td className="px-6 py-4 text-right text-slate-800">
-                                {optionalServiceTotal?.TotalPrice || "N/A"}
-                              </td>
-                              <td className="px-6 py-4 text-right text-slate-800">
-                                INR{optionalServices.reduce((sum, service) => {
-                                  const category = `optional_${service.Key || optionalServices.indexOf(service)}`
-                                  const sell = markupData[locatorCode]?.[category] ?? parseFloat(service.TotalPrice?.replace("INR", "") || 0)
-                                  return sum + sell
-                                }, 0).toFixed(2)}
-                              </td>
-                            </tr>
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                <div className="bg-slate-50 p-6 print:hidden">
-                  <div className="flex flex-wrap gap-4 justify-center">
-                    <button
-                      onClick={() => generateFlightInvoicePDF(recordData, locatorCode, bookingTravelers, segments, gdspnr, airlinepnr, airReservations, optionalServices, optionalServiceTotal)}
-                      disabled={!isMarkupSaved[locatorCode]}
-                      className={`flex items-center gap-2 px-6 py-3 text-white rounded-xl transition-all duration-200 transform hover:scale-105 shadow-lg hover:shadow-xl ${!isMarkupSaved[locatorCode] ? "bg-slate-400 cursor-not-allowed" : "bg-blue-600 hover:bg-blue-700"}`}
-                    >
-                      <Download className="w-5 h-5" />
-                      Download PDF
-                    </button>
-
-                    <button
-                      onClick={handlePrintTicket}
-                      disabled={!isMarkupSaved[locatorCode]}
-                      className={`flex items-center gap-2 px-6 py-3 text-white rounded-xl transition-all duration-200 transform hover:scale-105 shadow-lg hover:shadow-xl ${!isMarkupSaved[locatorCode] ? "bg-slate-400 cursor-not-allowed" : "bg-slate-600 hover:bg-slate-700"}`}
-                    >
-                      <Printer className="w-5 h-5" />
-                      Print Ticket
-                    </button>
-
-                    <button
-                      onClick={() => handleShareItinerary(bookingTravelers, segments, locatorCode)}
-                      disabled={!isMarkupSaved[locatorCode]}
-                      className={`flex items-center gap-2 px-6 py-3 text-white rounded-xl transition-all duration-200 transform hover:scale-105 shadow-lg hover:shadow-xl ${!isMarkupSaved[locatorCode] ? "bg-slate-400 cursor-not-allowed" : "bg-emerald-600 hover:bg-emerald-700"}`}
-                    >
-                      <Share2 className="w-5 h-5" />
-                      Share Details
-                    </button>
-
-                    <button
-                      onClick={() => handleAirTicketing(locatorCode)}
-                      disabled={isGenerating[locatorCode] || !isMarkupSaved[locatorCode]}
-                      className={`flex items-center gap-2 px-6 py-3 text-white rounded-xl transition-all duration-200 transform hover:scale-105 shadow-lg hover:shadow-xl ${
-                        isGenerating[locatorCode] || !isMarkupSaved[locatorCode] ? "bg-slate-400 cursor-not-allowed" : "bg-purple-600 hover:bg-purple-700"
-                      }`}
-                    >
-                      {isGenerating[locatorCode] ? (
-                        <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                      ) : (
-                        <Plane className="w-5 h-5" />
-                      )}
-                      {isGenerating[locatorCode] ? "Generating..." : "Generate Ticket"}
-                    </button>
-
-                    <div className="relative group">
-                      <button
-                        onClick={() => handleAirCancelTicketingReq(locatorCode)}
-                        disabled={isCancelled || isCancelling || !isMarkupSaved[locatorCode]}
-                        className={`flex items-center gap-2 px-6 py-3 text-white rounded-xl transition-all duration-200 transform hover:scale-105 shadow-lg hover:shadow-xl ${
-                          isCancelled || isCancelling || !isMarkupSaved[locatorCode] ? "bg-slate-400 cursor-not-allowed" : "bg-red-600 hover:bg-red-700"
-                        }`}
-                      >
-                        {isCancelling ? (
-                          <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                        ) : (
-                          <XCircle className="w-5 h-5" />
-                        )}
-                        {isCancelling ? "Cancelling..." : "Cancel Booking"}
-                      </button>
-
-                      {isCancelled && (
-                        <div className="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 hidden group-hover:block">
-                          <div className="bg-slate-800 text-white text-sm px-3 py-2 rounded-lg whitespace-nowrap">
-                            Booking already cancelled
-                            <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-slate-800"></div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )
-          })}
-          <div className="text-center mt-12 print:hidden">
-            <Link
-              to="/"
-              className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-700 font-semibold text-lg transition-colors duration-200 group"
-            >
-              <MapPin className="w-5 h-5 group-hover:scale-110 transition-transform duration-200" />
-              Return to Homepage
-            </Link>
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-export default TicketingSuccess
 
 // import { useLocation, Link } from "react-router-dom";
 // import { CheckCircle2, Download, Printer, Share2, XCircle } from "lucide-react";
