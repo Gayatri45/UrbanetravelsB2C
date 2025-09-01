@@ -5,6 +5,7 @@ const verifyToken = require('../middlewares/verifyToken');
 
 router.post('/login', cooperateController.login);
 router.get('/productions', cooperateController.getProductionsByCooperate);
+router.get('/getUrbaneGST', cooperateController.getUrbaneGST);
 router.get('/projects', verifyToken, cooperateController.getProjects);
 router.post('/createProjects', verifyToken, cooperateController.createProjectByCooperate);
 router.put('/projects/:id', verifyToken, cooperateController.updateProjectByCooperate);

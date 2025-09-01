@@ -47,7 +47,7 @@
 
 // module.exports = app;
 
-
+// const multer = require("multer");
 const express = require('express');
 const cors = require('cors');
 const cookieParser = require('cookie-parser');
@@ -57,10 +57,14 @@ const visaRoutes = require('./Visa/Visaapp'); // Consolidated visa routes
 const bodyParser = require("body-parser");
 const CooperateRoutes = require('./routes/CooperateRoutes');
 const fileUpload = require("express-fileupload");
-const path = require("path");
+// const path = require("path");
 const FlightBookingRoute = require('./Flights/routes/FlightBookingRoute')
 const galieoapiroutes = require('./routes/galieoapiroutes');
 const app = express();
+
+const multer = require("multer");
+const path = require("path");
+const fs = require("fs");
 
 // CORS configuration
 app.use(
@@ -71,19 +75,56 @@ app.use(
     allowedHeaders: ['Content-Type', 'Authorization'],
   })
 );
+
+// Make sure ~/Documents/uploads exists
+const uploadPath = path.join(process.env.HOME || process.env.USERPROFILE, "Documents/uploads");
+console.log("uploadPath ",uploadPath)
+if (!fs.existsSync(uploadPath)) {
+  fs.mkdirSync(uploadPath, { recursive: true });
+}
+
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, uploadPath); // Save in Documents/uploads
+  },
+  filename: (req, file, cb) => {
+    cb(null, Date.now() + "_" + file.originalname); // Unique filename
+  },
+});
+
+const upload = multer({ storage });
+
+// Upload route
+app.post("/api/upload", upload.single("image"), (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ success: false, message: "No file uploaded" });
+  }
+  console.log("Path ", req.file)
+  // Return metadata + full local path
+  res.json({
+    success: true,
+    path: req.file.path, // absolute path in Documents/uploads
+    filename: req.file.filename,
+    mimetype: req.file.mimetype,
+    size: req.file.size,
+  });
+});
+
 app.use(express.json({ limit: '50mb' })); // Default limit for non-multipart
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
-app.use(fileUpload({
-  limits: { fileSize: 50 * 1024 * 1024 }, // 50MB limit
-  abortOnLimit: true,
-  createParentPath: true, // Create directories if they don't exist
-}));
+// app.use(fileUpload({
+//   limits: { fileSize: 50 * 1024 * 1024 }, // 50MB limit
+//   abortOnLimit: true,
+//   createParentPath: true, // Create directories if they don't exist
+// }));
 app.use(cookieParser());
 
 // Serve static files
-app.use('/upload', express.static(path.join(__dirname, 'upload')));
-app.use('/public', express.static(path.join(__dirname, 'public')));
+// app.use('/upload', express.static(path.join(__dirname, 'upload')));
+// app.use('/public', express.static(path.join(__dirname, 'public')));
+// // ✅ correct (plural, matches multer destination)
+// app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // Routes
 app.use('/api/agents', agentRoutes);
@@ -92,6 +133,35 @@ app.use('/api', galieoapiroutes);
 app.use('/api', FlightBookingRoute);
 app.use('/api', hotelRoutes); // Hotel routes
 app.use('/api', visaRoutes); 
+
+
+// ✅ Keep multer config
+// const storage = multer.diskStorage({
+//   destination: (req, file, cb) => {
+//     cb(null, "uploads/"); // make sure 'uploads' exists
+//   },
+//   filename: (req, file, cb) => {
+//     cb(null, Date.now() + path.extname(file.originalname));
+//   },
+// });
+
+// const upload = multer({ storage });
+
+// app.post("/api/upload", upload.single("image"), (req, res) => {
+//   if (!req.file) {
+//     return res.status(400).json({ success: false, message: "No file uploaded" });
+//   }
+
+//   res.json({
+//     success: true,
+//     file: {
+//       filename: req.file.filename,
+//       mimetype: req.file.mimetype,
+//       size: req.file.size,
+//       path: `/uploads/${req.file.filename}`,
+//     },
+//   });
+// });
 
 // Health check
 app.get('/health', (req, res) => res.status(200).json({ status: 'OK' }));

@@ -2,7 +2,7 @@ const { DataTypes } = require('sequelize');
 const { agentsequelize } = require('../config/agentdb');
 const { FlightBooking } = require('./FlightBooking');
 const { Agents } = require('./Agents');
-const { Cooperate } = require('./Cooperate');
+const { Cooperate, Staff } = require('./Cooperate');
 
 const SSRs = agentsequelize.define('SSR', {
   ssrsId: {
@@ -29,15 +29,15 @@ const SSRs = agentsequelize.define('SSR', {
     type: DataTypes.STRING,
     allowNull: true,
   },
-  corporateId: {
+  staffId: {
     type: DataTypes.INTEGER,
     allowNull: true,
-    references: { model: Cooperate, key: 'id' },
+    references: { model: Staff, key: 'StaffId' },
   },
-  corporateUniqueKey: {
+  staffUniqueKey: {
     type: DataTypes.STRING,
     allowNull: true,
-  }, 
+  },  
   Key: {
     type: DataTypes.STRING(255),
     allowNull: false,

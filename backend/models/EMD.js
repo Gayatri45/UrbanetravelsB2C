@@ -3,7 +3,7 @@ const { agentsequelize } = require('../config/agentdb');
 const { FlightBooking } = require('./FlightBooking');
 const OptionalService = require('./OptionalService');
 const { Agents } = require('./Agents');
-const { Cooperate } = require('./Cooperate');
+const { Cooperate, Staff } = require('./Cooperate');
 
 const EMD = agentsequelize.define('EMD', {
   emdId: {
@@ -31,15 +31,15 @@ const EMD = agentsequelize.define('EMD', {
     type: DataTypes.STRING,
     allowNull: true,
   },
-  corporateId: {
+  staffId: {
     type: DataTypes.INTEGER,
     allowNull: true,
-    references: { model: Cooperate, key: 'id' },
+    references: { model: Staff, key: 'StaffId' },
   },
-  corporateUniqueKey: {
+  staffUniqueKey: {
     type: DataTypes.STRING,
     allowNull: true,
-  },
+  }, 
   // === New Fields ===
   AssociatedItem: { type: DataTypes.STRING, allowNull: true },
   Booking: { type: DataTypes.STRING, allowNull: true },

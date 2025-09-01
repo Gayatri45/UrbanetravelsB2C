@@ -125,20 +125,20 @@ const PrivateRoute = ({ children }) => {
         setIsAuthenticated(false);
         localStorage.removeItem("userRole");
         localStorage.removeItem("agentInfo");
-        localStorage.removeItem("cooperateInfo");
+        localStorage.removeItem("staffInfo");
         navigate("/"); // Default to agent login as fallback
         return;
       }
 
-      if (role === "agent" || role === "cooperate") {
+      if (role === "agent" || role === "staff") {
         setIsAuthenticated(true);
       } else {
         setIsAuthenticated(false);
         localStorage.removeItem("userRole");
         localStorage.removeItem("agentInfo");
-        localStorage.removeItem("cooperateInfo");
+        localStorage.removeItem("staffInfo");
         // Redirect based on role (or default to agent login if role is invalid)
-        navigate(role === "cooperate" ? "/cooperate" : "/agents");
+        navigate(role === "staff" ? "/cooperate" : "/agents");
       }
     };
 

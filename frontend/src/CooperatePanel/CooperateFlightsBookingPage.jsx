@@ -21,27 +21,27 @@ const CooperateFlightsBookingPage = () => {
   const navigate = useNavigate()
 
   useEffect(() => {
-    const cooperate = JSON.parse(localStorage.getItem("cooperateInfo") || "{}")
+    const staff = JSON.parse(localStorage.getItem("staffInfo") || "{}")
 
-    if (!cooperate?.id || !cooperate?.cooperateUniqueKey) {
-      navigate("/cooperate", { replace: true })
+    if (!staff?.staffId || !staff?.staffUniqueKey) {
+      navigate("/cooperate/login", { replace: true })
       return
     }
-    fetchSearchRequests(cooperate.id)
+    fetchSearchRequests(staff.staffId)
   }, [navigate])
 
-  const fetchSearchRequests = async (cooperateId) => {
+  const fetchSearchRequests = async (staffId) => {
     setLoading(true)
     setError(null)
     try {
-      const cooperate = JSON.parse(localStorage.getItem("cooperateInfo") || "{}")
-      const cooperateUniqueKey = cooperate?.cooperateUniqueKey
+      const staff = JSON.parse(localStorage.getItem("staffInfo") || "{}")
+      const staffUniqueKey = staff?.staffUniqueKey
 
-      if (!cooperateUniqueKey || !cooperateId) {
+      if (!staffUniqueKey || !staffId) {
         throw new Error("Authentication details missing")
       }
 
-      const response = await axios.get(`http://192.168.1.55:3000/api/bookings/cooperate/${cooperateId}`, {
+      const response = await axios.get(`http://192.168.1.55:3000/api/bookings/staff/${staffId}`, {
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${localStorage.getItem("accessToken") || ""}`,
@@ -94,9 +94,9 @@ const CooperateFlightsBookingPage = () => {
       return
     }
     try {
-      const cooperate = JSON.parse(localStorage.getItem("cooperateInfo") || "{}")
+      const staff = JSON.parse(localStorage.getItem("staffInfo") || "{}")
       const response = await axios.post(
-        `${API_URL}/api/bookings/cooperate/${cooperate.id}/download-csv`,
+        `${API_URL}/api/bookings/cooperate/${staff.staffId}/download-csv`,
         { searchRequestIds: selectedLogs },
         {
           headers: { "Content-Type": "application/json" },
@@ -107,7 +107,7 @@ const CooperateFlightsBookingPage = () => {
       const url = window.URL.createObjectURL(new Blob([response.data]))
       const link = document.createElement("a")
       link.href = url
-      link.setAttribute("download", `bookings_cooperate_${cooperate.id}_${Date.now()}.csv`)
+      link.setAttribute("download", `bookings_cooperate_${staff.staffId}_${Date.now()}.csv`)
       document.body.appendChild(link)
       link.click()
       document.body.removeChild(link)
@@ -130,9 +130,9 @@ const CooperateFlightsBookingPage = () => {
       return
     }
     try {
-      const cooperate = JSON.parse(localStorage.getItem("cooperateInfo") || "{}")
+      const staff = JSON.parse(localStorage.getItem("staffInfo") || "{}")
       await axios.post(
-        `${API_URL}/api/bookings/cooperate/${cooperate.id}/send-csv-email`,
+        `${API_URL}/api/bookings/cooperate/${staff.staffId}/send-csv-email`,
         { searchRequestIds: selectedLogs, email },
         {
           headers: { "Content-Type": "application/json" },
@@ -149,8 +149,8 @@ const CooperateFlightsBookingPage = () => {
     }
   }
 
-  if (!localStorage.getItem("cooperateInfo")) {
-    return <Navigate to="/cooperate" replace />
+  if (!localStorage.getItem("staffInfo")) {
+    return <Navigate to="/cooperate/login" replace />
   }
 
   return (

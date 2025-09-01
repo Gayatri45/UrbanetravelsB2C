@@ -2118,11 +2118,11 @@ function formatEmailForCTCE(email) {
 
 router.post("/saveSearchRequest", async (req, res) => {
   try {
-    const { agentInfo, corporateInfo, ...requestData } = req.body;
+    const { agentInfo, staffInfo, ...requestData } = req.body;
 
     // Basic validation for requester identity
-    if (!agentInfo && !corporateInfo) {
-      return res.status(400).json({ error: "Missing agentInfo or corporateInfo" });
+    if (!agentInfo && !staffInfo) {
+      return res.status(400).json({ error: "Missing agentInfo or staffInfo" });
     }
 
     if (agentInfo) {
@@ -2131,8 +2131,8 @@ router.post("/saveSearchRequest", async (req, res) => {
       }
     }
 
-    if (corporateInfo) {
-      if (!corporateInfo.corporateId || !corporateInfo.cooperateUniqueKey || !corporateInfo.email) {
+    if (staffInfo) {
+      if (!staffInfo.staffId || !staffInfo.staffUniqueKey || !staffInfo.email) {
         return res.status(400).json({ error: "Incomplete corporateInfo data" });
       }
     }
@@ -2158,8 +2158,8 @@ router.post("/saveSearchRequest", async (req, res) => {
       agentId: agentInfo?.agentId || null,
       agentUniqueKey: agentInfo?.agentUniqueKey || null,
       orgName: agentInfo?.orgName || null,
-      corporateId: corporateInfo?.corporateId || null,
-      corporateUniqueKey: corporateInfo?.cooperateUniqueKey || null,
+      staffId: staffInfo?.staffId || null,
+      staffUniqueKey: staffInfo?.staffUniqueKey || null,
 
       adults: search.adults,
       children: search.children,
@@ -3656,20 +3656,20 @@ router.post('/create-reservation', async (req, res) => {
 router.post('/saveCreateReservation', async (req, res) => {
     const t = await agentsequelize.transaction({ isolationLevel: Sequelize.Transaction.ISOLATION_LEVELS.READ_COMMITTED });
     try {
-      const { agentInfo, corporateInfo, ...requestData } = req.body;
+      const { agentInfo, staffInfo, ...requestData } = req.body;
       const searchId = requestData?.searchId;
       const AirCreateReservationRsp = requestData?.AirCreateReservationRsp;
 
       // 1. Validate requester (must be either Agent or Corporate)
-      if (!agentInfo && !corporateInfo) {
-        return res.status(400).json({ error: 'Missing agentInfo or corporateInfo in request' });
+      if (!agentInfo && !staffInfo) {
+        return res.status(400).json({ error: 'Missing agentInfo or staffInfo in request' });
       }
       // Basic validation
       let requester = {
         agentId: null,
         agentUniqueKey: null,
-        corporateId: null,
-        corporateUniqueKey: null,
+        staffId: null,
+        staffUniqueKey: null,
         orgName: null,
         email: null
       };
@@ -3690,12 +3690,12 @@ router.post('/saveCreateReservation', async (req, res) => {
           agentUniqueKey: agent.agentUniqueKey,
           orgName: agent.orgName
         };
-      } else if (corporateInfo) {
+      } else if (staffInfo) {
         requester = {
           ...requester,
-          corporateId: corporateInfo.corporateId,
-          corporateUniqueKey: corporateInfo.cooperateUniqueKey,
-          email: corporateInfo.email,
+          staffId: staffInfo.staffId,
+          staffUniqueKey: staffInfo.staffUniqueKey,
+          email: staffInfo.email,
           orgName: "URBANE TRAVELS LLP"
         };
       }
@@ -4421,11 +4421,11 @@ router.post('/saveCreateReservation', async (req, res) => {
 
 router.post('/updateSearchRequest', async (req, res) => {
   try {
-    const { agentInfo, corporateInfo, searchId, flightBookingIds, locatorCodes, airlineLocatorCodes, gdsLocatorCodes} = req.body;
+    const { agentInfo, staffInfo, searchId, flightBookingIds, locatorCodes, airlineLocatorCodes, gdsLocatorCodes} = req.body;
 
     // Basic validation for requester identity
-    if (!agentInfo && !corporateInfo) {
-      return res.status(400).json({ error: "Missing agentInfo or corporateInfo" });
+    if (!agentInfo && !staffInfo) {
+      return res.status(400).json({ error: "Missing agentInfo or staffInfo" });
     }
 
     if (agentInfo) {
@@ -4434,9 +4434,9 @@ router.post('/updateSearchRequest', async (req, res) => {
       }
     }
 
-    if (corporateInfo) {
-      if (!corporateInfo.corporateId || !corporateInfo.cooperateUniqueKey || !corporateInfo.email) {
-        return res.status(400).json({ error: "Incomplete corporateInfo data" });
+    if (staffInfo) {
+      if (!staffInfo.staffId || !staffInfo.staffUniqueKey || !staffInfo.email) {
+        return res.status(400).json({ error: "Incomplete staffInfo data" });
       }
     }
 
@@ -4477,28 +4477,28 @@ router.post('/updateSearchRequest', async (req, res) => {
 router.post('/updateCreateReservation', async (req, res) => {
   const t = await agentsequelize.transaction({ isolationLevel: Sequelize.Transaction.ISOLATION_LEVELS.READ_COMMITTED });
   try {
-    const { agentInfo, corporateInfo, ...requestData } = req.body;
+    const { agentInfo, staffInfo, ...requestData } = req.body;
     const searchId = requestData?.searchId;
     // const AirCreateReservationRsp = requestData?.AirCreateReservationRsp;
     const retriveReqData = requestData?.retrivaldetails;
     // 1. Validate requester (must be either Agent or Corporate)
-    if (!agentInfo && !corporateInfo) {
+    if (!agentInfo && !staffInfo) {
       return res.status(400).json({ error: 'Missing agentInfo or corporateInfo in request' });
     }
     // Basic validation
     let requester = {
       agentId: null,
       agentUniqueKey: null,
-      corporateId: null,
-      corporateUniqueKey: null,
+      staffId: null,
+      staffUniqueKey: null,
       orgName: null,
       email: null
     };
     let request = {
       agentId: null,
       agentUniqueKey: null,
-      corporateId: null,
-      corporateUniqueKey: null
+      staffId: null,
+      staffUniqueKey: null
     };
 
     if (agentInfo) {
@@ -4522,18 +4522,18 @@ router.post('/updateCreateReservation', async (req, res) => {
         agentId: agent.agentId,
         agentUniqueKey: agent.agentUniqueKey,
       }
-    } else if (corporateInfo) {
+    } else if (staffInfo) {
       requester = {
         ...requester,
-        corporateId: corporateInfo.corporateId,
-        corporateUniqueKey: corporateInfo.cooperateUniqueKey,
-        email: corporateInfo.email,
+        staffId: staffInfo.staffId,
+        staffUniqueKey: staffInfo.staffUniqueKey,
+        email: staffInfo.email,
         orgName: "URBANE TRAVELS LLP"
       };
       request = {
         ...request,
-        corporateId: corporateInfo.corporateId,
-        corporateUniqueKey: corporateInfo.cooperateUniqueKey,
+        staffId: staffInfo.staffId,
+        staffUniqueKey: staffInfo.staffUniqueKey,
       }
     }
     try {
@@ -5504,15 +5504,15 @@ router.post('/saveCorporateSellPrice', async (req, res) => {
         return res.status(400).json({ error: "Incomplete agentInfo data" });
       }
     }
-    if (bookingContext?.cooperateInfo) {
+    if (bookingContext?.staffInfo) {
       if (
-        !bookingContext?.cooperateInfo.id ||
-        !bookingContext?.cooperateInfo.cooperateUniqueKey 
+        !bookingContext?.staffInfo.staffId ||
+        !bookingContext?.staffInfo.staffUniqueKey 
       ) {
         return res.status(400).json({ error: "Incomplete corporateInfo data" });
       }
     }
-    console.log("BookingContext:", bookingContext?.cooperateInfo);
+    console.log("BookingContext:", bookingContext?.staffInfo);
     console.log("Flights:", flights);
     console.log("Optionals:", optionals);
     console.log("respCreateReservation:", respCreateReservation);
@@ -5520,8 +5520,8 @@ router.post('/saveCorporateSellPrice', async (req, res) => {
     let request = {
       agentId: null,
       agentUniqueKey: null,
-      corporateId: null,
-      corporateUniqueKey: null,
+      staffId: null,
+      staffUniqueKey: null,
     };
     // ---- Agent Flow ----
     if (bookingContext?.agentInfo) {
@@ -5543,11 +5543,11 @@ router.post('/saveCorporateSellPrice', async (req, res) => {
     }
 
     // ---- Corporate Flow ----
-    if (bookingContext?.cooperateInfo) {
+    if (bookingContext?.staffInfo) {
       request = {
         ...request,
-        corporateId: bookingContext.cooperateInfo.id,
-        corporateUniqueKey: bookingContext.cooperateInfo.cooperateUniqueKey,
+        staffId: bookingContext.staffInfo.staffId,
+        staffUniqueKey: bookingContext.staffInfo.staffUniqueKey,
       };
 
       const production = bookingContext?.productionInfo;
@@ -5610,32 +5610,32 @@ router.post('/saveCorporateSellPrice', async (req, res) => {
                   })
                 );
                 
-                if(!optionals.length){
-                const optionalService = await OptionalServices.findOne({
-                  where: { flightBookingId: fb.flightBookingId, optionalServicesId: fb?.OptionalServicesId, ...request },
-                  transaction: t,
-                });
+                if(optionals){
+                  const optionalService = await OptionalServices.findOne({
+                    where: { flightBookingId: fb.flightBookingId, optionalServicesId: fb?.OptionalServicesId, ...request },
+                    transaction: t,
+                  });
 
-                const optServices = await OptionalService?.findAll({     
-                  where: { flightBookingId: fb.flightBookingId, optionalServicesId: optionalService?.optionalServicesId, ...request },
-                  transaction: t,
-                });
-                
-                await Promise.all(
-                  optServices.map(async (opt) => {
-                    const matchedOptionalServices = optionals.find(
-                      (f) => f.id === opt.Key
-                    );
-                    if (matchedOptionalServices) {
-                      await opt.update(
-                        { // update relevant fields from matchedFlight
-                          SellPrice: matchedOptionalServices.value,
-                        },
-                        { transaction: t }
+                  const optServices = await OptionalService?.findAll({     
+                    where: { flightBookingId: fb.flightBookingId, optionalServicesId: optionalService?.optionalServicesId, ...request },
+                    transaction: t,
+                  });
+                  
+                  await Promise.all(
+                    optServices.map(async (opt) => {
+                      const matchedOptionalServices = optionals.find(
+                        (f) => f.id === opt.Key
                       );
-                    }
-                  })
-                );     
+                      if (matchedOptionalServices) {
+                        await opt.update(
+                          { // update relevant fields from matchedFlight
+                            SellPrice: matchedOptionalServices.value,
+                          },
+                          { transaction: t }
+                        );
+                      }
+                    })
+                  );     
                 }
               })
             );

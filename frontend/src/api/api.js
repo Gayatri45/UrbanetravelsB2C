@@ -358,7 +358,7 @@ export const retriveRecords = async (searchParams) => {
 export const saveRequestLogId = async (requestData) => {
   // Fetch agent or corporate staff info
   const agentInfo = JSON.parse(localStorage.getItem("agentInfo") || "null");
-  const cooperateInfo = JSON.parse(localStorage.getItem("cooperateInfo") || "null");
+  const staffInfo = JSON.parse(localStorage.getItem("staffInfo") || "null");
 
   // Validate requestData
   if (!requestData) {
@@ -379,16 +379,16 @@ export const saveRequestLogId = async (requestData) => {
       agentUniqueKey: agentInfo.agentUniqueKey,
       orgName: agentInfo.orgName,
     };
-  } else if (cooperateInfo) {
-    if (!cooperateInfo.id || !cooperateInfo.cooperateUniqueKey || !cooperateInfo.email) {
-      console.error("Missing Corporate Staff data in localStorage:", cooperateInfo);
+  } else if (staffInfo) {
+    if (!staffInfo.staffId || !staffInfo.staffUniqueKey || !staffInfo.email) {
+      console.error("Missing Corporate Staff data in localStorage:", staffInfo);
       throw new Error("Corporate data is incomplete in localStorage");
     }
 
-    updatedRequestData.corporateInfo = {
-      corporateId: cooperateInfo.id,
-      cooperateUniqueKey: cooperateInfo.cooperateUniqueKey,
-      email: cooperateInfo.email,
+    updatedRequestData.staffInfo = {
+      staffId: staffInfo.staffId,
+      staffUniqueKey: staffInfo.staffUniqueKey,
+      email: staffInfo.email,
     };
   } else {
     throw new Error("Neither agentInfo nor cooperateInfo found in localStorage");
@@ -409,13 +409,13 @@ export const saveRequestLogId = async (requestData) => {
 export const createReservation = async (requestData) => {
   // Fetch stored data
   const agentInfo = JSON.parse(localStorage.getItem("agentInfo") || "null");
-  const corporateInfo = JSON.parse(localStorage.getItem("cooperateInfo") || "null");
+  const staffInfo = JSON.parse(localStorage.getItem("staffInfo") || "null");
   const flights = JSON.parse(sessionStorage.getItem("flightSearchData") || "null");
   const searchParams = flights?.searchParams;
 
   // Validate requester identity
-  if (!agentInfo && !corporateInfo) {
-    throw new Error("Missing agentInfo or corporateInfo in localStorage");
+  if (!agentInfo && !staffInfo) {
+    throw new Error("Missing agentInfo or staffInfo in localStorage");
   }
 
   if (agentInfo) {
@@ -425,9 +425,9 @@ export const createReservation = async (requestData) => {
     }
   }
 
-  if (corporateInfo) {
-    if (!corporateInfo.id || !corporateInfo.cooperateUniqueKey || !corporateInfo.email) {
-      console.error("Missing Corporate Staff data in localStorage:", corporateInfo);
+  if (staffInfo) {
+    if (!staffInfo.staffId || !staffInfo.staffUniqueKey || !staffInfo.email) {
+      console.error("Missing Corporate Staff data in localStorage:", staffInfo);
       throw new Error("Corporate data is incomplete in localStorage");
     }
   }
@@ -450,10 +450,10 @@ export const createReservation = async (requestData) => {
           },
         }
       : {
-          corporateInfo: {
-            corporateId: corporateInfo.id,
-            cooperateUniqueKey: corporateInfo.cooperateUniqueKey,
-            email: corporateInfo.email,
+          staffInfo: {
+            staffId: staffInfo.staffId,
+            staffUniqueKey: staffInfo.staffUniqueKey,
+            email: staffInfo.email,
           },
         }),
     searchParams,
@@ -480,10 +480,10 @@ export const createReservation = async (requestData) => {
 export const saveCreateReservation = async (requestData) => {
   // Fetch stored data
   const agentInfo = JSON.parse(localStorage.getItem("agentInfo") || "null");
-  const corporateInfo = JSON.parse(localStorage.getItem("cooperateInfo") || "null");
+  const staffInfo = JSON.parse(localStorage.getItem("staffInfo") || "null");
 
   // Validate requester identity
-  if (!agentInfo && !corporateInfo) {
+  if (!agentInfo && !staffInfo) {
     throw new Error("Missing agentInfo or corporateInfo in localStorage");
   }
 
@@ -494,9 +494,9 @@ export const saveCreateReservation = async (requestData) => {
     }
   }
 
-  if (corporateInfo) {
-    if (!corporateInfo.id || !corporateInfo.cooperateUniqueKey || !corporateInfo.email) {
-      console.error("❌ Missing Corporate Staff data in localStorage:", corporateInfo);
+  if (staffInfo) {
+    if (!staffInfo.staffId || !staffInfo.staffUniqueKey || !staffInfo.email) {
+      console.error("❌ Missing Corporate Staff data in localStorage:", staffInfo);
       throw new Error("Corporate data is incomplete in localStorage");
     }
   }
@@ -513,10 +513,10 @@ export const saveCreateReservation = async (requestData) => {
           },
         }
       : {
-          corporateInfo: {
-            corporateId: corporateInfo.id,
-            cooperateUniqueKey: corporateInfo.cooperateUniqueKey,
-            email: corporateInfo.email,
+          staffInfo: {
+            staffId: staffInfo.staffId,
+            staffUniqueKey: staffInfo.staffUniqueKey,
+            email: staffInfo.email,
           },
         }),
   };
@@ -543,11 +543,11 @@ export const saveCreateReservation = async (requestData) => {
 export const updateSearchRequest = async (requestData) => {
   // Fetch stored data
   const agentInfo = JSON.parse(localStorage.getItem("agentInfo") || "null");
-  const corporateInfo = JSON.parse(localStorage.getItem("cooperateInfo") || "null");
+  const staffInfo = JSON.parse(localStorage.getItem("staffInfo") || "null");
 
   // Validate requester identity
-  if (!agentInfo && !corporateInfo) {
-    throw new Error("Missing agentInfo or corporateInfo in localStorage");
+  if (!agentInfo && !staffInfo) {
+    throw new Error("Missing agentInfo or staffInfo in localStorage");
   }
 
   if (agentInfo) {
@@ -557,9 +557,9 @@ export const updateSearchRequest = async (requestData) => {
     }
   }
 
-  if (corporateInfo) {
-    if (!corporateInfo.id || !corporateInfo.cooperateUniqueKey || !corporateInfo.email) {
-      console.error("❌ Missing Corporate Staff data in localStorage:", corporateInfo);
+  if (staffInfo) {
+    if (!staffInfo.staffId || !staffInfo.staffUniqueKey || !staffInfo.email) {
+      console.error("❌ Missing Corporate Staff data in localStorage:", staffInfo);
       throw new Error("Corporate data is incomplete in localStorage");
     }
   }
@@ -582,10 +582,10 @@ export const updateSearchRequest = async (requestData) => {
           },
         }
       : {
-          corporateInfo: {
-            corporateId: corporateInfo.id,
-            cooperateUniqueKey: corporateInfo.cooperateUniqueKey,
-            email: corporateInfo.email,
+          staffInfo: {
+            staffId: staffInfo.staffId,
+            staffUniqueKey: staffInfo.staffUniqueKey,
+            email: staffInfo.email,
           },
         }),
   };
@@ -612,11 +612,11 @@ export const updateSearchRequest = async (requestData) => {
 export const updateCreateReservation = async (requestData) => {
   // Fetch stored data
   const agentInfo = JSON.parse(localStorage.getItem("agentInfo") || "null");
-  const corporateInfo = JSON.parse(localStorage.getItem("cooperateInfo") || "null");
+  const staffInfo = JSON.parse(localStorage.getItem("staffInfo") || "null");
 
   // Validate requester identity
-  if (!agentInfo && !corporateInfo) {
-    throw new Error("Missing agentInfo or corporateInfo in localStorage");
+  if (!agentInfo && !staffInfo) {
+    throw new Error("Missing agentInfo or staffInfo in localStorage");
   }
 
   if (agentInfo) {
@@ -626,9 +626,9 @@ export const updateCreateReservation = async (requestData) => {
     }
   }
 
-  if (corporateInfo) {
-    if (!corporateInfo.id || !corporateInfo.cooperateUniqueKey || !corporateInfo.email) {
-      console.error("❌ Missing Corporate Staff data in localStorage:", corporateInfo);
+  if (staffInfo) {
+    if (!staffInfo.staffId || !staffInfo.staffUniqueKey || !staffInfo.email) {
+      console.error("❌ Missing Corporate Staff data in localStorage:", staffInfo);
       throw new Error("Corporate data is incomplete in localStorage");
     }
   }
@@ -645,10 +645,10 @@ export const updateCreateReservation = async (requestData) => {
           },
         }
       : {
-          corporateInfo: {
-            corporateId: corporateInfo.id,
-            cooperateUniqueKey: corporateInfo.cooperateUniqueKey,
-            email: corporateInfo.email,
+          staffInfo: {
+            staffId: staffInfo.staffId,
+            staffUniqueKey: staffInfo.staffUniqueKey,
+            email: staffInfo.email,
           },
         }),
   };
@@ -675,13 +675,13 @@ export const updateCreateReservation = async (requestData) => {
 export const saveCorporateSellPrice = async (requestData) => {
   // Fetch stored data
   const agentInfo = JSON.parse(localStorage.getItem("agentInfo") || "null");
-  const corporateInfo = JSON.parse(localStorage.getItem("cooperateInfo") || "null");
+  const staffInfo = JSON.parse(localStorage.getItem("staffInfo") || "null");
 
   console.log("requestData ", requestData)
 
   // Validate requester identity
-  if (!agentInfo && !corporateInfo) {
-    throw new Error("Missing agentInfo or corporateInfo in localStorage");
+  if (!agentInfo && !staffInfo) {
+    throw new Error("Missing agentInfo or staffInfo in localStorage");
   }
 
   if (agentInfo) {
@@ -691,9 +691,9 @@ export const saveCorporateSellPrice = async (requestData) => {
     }
   }
 
-  if (corporateInfo) {
-    if (!corporateInfo.id || !corporateInfo.cooperateUniqueKey || !corporateInfo.email) {
-      console.error("❌ Missing Corporate Staff data in localStorage:", corporateInfo);
+  if (staffInfo) {
+    if (!staffInfo.staffId || !staffInfo.staffUniqueKey || !staffInfo.email) {
+      console.error("❌ Missing Corporate Staff data in localStorage:", staffInfo);
       throw new Error("Corporate data is incomplete in localStorage");
     }
   }
@@ -711,6 +711,20 @@ export const saveCorporateSellPrice = async (requestData) => {
     console.error(
       "❌ API error in saveCorporateSellPrice:",
       error.response?.data || error.message
+    );
+    throw error;
+  }
+};
+
+export const getUrbaneGST = async () => {
+  try {
+    const response = await axios.get(`${API_URL}/cooperate/getUrbaneGST`
+    );
+    return response.data;
+  } catch (error) {
+    console.error(
+      'API error in searchFlights:',
+      error.response?.data || error.message,
     );
     throw error;
   }

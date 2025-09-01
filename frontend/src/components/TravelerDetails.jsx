@@ -14,8 +14,12 @@ import {
   Calendar,
   Plane,
   Flag,
+  FileText
 } from "lucide-react";
 import CustomDatePicker from "../services/CustomDatePicker";
+import {
+  getUrbaneGST
+} from "../api/api" // Adjust the path as needed
 
 function TravelerDetails({
   travelers,
@@ -73,6 +77,9 @@ function TravelerDetails({
     },
   });
 
+  const [gstModalOpen, setGstModalOpen] = useState(false)
+  const [gstDetails, setGstDetails] = useState(null)
+
   useEffect(() => {
     if (error) {
       setErrors(error);
@@ -87,6 +94,49 @@ function TravelerDetails({
       }
     }
   }, [error]);
+
+  useEffect(() => {
+    const fetchGSTData = async () => {
+      if (useGST) {
+        const bookingContext = JSON.parse(sessionStorage.getItem("bookingContext") || "{}")
+        console.log("Booking Context:", bookingContext)
+        const productionInfo = bookingContext?.productionInfo
+        console.log("Production GST:", productionInfo?.GST)
+        try {
+          const urbaneGST = await getUrbaneGST()
+          console.log("Fetched GST Details:", urbaneGST?.gstDetails)
+          setGstDetails(urbaneGST?.gstDetails)
+        } catch (error) {
+          console.error("Error fetching GST details:", error)
+        }
+      }
+    }
+    fetchGSTData()
+  }, [useGST, getUrbaneGST])
+  
+  const bookingContext = JSON.parse(sessionStorage.getItem("bookingContext") || "{}")
+  const productionGST = bookingContext?.productionInfo?.GST
+  // console.log("gstDetails ", gstDetails);
+
+  const handleImportGST = (gstData) => {
+    const fields = [
+      "gstNumber",
+      "gstCompanyName",
+      "gstAddress",
+      "gstArea",
+      "gstCity",
+      "gstPostalCode",
+      "gstEmail",
+      "gstPhoneNumber",
+    ]
+    fields.forEach((field) => {
+      if (gstData[field]) {
+        const sanitized = field === "gstEmail" ? gstData[field] : sanitizeAlphaNumeric(gstData[field])
+        handleContactInputChange(field, sanitized)
+      }
+    })
+    setGstModalOpen(false)
+  }
 
   const defaultAdult = {
     title: "",
@@ -1023,7 +1073,7 @@ function TravelerDetails({
           )}
         </div>
 
-        {expandedSections.contact && (
+        {/* {expandedSections.contact && (
           <div className="p-6 bg-white">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
@@ -1260,7 +1310,318 @@ function TravelerDetails({
               </div>
             )}
           </div>
-        )}
+        )} */}
+
+      {expandedSections.contact && (
+        <div className="p-6 bg-white rounded-3xl shadow-lg border border-gray-100">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">Email*</label>
+              <input
+                type="email"
+                className={`w-full p-3 border rounded-xl shadow-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all duration-300 ${
+                  errors.contact?.email ? "border-red-500" : "border-gray-300"
+                }`}
+                required
+                value={passengerDetails.contact?.email || ""}
+                onChange={(e) => handleContactInputChange("email", e.target.value)}
+              />
+              <p className="text-sm text-gray-500 mt-1">Ticket details will be sent to this email</p>
+              {errors.contact?.email && (
+                <p className="text-red-500 text-xs mt-1">{errors.contact.email}</p>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">Phone Number*</label>
+              <input
+                type="tel"
+                className={`w-full p-3 border rounded-xl shadow-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all duration-300 ${
+                  errors.contact?.phone ? "border-red-500" : "border-gray-300"
+                }`}
+                required
+                value={passengerDetails.contact?.phone || ""}
+                onChange={(e) => handleContactInputChange("phone", e.target.value)}
+              />
+              <p className="text-sm text-gray-500 mt-1">For important travel updates</p>
+              {errors.contact?.phone && (
+                <p className="text-red-500 text-xs mt-1">{errors.contact.phone}</p>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-5">
+            <div className="flex items-center">
+              <input
+                type="checkbox"
+                id="gst-checkbox"
+                className="w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500"
+                checked={useGST}
+                onChange={() => setUseGST(!useGST)}
+              />
+              <label htmlFor="gst-checkbox" className="ml-2 text-sm font-semibold text-gray-700">
+                Add GST details for this booking
+              </label>
+            </div>
+          </div>
+
+          {useGST && (
+            <div className="mt-4 p-5 bg-gray-50 rounded-2xl border border-gray-200">
+              <div className="flex justify-between items-center mb-4">
+                <h3 className="text-lg font-semibold text-gray-800">GST Details</h3>
+                <button
+                  onClick={() => setGstModalOpen(true)}
+                  className="flex items-center gap-2 px-4 py-2 bg-indigo-50 text-indigo-700 rounded-xl hover:bg-indigo-100 transition-all duration-300 shadow-sm hover:shadow-md font-semibold"
+                >
+                  <FileText className="w-4 h-4" />
+                  Import GST
+                </button>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">GST Number*</label>
+                  <input
+                    type="text"
+                    className={`w-full p-3 border rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 shadow-sm transition-all duration-300 ${
+                      errors.contact?.gstNumber ? "border-red-500" : "border-gray-300"
+                    }`}
+                    required
+                    value={passengerDetails.contact?.gstNumber || ""}
+                    onChange={(e) => handleContactInputChange("gstNumber", e.target.value)}
+                    onKeyUp={(e) => {
+                      const sanitized = sanitizeAlphaNumeric(e.currentTarget.value)
+                      if (sanitized !== e.currentTarget.value) {
+                        e.currentTarget.value = sanitized
+                      }
+                      handleContactInputChange("gstNumber", sanitized)
+                    }}
+                    placeholder="Enter your 15-digit GST number"
+                  />
+                  {errors.contact?.gstNumber && (
+                    <p className="text-red-500 text-xs mt-1">{errors.contact.gstNumber}</p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">Company Name*</label>
+                  <input
+                    type="text"
+                    className={`w-full p-3 border rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 shadow-sm transition-all duration-300 ${
+                      errors.contact?.gstCompanyName ? "border-red-500" : "border-gray-300"
+                    }`}
+                    required
+                    value={passengerDetails.contact?.gstCompanyName || ""}
+                    onChange={(e) => handleContactInputChange("gstCompanyName", e.target.value)}
+                    onKeyUp={(e) => {
+                      const sanitized = sanitizeAlphaNumeric(e.currentTarget.value)
+                      if (sanitized !== e.currentTarget.value) {
+                        e.currentTarget.value = sanitized
+                      }
+                      handleContactInputChange("gstCompanyName", sanitized)
+                    }}
+                    placeholder="Enter company name"
+                  />
+                  {errors.contact?.gstCompanyName && (
+                    <p className="text-red-500 text-xs mt-1">{errors.contact.gstCompanyName}</p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">GST Address*</label>
+                  <input
+                    type="text"
+                    className={`w-full p-3 border rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 shadow-sm transition-all duration-300 ${
+                      errors.contact?.gstAddress ? "border-red-500" : "border-gray-300"
+                    }`}
+                    required
+                    value={passengerDetails.contact?.gstAddress || ""}
+                    onChange={(e) => handleContactInputChange("gstAddress", e.target.value)}
+                    onKeyUp={(e) => {
+                      const sanitized = sanitizeAlphaNumeric(e.currentTarget.value)
+                      if (sanitized !== e.currentTarget.value) {
+                        e.currentTarget.value = sanitized
+                      }
+                      handleContactInputChange("gstAddress", sanitized)
+                    }}
+                    placeholder="Enter GST address"
+                  />
+                  {errors.contact?.gstAddress && (
+                    <p className="text-red-500 text-xs mt-1">{errors.contact.gstAddress}</p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">GST Area/Street*</label>
+                  <input
+                    type="text"
+                    className={`w-full p-3 border rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 shadow-sm transition-all duration-300 ${
+                      errors.contact?.gstArea ? "border-red-500" : "border-gray-300"
+                    }`}
+                    required
+                    value={passengerDetails.contact?.gstArea || ""}
+                    onChange={(e) => handleContactInputChange("gstArea", e.target.value)}
+                    onKeyUp={(e) => {
+                      const sanitized = sanitizeAlphaNumeric(e.currentTarget.value)
+                      if (sanitized !== e.currentTarget.value) {
+                        e.currentTarget.value = sanitized
+                      }
+                      handleContactInputChange("gstArea", sanitized)
+                    }}
+                    placeholder="Enter GST Area/Street"
+                  />
+                  {errors.contact?.gstArea && (
+                    <p className="text-red-500 text-xs mt-1">{errors.contact.gstArea}</p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">GST City*</label>
+                  <input
+                    type="text"
+                    className={`w-full p-3 border rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 shadow-sm transition-all duration-300 ${
+                      errors.contact?.gstCity ? "border-red-500" : "border-gray-300"
+                    }`}
+                    required
+                    value={passengerDetails.contact?.gstCity || ""}
+                    onChange={(e) => handleContactInputChange("gstCity", e.target.value)}
+                    onKeyUp={(e) => {
+                      const sanitized = sanitizeAlphaNumeric(e.currentTarget.value)
+                      if (sanitized !== e.currentTarget.value) {
+                        e.currentTarget.value = sanitized
+                      }
+                      handleContactInputChange("gstCity", sanitized)
+                    }}
+                    placeholder="Enter GST City"
+                  />
+                  {errors.contact?.gstCity && (
+                    <p className="text-red-500 text-xs mt-1">{errors.contact.gstCity}</p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">GST Postal Code*</label>
+                  <input
+                    type="text"
+                    className={`w-full p-3 border rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 shadow-sm transition-all duration-300 ${
+                      errors.contact?.gstPostalCode ? "border-red-500" : "border-gray-300"
+                    }`}
+                    required
+                    value={passengerDetails.contact?.gstPostalCode || ""}
+                    onChange={(e) => handleContactInputChange("gstPostalCode", e.target.value)}
+                    onKeyUp={(e) => {
+                      const sanitized = sanitizeAlphaNumeric(e.currentTarget.value)
+                      if (sanitized !== e.currentTarget.value) {
+                        e.currentTarget.value = sanitized
+                      }
+                      handleContactInputChange("gstPostalCode", sanitized)
+                    }}
+                    placeholder="Enter GST Postal Code"
+                  />
+                  {errors.contact?.gstPostalCode && (
+                    <p className="text-red-500 text-xs mt-1">{errors.contact.gstPostalCode}</p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">GST Email*</label>
+                  <input
+                    type="email"
+                    className={`w-full p-3 border rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 shadow-sm transition-all duration-300 ${
+                      errors.contact?.gstEmail ? "border-red-500" : "border-gray-300"
+                    }`}
+                    required
+                    value={passengerDetails.contact?.gstEmail || ""}
+                    onChange={(e) => handleContactInputChange("gstEmail", e.target.value)}
+                    placeholder="Enter GST email"
+                  />
+                  {errors.contact?.gstEmail && (
+                    <p className="text-red-500 text-xs mt-1">{errors.contact.gstEmail}</p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">GST Phone Number*</label>
+                  <input
+                    type="tel"
+                    className={`w-full p-3 border rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 shadow-sm transition-all duration-300 ${
+                      errors.contact?.gstPhoneNumber ? "border-red-500" : "border-gray-300"
+                    }`}
+                    required
+                    value={passengerDetails.contact?.gstPhoneNumber || ""}
+                    onChange={(e) => handleContactInputChange("gstPhoneNumber", e.target.value)}
+                    onKeyUp={(e) => {
+                      const sanitized = sanitizeAlphaNumeric(e.currentTarget.value)
+                      if (sanitized !== e.currentTarget.value) {
+                        e.currentTarget.value = sanitized
+                      }
+                      handleContactInputChange("gstPhoneNumber", sanitized)
+                    }}
+                    placeholder="Enter GST Phone Number"
+                  />
+                  {errors.contact?.gstPhoneNumber && (
+                    <p className="text-red-500 text-xs mt-1">{errors.contact.gstPhoneNumber}</p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* GST Import Modal */}
+      {gstModalOpen && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-3xl p-8 w-full max-w-lg shadow-2xl border border-indigo-100">
+            <div className="flex justify-between items-center mb-6">
+              <h2 className="text-2xl font-bold bg-gradient-to-r from-indigo-600 to-indigo-800 bg-clip-text text-transparent">
+                Import GST Details
+              </h2>
+              <button
+                onClick={() => setGstModalOpen(false)}
+                className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 transition-colors duration-200"
+              >
+                <X className="w-5 h-5 text-slate-600" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              {productionGST && (
+                <div
+                  onClick={() => handleImportGST(productionGST)}
+                  className="p-4 bg-indigo-50 rounded-xl shadow-sm hover:bg-indigo-100 transition-all duration-300 cursor-pointer"
+                >
+                  <h3 className="text-lg font-semibold text-indigo-700">Production GST</h3>
+                  <p className="text-sm text-gray-600">GST Number: {productionGST.gstNumber}</p>
+                  <p className="text-sm text-gray-600">Company: {productionGST.gstCompanyName}</p>
+                  <p className="text-sm text-gray-600">
+                    Address: {productionGST.gstAddress}, {productionGST.gstArea}, {productionGST.gstCity}, {productionGST.gstPostalCode}
+                  </p>
+                  <p className="text-sm text-gray-600">Email: {productionGST.gstEmail}</p>
+                  <p className="text-sm text-gray-600">Phone: {productionGST.gstPhoneNumber}</p>
+                </div>
+              )}
+              {gstDetails && (
+                <div
+                  onClick={() => handleImportGST(gstDetails)}
+                  className="p-4 bg-purple-50 rounded-xl shadow-sm hover:bg-purple-100 transition-all duration-300 cursor-pointer"
+                >
+                  <h3 className="text-lg font-semibold text-purple-700">Urbane GST</h3>
+                  <p className="text-sm text-gray-600">GST Number: {gstDetails.gstNumber}</p>
+                  <p className="text-sm text-gray-600">Company: {gstDetails.gstCompanyName}</p>
+                  <p className="text-sm text-gray-600">
+                    Address: {gstDetails.gstAddress}, {gstDetails.gstArea}, {gstDetails.gstCity}, {gstDetails.gstPostalCode}
+                  </p>
+                  <p className="text-sm text-gray-600">Email: {gstDetails.gstEmail}</p>
+                  <p className="text-sm text-gray-600">Phone: {gstDetails.gstPhoneNumber}</p>
+                </div>
+              )}
+              {(!productionGST && !gstDetails) && (
+                <p className="text-gray-500 text-center">No GST details available to import</p>
+              )}
+            </div>
+
+            <button
+              onClick={() => setGstModalOpen(false)}
+              className="w-full mt-6 px-6 py-3 bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200 transition-all duration-300 shadow-sm font-semibold"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
       </div>
 
       <div className="mt-6 bg-amber-100 border border-amber-300 rounded-xl p-5 shadow-sm">

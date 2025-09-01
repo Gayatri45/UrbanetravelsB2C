@@ -1,7 +1,9 @@
 const { adminsequelize } = require('../config/db');
 const { agentsequelize } = require('../config/agentdb');
 
-const { Cooperate, B2BCooperate, CooperateProduction, B2BCooperateProduction, CooperateProject, B2BCooperateProject, CooperateProductionStaffs, B2BCooperateProductionStaffs } = require('../models/Cooperate');
+// const { Cooperate, B2BCooperate, CooperateProduction, B2BCooperateProduction, CooperateProject, B2BCooperateProject, CooperateProductionStaffs, B2BCooperateProductionStaffs } = require('../models/Cooperate');
+const { Staff, CorperateProduction, CorperateProject, CorperateProductionStaffs, GST } = require('../models/Cooperate');
+
 const { decryptPassword } = require('../utils/Utils');
 const jwt = require('jsonwebtoken');
 
@@ -16,31 +18,31 @@ const login = async (req, res) => {
       });
     }
 
-    const [cooperate, b2bCooperate] = await Promise.all([
-      Cooperate.findOne({ where: { username } }),
-      B2BCooperate.findOne({ where: { username } })
+    const [staff] = await Promise.all([
+      Staff.findOne({ where: { username } }),
+      // B2BCooperate.findOne({ where: { username } })
     ]);
 
-    if (!cooperate && !b2bCooperate) {
+    if (!staff) {
       return res.status(401).json({ 
         error: 'Invalid username or password',
       });
     }
 
-    const decryptedPassword = decryptPassword(cooperate?.password || b2bCooperate?.password);
+    const decryptedPassword = decryptPassword(staff?.password);
     if (password !== decryptedPassword) {
       return res.status(401).json({ 
         error: 'Invalid username or password',
       });
     }
 
-    if (cooperate && b2bCooperate && cooperate.id !== b2bCooperate.id) {
-      console.warn(`Cooperate ID mismatch: adminurbane=${cooperate.id}, agenturbane=${b2bCooperate.id}`);
+    if (staff && !staff.staffId) {
+      console.warn(`Cooperate ID mismatch: adminurbane=${staff.staffId}, agenturbane=${staff.staffId}`);
       return res.status(500).json({ error: 'Data inconsistency detected' });
     }
 
-    const user = cooperate || b2bCooperate;
-    const accessToken = jwt.sign({ id: user.id, role: 'cooperate' }, JWT_SECRET, { expiresIn: '1h' });
+    const user = staff;
+    const accessToken = jwt.sign({ staffId: user.staffId, role: 'staff' }, JWT_SECRET, { expiresIn: '1h' });
 
     res.cookie('accessToken', accessToken, {
       httpOnly: true,
@@ -52,9 +54,10 @@ const login = async (req, res) => {
 
     console.log('Cookie set: accessToken=', accessToken);
 
+    console.log(user)
     return res.status(200).json({
       message: 'Login successful',
-      cooperate: { id: user.id, cooperateUniqueKey: "C1",  name: user.name, email: user.email, role: 'cooperate' } // user.cooperateUniqueKey,
+      Staff: { staffId: user.staffId, staffUniqueKey: user.staffUniqueKey,  name: user.name, email: user.email, role: 'staff' } // user.cooperateUniqueKey,
     });
   } catch (error) {
     console.error('Login error:', error);
@@ -66,79 +69,99 @@ const login = async (req, res) => {
 
 const getProductionsByCooperate = async (req, res) => {
   try {
-    const cooperateUniqueKey = req.query.cooperateUniqueKey || req.body.cooperateUniqueKey;
-    console.log(`Received cooperateUniqueKey: ${cooperateUniqueKey}`);
+    const staffUniqueKey = req.query.staffUniqueKey || req.body.staffUniqueKey;
+    console.log(`Received staffUniqueKey: ${staffUniqueKey}`);
 
-    if (!cooperateUniqueKey) {
-      console.error('No cooperateUniqueKey provided');
+    if (!staffUniqueKey) {
+      console.error('No staffUniqueKey provided');
       return res.status(400).json({ 
         error: 'Cooperate Unique Key is required',
       });
     }
 
-    const cooperate = await Cooperate.findOne({ where: { cooperateUniqueKey } });
-    if (!cooperate) {
-      console.error(`Invalid cooperateUniqueKey: ${cooperateUniqueKey}`);
+    const staff = await Staff.findOne({ where: { staffUniqueKey } });
+    if (!staff) {
+      console.error(`Invalid staffUniqueKey: ${staffUniqueKey}`);
       return res.status(404).json({ 
-        error: 'Cooperate not found',
+        error: 'Staff not found',
       });
     }
 
-    console.log("cooperate ",cooperate)
+    console.log("cooperate ",staff)
 
-    console.log(`Fetching productions for cooperateUniqueKey: ${cooperateUniqueKey}`);
+    console.log(`Fetching productions for staffUniqueKey: ${staffUniqueKey}`);
 
-    const [cooperateProductionStaffs, b2bCooperateProductionStaffs] = await Promise.all([
-      CooperateProductionStaffs.findAll({ where: { cooperateId: cooperate.id } }),
-      B2BCooperateProductionStaffs.findAll({ where: { cooperateId: cooperate.id } })
-    ]);
+    const [cooperateProductionStaffs] = await Promise.all([
+      CorperateProductionStaffs.findAll({ where: { staffId: staff.staffId } }),
+      // B2BCooperateProductionStaffs.findAll({ where: { cooperateId: cooperate.id } })
+    ]);    
 
     const productionIds = cooperateProductionStaffs.map(ps => ps.productionId);
-    const b2bProductionIds = b2bCooperateProductionStaffs.map(ps => ps.productionId);
+    // const b2bProductionIds = b2bCooperateProductionStaffs.map(ps => ps.productionId);
 
-    console.log(`Production IDs: ${productionIds}, B2B Production IDs: ${b2bProductionIds}`);
+    console.log(`Production IDs: ${productionIds}`);
 
-    if (productionIds.length === 0 || b2bProductionIds.length === 0) {
+    if (productionIds.length === 0) {
       return res.status(200).json([]);
     }
 
-    if (productionIds.sort().join() !== b2bProductionIds.sort().join()) {
-      console.warn('Production IDs mismatch between adminurbane and agenturbane');
-    }
+    // if (productionIds.sort().join() !== b2bProductionIds.sort().join()) {
+    //   console.warn('Production IDs mismatch between adminurbane and agenturbane');
+    // }
 
-    const productions = await CooperateProduction.findAll({
-      where: { id: productionIds },
+    const productions = await CorperateProduction.findAll({
+      where: { productionId: productionIds },
       include: [
         {
-          model: Cooperate,
-          as: 'CooperateMembers',
+          model: Staff,
+          as: 'StaffMembers',
           through: { attributes: [] },
-          attributes: ['id', 'cooperateUniqueKey', 'name', 'email', 'phone'],
+          attributes: ['staffId', 'staffUniqueKey', 'name', 'email', 'phone'],
         },
         {
-          model: CooperateProject,
+          model: CorperateProject,
           as: 'Projects',
-          attributes: ['id', 'name', 'imageUrl', 'productionId', 'createdAt', 'updatedAt'],
+          attributes: ['corperateProjectId', 'name', 'imageUrl', 'whatsappGroupLink','productionId'],
+        },
+        {
+          model: GST,
+          as: 'GSTDetails',
+          attributes: ['gstId', 'gstNumber', 'gstCompanyName', 'gstAddress','gstArea', 'gstCity', 'gstPostalCode', 'gstEmail', 'gstPhoneNumber','productionId', 'productionName'],
         },
       ],
     });
 
     const formattedProductions = productions.map(prod => ({
-      id: prod.id,
+      productionId: prod.productionId,
       productionName: prod.productionName,
       gstNo: prod.gstNo,
       phone: prod.phone,
       email: prod.email,
       ownerName: prod.ownerName,
-      cooperateMembers: prod.CooperateMembers.map(c => c.name),
-      ids: prod.CooperateMembers.map(c => c.cooperateUniqueKey),
-      CooperateMembers: prod.CooperateMembers,
+      StaffMembers: prod.StaffMembers.map(c => c.name),
+      staffUniqueKeys: prod.StaffMembers.map(c => c.staffUniqueKey),
+      StaffMembers: prod.StaffMembers,
       Projects: prod.Projects,
+      GST: prod.GSTDetails
     }));
 
     return res.status(200).json(formattedProductions);
   } catch (error) {
     console.error('Get productions error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+const getUrbaneGST = async (req, res) => {
+  try {    
+    const gstDetails = await GST.findOne({ where: { gstId: 2512 } }); // 👈 add await
+    if (!gstDetails) {
+      return res.status(404).json({ error: 'GST details not found' });
+    }
+    console.log("gstDetails:", gstDetails.toJSON()); // .toJSON() for clean object logging
+    return res.status(200).json({ gstDetails });
+  } catch (error) {
+    console.error('Get GST error:', error);
     return res.status(500).json({ error: 'Internal server error' });
   }
 };
@@ -249,60 +272,60 @@ const updateProjectByCooperate = async (req, res) => {
 
 const getProjects = async (req, res) => {
   try {
-    const { productionId, cooperateUniqueKey } = req.query;
-    if (!productionId || !cooperateUniqueKey) {
-      return res.status(400).json({ error: 'productionId and cooperateUniqueKey are required' });
+    const { productionId, staffUniqueKey } = req.query;
+    if (!productionId || !staffUniqueKey) {
+      return res.status(400).json({ error: 'productionId and staffUniqueKey are required' });
     }
     console.log(productionId)
-    console.log(cooperateUniqueKey)
+    console.log(staffUniqueKey)
 
-    const cooperate = await Cooperate.findOne({ where: { cooperateUniqueKey } });
-    if (!cooperate) {
-      return res.status(404).json({ error: 'Cooperate not found' });
+    const staff = await Staff.findOne({ where: { staffUniqueKey } });
+    if (!staff) {
+      return res.status(404).json({ error: 'staff not found' });
     }
 
-    const [production, b2bProduction] = await Promise.all([
-      CooperateProduction.findByPk(productionId, {
-        attributes: ['id', 'productionName'],
+    const [production] = await Promise.all([
+      CorperateProduction.findByPk(productionId, {
+        attributes: ['productionId', 'productionName'],
         include: [
           {
-            model: CooperateProject,
+            model: CorperateProject,
             as: 'Projects',
-            attributes: ['id', 'name', 'imageUrl', 'productionId', 'createdAt', 'updatedAt'],
+            attributes: ['corperateProjectId', 'name', 'imageUrl', 'productionId', 'createdAt', 'updatedAt'],
           },
         ],
       }),
-      B2BCooperateProduction.findByPk(productionId, {
-        attributes: ['id', 'productionName'],
-        include: [
-          {
-            model: B2BCooperateProject,
-            as: 'Projects',
-            attributes: ['id', 'name', 'imageUrl', 'productionId', 'createdAt', 'updatedAt'],
-          },
-        ],
-      })
+      // B2BCooperateProduction.findByPk(productionId, {
+      //   attributes: ['id', 'productionName'],
+      //   include: [
+      //     {
+      //       model: B2BCooperateProject,
+      //       as: 'Projects',
+      //       attributes: ['id', 'name', 'imageUrl', 'productionId', 'createdAt', 'updatedAt'],
+      //     },
+      //   ],
+      // })
     ]);
 
-    if (!production || !b2bProduction) {
+    if (!production) {
       console.log(`Production not found for ID: ${productionId}`);
       return res.status(404).json({ error: 'Production not found' });
     }
 
-    const [cooperateProductionStaff, b2bCooperateProductionStaff] = await Promise.all([
-      CooperateProductionStaffs.findOne({ where: { productionId, cooperateId: cooperate.id } }),
-      B2BCooperateProductionStaffs.findOne({ where: { productionId, cooperateId: cooperate.id } })
+    const [cooperateProductionStaff] = await Promise.all([
+      CorperateProductionStaffs.findOne({ where: { productionId, staffId: staff.staffId } }),
+      // B2BCooperateProductionStaffs.findOne({ where: { productionId, cooperateId: cooperate.id } })
     ]);
 
-    if (!cooperateProductionStaff || !b2bCooperateProductionStaff) {
+    if (!cooperateProductionStaff) {
       return res.status(403).json({ error: 'Not authorized to view projects for this production' });
     }
 
-    if (production.Projects.length !== b2bProduction.Projects.length) {
-      console.warn('Projects count mismatch between adminurbane and agenturbane');
-    }
+    // if (production.Projects.length !== b2bProduction.Projects.length) {
+    //   console.warn('Projects count mismatch between adminurbane and agenturbane');
+    // }
 
-    console.log(`Fetched ${production.Projects.length} projects for production ID: ${productionId} from cooperateUniqueKey: ${cooperateUniqueKey}`);
+    console.log(`Fetched ${production.Projects.length} projects for production ID: ${productionId} from cooperateUniqueKey: ${staffUniqueKey}`);
     return res.status(200).json({
       productionName: production.productionName,
       Projects: production.Projects,
@@ -404,6 +427,7 @@ const deleteProject = async (req, res) => {
 module.exports = {
   login,
   getProductionsByCooperate,
+  getUrbaneGST,
   createProjectByCooperate,
   updateProjectByCooperate,
   getProjects,

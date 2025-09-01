@@ -14,10 +14,10 @@ const CooperateLogin = () => {
   const navigate = useNavigate()
 
   useEffect(() => {
-    const cooperate = JSON.parse(localStorage.getItem("cooperateInfo") || "{}")
-    console.log("Cooperate from localStorage:", cooperate)
-    const fetchedCooperateUniqueKey = cooperate.cooperateUniqueKey
-    if (fetchedCooperateUniqueKey) {
+    const staff = JSON.parse(localStorage.getItem("staffInfo") || "{}")
+    console.log("Cooperate from localStorage:", staff)
+    const staffUniqueKey = staff.staffUniqueKey
+    if (staffUniqueKey) {
       navigate("/cooperate/productions")
       return
     }
@@ -41,16 +41,16 @@ const CooperateLogin = () => {
 
       // Store cooperate data for UI purposes (including cooperateUniqueKey)
       localStorage.setItem(
-        "cooperateInfo",
+        "staffInfo",
         JSON.stringify({
-          id: response.data.cooperate.id,
-          cooperateUniqueKey: response.data.cooperate.cooperateUniqueKey,
-          name: response.data.cooperate.name,
-          email: response.data.cooperate.email,
+          staffId: response.data.Staff.staffId,
+          staffUniqueKey: response.data.Staff.staffUniqueKey,
+          name: response.data.Staff.name,
+          email: response.data.Staff.email,
         }),
       )
 
-      localStorage.setItem("userRole", "cooperate")
+      localStorage.setItem("userRole", "staff")
 
       toast.success("Login successful!")
       navigate("/cooperate/productions")

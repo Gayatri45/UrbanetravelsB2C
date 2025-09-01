@@ -3,7 +3,7 @@ const { agentsequelize } = require('../config/agentdb');
 const { FlightBooking } = require('./FlightBooking');
 const OptionalServices = require('./OptionalServices');
 const { Agents } = require('./Agents');
-const { Cooperate } = require('./Cooperate');
+const { Cooperate, Staff } = require('./Cooperate');
 
 const OptionalService = agentsequelize.define('OptionalService', {
   optionalServiceId: {
@@ -39,15 +39,15 @@ const OptionalService = agentsequelize.define('OptionalService', {
     type: DataTypes.STRING,
     allowNull: true,
   },
-  corporateId: {
+  staffId: {
     type: DataTypes.INTEGER,
     allowNull: true,
-    references: { model: Cooperate, key: 'id' },
+    references: { model: Staff, key: 'StaffId' },
   },
-  corporateUniqueKey: {
+  staffUniqueKey: {
     type: DataTypes.STRING,
     allowNull: true,
-  },
+  }, 
   // === New Fields ===
   Type: { type: DataTypes.STRING, allowNull: true },
   TotalPrice: { type: DataTypes.STRING, allowNull: true },

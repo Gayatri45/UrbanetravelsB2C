@@ -20,7 +20,7 @@ const OptionalServicesTotal = require('../../models/OptionalServicesTotal');
 const EMD = require('../../models/EMD');
 const { AirFreeSeatsAssigment } = require('../../models/AirFreeSeatsAssigment');
 const { TravelersSSRs } = require('../../models/TravelersSSRs');
-const { Cooperate } = require('../../models/Cooperate');
+const { Cooperate, Staff } = require('../../models/Cooperate');
 
 // Utility function to parse JSON strings
 const parseIfString = (value, fieldName, recordId) => {
@@ -41,19 +41,19 @@ const getUserBookings = async (req, res) => {
     const { userId, userType } = req.params;
 
     // Input validation
-    if (!userId || !userType || !['agent', 'cooperate'].includes(userType)) {
+    if (!userId || !userType || !['agent', 'staff'].includes(userType)) {
       console.error('Invalid input', { userId, userType });
-      return res.status(400).json({ error: 'User ID and valid user type (agent or cooperate) are required' });
+      return res.status(400).json({ error: 'User ID and valid user type (agent or staff) are required' });
     }
 
     // Verify user exists
-    const userModel = userType === 'agent' ? Agents : Cooperate;
+    const userModel = userType === 'agent' ? Agents : Staff;
     // const user = await userModel.findOne({ where: { agentId: userId } });
     let user;
     if(userType === 'agent'){
      user = await userModel.findOne({ where: { agentId: userId } });
     }else{
-     user = await userModel.findOne({ where: { id: userId } });
+     user = await userModel.findOne({ where: { staffId: userId } });
     }
     if (!user) {
       console.error(`${userType} not found`, { userId });
@@ -141,7 +141,7 @@ const getUserBookings = async (req, res) => {
     if(userType === 'agent'){
       searchRequestList = await SearchRequest.findAll({ where: { agentId : userId }});
     }else{
-      searchRequestList = await SearchRequest.findAll({ where: { corporateId: userId }});
+      searchRequestList = await SearchRequest.findAll({ where: { staffId: userId }});
     }
     
     const searchRequests = await Promise.all(

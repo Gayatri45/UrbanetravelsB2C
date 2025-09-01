@@ -2,7 +2,7 @@ const { DataTypes } = require('sequelize');
 const { agentsequelize } = require('../config/agentdb');
 const Brand = require('./Brand');
 const { Agents } = require('./Agents');
-const { Cooperate } = require('./Cooperate');
+const { Cooperate, Staff } = require('./Cooperate');
 
 const BrandText = agentsequelize.define('BrandText', {
   brandTextId: { type: DataTypes.BIGINT, primaryKey: true, autoIncrement: true },
@@ -26,15 +26,15 @@ const BrandText = agentsequelize.define('BrandText', {
     type: DataTypes.STRING,
     allowNull: true,
   },
-  corporateId: {
+  staffId: {
     type: DataTypes.INTEGER,
     allowNull: true,
-    references: { model: Cooperate, key: 'id' },
+    references: { model: Staff, key: 'StaffId' },
   },
-  corporateUniqueKey: {
+  staffUniqueKey: {
     type: DataTypes.STRING,
     allowNull: true,
-  },
+  }, 
   text: DataTypes.TEXT,
   Type: DataTypes.STRING
 }, {

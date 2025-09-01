@@ -2,8 +2,8 @@
 import { LogOut, Menu, X, Bell, User } from "lucide-react"
 
 const CooperateHeader = ({ sidebarOpen, setSidebarOpen }) => {
-  const cooperate = JSON.parse(localStorage.getItem("cooperateInfo") || "{}")
-  const cooperateName = cooperate.name || "Corporate User"
+  const staff = JSON.parse(localStorage.getItem("staffInfo") || "{}")
+  const staffName = staff.name || "Corporate User"
 
   return (
     <header className="bg-white/80 backdrop-blur-xl shadow-lg border-b border-indigo-100 p-6 flex justify-between items-center">
@@ -20,7 +20,7 @@ const CooperateHeader = ({ sidebarOpen, setSidebarOpen }) => {
           <h1 className="text-2xl font-bold bg-gradient-to-r from-indigo-600 to-indigo-800 bg-clip-text text-transparent">
             Corporate Dashboard
           </h1>
-          <p className="text-sm text-slate-600 mt-1">Welcome back, {cooperateName}</p>
+          <p className="text-sm text-slate-600 mt-1">Welcome back, {staffName}</p>
         </div>
       </div>
 
@@ -34,12 +34,12 @@ const CooperateHeader = ({ sidebarOpen, setSidebarOpen }) => {
           <div className="w-8 h-8 bg-gradient-to-r from-indigo-600 to-indigo-700 rounded-lg flex items-center justify-center">
             <User className="w-4 h-4 text-white" />
           </div>
-          <span className="text-sm font-medium text-slate-700">{cooperateName}</span>
+          <span className="text-sm font-medium text-slate-700">{staffName}</span>
         </div>
 
         <button
           onClick={() => {
-            localStorage.removeItem("cooperateInfo")
+            localStorage.removeItem("staffInfo")
             localStorage.removeItem("userRole")
             window.location.href = "/cooperate/login"
           }}
