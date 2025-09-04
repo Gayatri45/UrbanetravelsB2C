@@ -41,7 +41,7 @@ const CooperateFlightsBookingPage = () => {
         throw new Error("Authentication details missing")
       }
 
-      const response = await axios.get(`http://192.168.1.55:3000/api/bookings/staff/${staffId}`, {
+      const response = await axios.get(`http://192.168.1.6:3000/api/bookings/staff/${staffId}`, {
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${localStorage.getItem("accessToken") || ""}`,

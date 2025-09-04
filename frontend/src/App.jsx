@@ -30,6 +30,7 @@ import CooperateProjects from "./CooperatePanel/CooperateProjects";
 import CooperateLayout from "./CooperatePanel/CooperateLayout";
 // import PaymentGatewayPage from "./pages/Flights/PaymentGatewayPage";
 import CooperateFlightsBookingPage from "./CooperatePanel/CooperateFlightsBookingPage";
+import CorperateImportPNR from "./CooperatePanel/CorperateImportPNR";
 
 
 const DefaultLayout = lazy(() => import("./layout/DefaultLayout.jsx"));
@@ -66,6 +67,7 @@ function App() {
              <Route path="/cooperate/projects" element={<CooperateProjects />} />
             <Route path="/cooperate/projects/:productionId" element={<CooperateProjects />} />
              <Route path="/cooperate/bookings/flights" element={<CooperateFlightsBookingPage />} />
+              <Route path="/cooperate/importPNR" element={<CorperateImportPNR />} />
           </Route>
 
           {/* <Route

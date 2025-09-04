@@ -12,7 +12,7 @@ import {
   merchandisingFullFillmentReq,
   AirTicketingReq,
   EmdIssuanceReq,
-  saveRequestLogId
+  saveSearchRequest
 } from "../../api/api" // Adjust the path as needed
 
 // Mock API function to simulate wallet payment processing
@@ -461,7 +461,7 @@ const PaymentGatewayPage = () => {
         sectorList: sectorList
       }
       console.log("request Search Request", requestData)
-      const response = await saveRequestLogId(requestData)
+      const response = await saveSearchRequest(requestData)
       console.log("Response Search Request", response.data)
       searchId = response.data?.searchId
       await handleCreateReservation(searchId)
@@ -1484,7 +1484,7 @@ const PaymentGatewayPagefdgdfdg = () => {
         // }));
 
         console.log("request Search Request", requestData)
-        const response = await saveRequestLogId(requestData)
+        const response = await saveSearchRequest(requestData)
         console.log("Response Search Request", response.data)
         const searchId = response.data?.searchId
         await handleCreateReservation(searchId)

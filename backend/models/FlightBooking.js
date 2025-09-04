@@ -101,7 +101,8 @@ const FlightBooking = agentsequelize.define('FlightBooking', {
   SSRsIds: DataTypes.JSON,
   OptionalServicesId: DataTypes.BIGINT,
   ProductionId: DataTypes.BIGINT,
-  ProjectId: DataTypes.BIGINT
+  ProjectId: DataTypes.BIGINT,
+  IsImportPNR: DataTypes.BOOLEAN,
 }, {
   tableName: 'FlightBooking',
   timestamps: true,

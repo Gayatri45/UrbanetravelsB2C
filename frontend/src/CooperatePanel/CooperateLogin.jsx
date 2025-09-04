@@ -37,7 +37,7 @@ const CooperateLogin = () => {
         { withCredentials: true },
       )
 
-      // console.log(response)
+      console.log(response)
 
       // Store cooperate data for UI purposes (including cooperateUniqueKey)
       localStorage.setItem(
@@ -49,7 +49,7 @@ const CooperateLogin = () => {
           email: response.data.Staff.email,
         }),
       )
-
+      // localStorage.setItem("accessToken", response.data.Staff.accessToken);
       localStorage.setItem("userRole", "staff")
 
       toast.success("Login successful!")

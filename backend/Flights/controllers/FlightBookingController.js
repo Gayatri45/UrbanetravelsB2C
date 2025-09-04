@@ -392,6 +392,250 @@ const getUserBookings = async (req, res) => {
   }
 };
 
+// Fetch bookings for both agent and corporate users
+const getUserImportBookings = async (req, res) => {
+  try {
+    const { userId, userType } = req.params;
+    // Input validation
+    if (!userId || !userType || !['agent', 'staff'].includes(userType)) {
+      console.error('Invalid input', { userId, userType });
+      return res.status(400).json({ error: 'User ID and valid user type (agent or staff) are required' });
+    }
+
+    // Verify user exists
+    const userModel = userType === 'agent' ? Agents : Staff;
+    // const user = await userModel.findOne({ where: { agentId: userId } });
+    let user;
+    if(userType === 'agent'){
+     user = await userModel.findOne({ where: { agentId: userId } });
+    }else{
+     user = await userModel.findOne({ where: { staffId: userId } });
+    }
+    if (!user) {
+      console.error(`${userType} not found`, { userId });
+      return res.status(404).json({ error: `${userType.charAt(0).toUpperCase() + userType.slice(1)} not found` });
+    }
+
+    // Verify models are defined
+    if (!SearchRequest || !FlightBooking || !FlightTravelers || !AirSegment || !AirPricingInfo) {
+      console.error('One or more models are undefined', { models: { SearchRequest, FlightBooking, FlightTravelers, AirSegment, AirPricingInfo } });
+      throw new Error('Required model(s) not defined');
+    }
+    let searchRequestList;
+    if(userType === 'agent'){
+      searchRequestList = await SearchRequest.findAll({ where: { agentId : userId }});
+    }else{
+      searchRequestList = await SearchRequest.findAll({ where: { staffId: userId, IsImportPNR: true }});
+    }
+    
+    const searchRequests = await Promise.all(
+      searchRequestList.map(async (request) => {
+        const sectorIds = request?.sectorDetailsIds || [];
+        const flightBookingIds = request?.flightBookingIds || [];
+
+        // Fetch sector details
+        const sectorDetailsList = await Promise.all(
+          sectorIds.map((id) =>
+            SectorDetails.findOne({ where: { sectorDetailsId: id } })
+          )
+        );
+
+        // Fetch flight bookings
+        const flightBookingList = await Promise.all(
+          flightBookingIds.map(async (id) => {
+            const booking = await FlightBooking.findOne({ where: { flightBookingId: id, IsImportPNR: true } });
+            if (!booking) return null;
+
+            const AirSegmentIds = booking?.AirSegmentIds || [];
+            const FlightTravelersIds = booking?.FlightTravelersIds || [];
+            const SSRsIds = booking?.SSRsIds || [];
+            const AirPricingInfoIds = booking?.AirPricingInfoId || [];
+            const OptionalServicesId = booking?.OptionalServicesId || [];
+
+            // Air Segments
+            const AirSegmentList = await Promise.all(
+              AirSegmentIds.map((segId) =>
+                AirSegment.findOne({ where: { segmentId: segId } })
+              )
+            );
+           // Travelers
+           const FlightTravelersList = await Promise.all(
+             FlightTravelersIds.map(async (travId) => {
+              const traveler = await FlightTravelers.findOne({
+                where: { fightTravelersId: travId }  // ✅ fixed typo
+              });
+
+              if (!traveler) return null;
+
+              const freeSeatAssignmentIds = traveler?.freeSeatAssignmentIds || [];
+              const travelerSSRIds = traveler?.travelerSSRIds || [];
+
+              // Fetch Free Seat Assignments
+              const FreeSeatAssignments = await Promise.all(
+                freeSeatAssignmentIds.map((seatId) =>
+                  AirFreeSeatsAssigment.findOne({
+                    where: { freeSeatAssignmentId: seatId }
+                  })
+                )
+              );
+
+              // Fetch Traveler SSRs
+              const TravelerSSRList = await Promise.all(
+                travelerSSRIds.map((ssrId) =>
+                  TravelersSSRs.findOne({
+                    where: { travelersSSRsId: ssrId }
+                  })
+                )
+              );
+
+              return {
+                ...traveler.toJSON(),
+                FreeSeatAssignments: FreeSeatAssignments.filter(Boolean),
+                TravelerSSRList: TravelerSSRList.filter(Boolean),
+              };
+            })
+           );
+
+            // SSRs
+            const SSRsList = await Promise.all(
+              SSRsIds.map((ssrId) =>
+                SSRs.findOne({ where: { ssrsId: ssrId } })
+              )
+            );
+
+            // Optional Services
+            let OptionalServiceData = null;
+            if (OptionalServicesId) {
+              const optionalServices = await OptionalServices.findOne({
+                where: { optionalServicesId: OptionalServicesId },
+              });
+
+              if (optionalServices) {
+                const optionalServiceIds = optionalServices?.optionalServiceIds || [];
+                const optionalServiceTotalId = optionalServices?.optionalServiceTotal;
+
+                const OptionalServiceList = await Promise.all(
+                  optionalServiceIds.map(async (optServiceId) => {
+                    const optionalService = await OptionalService.findOne({
+                      where: { optionalServiceId: optServiceId },
+                    });
+                    if (!optionalService) return null;
+
+                    const EMDId = optionalService?.EMDId;
+                    const emd = EMDId
+                      ? await EMD.findOne({ where: { emdId: EMDId } })
+                      : null;
+
+                    return {
+                      ...optionalService.toJSON(),
+                      EMD: emd ? emd.toJSON() : null,
+                    };
+                  })
+                );
+
+                const OptionalServiceTotal = optionalServiceTotalId
+                  ? await OptionalServicesTotal.findOne({
+                      where: { optionalServicesTotalId: optionalServiceTotalId },
+                    })
+                  : null;
+
+                OptionalServiceData = {
+                  ...optionalServices.toJSON(),
+                  OptionalServiceList: OptionalServiceList.filter(Boolean),
+                  OptionalServiceTotal: OptionalServiceTotal
+                    ? OptionalServiceTotal.toJSON()
+                    : null,
+                };
+              }
+            }
+
+         // Air Pricing Info
+          let AirPricingInfoData = [];
+
+          if (AirPricingInfoIds && AirPricingInfoIds.length > 0) {
+            const AirPricingInfoLists = await Promise.all(
+              AirPricingInfoIds.map((AirPricingInfoId) =>
+                AirPricingInfo.findOne({
+                  where: { airPricingInfoId: AirPricingInfoId },
+                })
+              )
+            );
+
+            if (Array.isArray(AirPricingInfoLists)) {
+              AirPricingInfoData = await Promise.all(
+                AirPricingInfoLists.filter(Boolean).map(async (AirPricingInfoItem) => {
+                  const BookingInfoIds = AirPricingInfoItem?.BookingInfoIds || [];
+                  const FareInfoIds = AirPricingInfoItem?.FareInfoIds || [];
+                  const PassengerTypeIds = AirPricingInfoItem?.PassengerTypeIds || [];
+                  const TaxInfoIds = AirPricingInfoItem?.TaxInfoIds || [];
+
+                  const BookingInfoList = await Promise.all(
+                    BookingInfoIds.map((bookingInfoId) =>
+                      BookingInfo.findOne({ where: { bookingInfoId } })
+                    )
+                  );
+
+                  const FareInfoList = await Promise.all(
+                    FareInfoIds.map((fareInfoId) =>
+                      FareInfo.findOne({ where: { fareInfoId } })
+                    )
+                  );
+
+                  const PassengerTypeList = await Promise.all(
+                    PassengerTypeIds.map((passengerTypeId) =>
+                      PassengerType.findOne({ where: { passengerTypeId } })
+                    )
+                  );
+
+                  const TaxInfoList = await Promise.all(
+                    TaxInfoIds.map((taxInfoId) =>
+                      TaxInfo.findOne({ where: { taxInfoId } })
+                    )
+                  );
+
+                  return {
+                    ...AirPricingInfoItem.toJSON(),
+                    BookingInfoList: BookingInfoList.filter(Boolean),
+                    FareInfoList: FareInfoList.filter(Boolean),
+                    PassengerTypeList: PassengerTypeList.filter(Boolean),
+                    TaxInfoList: TaxInfoList.filter(Boolean),
+                  };
+                })
+              );
+            }
+          }
+
+            return {
+              ...booking.toJSON(),
+              AirSegmentList: AirSegmentList.filter(Boolean),
+              FlightTravelersList: FlightTravelersList.filter(Boolean),
+              SSRsList: SSRsList.filter(Boolean),
+              AirPricingInfo: AirPricingInfoData,
+              OptionalServices: OptionalServiceData,
+            };
+          })
+        );
+
+        return {
+          ...request.toJSON(),
+          sectorDetailsList: sectorDetailsList.filter(Boolean),
+          flightBookingList: flightBookingList.filter(Boolean),
+        };
+      })
+    );
+
+    if (!searchRequests.length) {
+      console.error(`No search requests found for ${userType}`, { userId });
+      return res.status(200).json({ message: `No search requests found for this ${userType}`, searchRequests: [] });
+    }
+
+    return res.status(200).json({ searchRequests: searchRequests });
+  } catch (error) {
+    console.error(`Error fetching search requests for ${req.params.userType}:`, { error: error.message, stack: error.stack, userId: req.params.userId });
+    return res.status(500).json({ error: 'Failed to fetch search requests', details: error.message });
+  }
+};
+
 // Utility function to generate CSV data
 const generateCsvData = async (userId, userType, searchRequestIds) => {
   try {
@@ -699,7 +943,7 @@ const sendCsvEmail = async (req, res) => {
   }
 };
 
-module.exports = { getUserBookings, downloadCsv, sendCsvEmail };
+module.exports = { getUserBookings, getUserImportBookings, downloadCsv, sendCsvEmail };
 
 
 

@@ -65,7 +65,8 @@ const SearchRequest = agentsequelize.define('SearchRequest', {
   airlineLocatorCodes: DataTypes.JSON,
   gdsLocatorCodes: DataTypes.JSON,
   ProductionId: DataTypes.BIGINT,
-  ProjectId: DataTypes.BIGINT
+  ProjectId: DataTypes.BIGINT,
+  IsImportPNR: DataTypes.BOOLEAN,
 }, {
   tableName: 'SearchRequest',
   timestamps: false,

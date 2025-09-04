@@ -283,6 +283,29 @@ const CooperateSidebar = ({ sidebarOpen, setSidebarOpen }) => {
                   </React.Fragment>
                 )}
               </SidebarLinkGroup>
+
+               <li>
+                <NavLink
+                  to="/cooperate/importPNR"
+                  className={({ isActive }) =>
+                    `group flex items-center gap-4 rounded-2xl py-4 px-5 font-semibold transition-all duration-300 ease-in-out transform hover:scale-[1.02] ${
+                      isActive
+                        ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white shadow-xl shadow-indigo-200'
+                        : 'text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 hover:shadow-lg'
+                    }`
+                  }
+                >
+                  <div className={`p-2 rounded-xl transition-all duration-300 ${
+                    pathname === '/cooperate/importPNR' 
+                      ? 'bg-white/20' 
+                      : 'bg-indigo-100 group-hover:bg-indigo-200'
+                  }`}>
+                    <Film className="w-5 h-5" />
+                  </div>
+                  <span>Import PNRs</span>
+                </NavLink>
+              </li>
+            
             </ul>
           </div>
         </nav>

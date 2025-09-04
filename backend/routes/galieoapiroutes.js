@@ -2160,7 +2160,6 @@ router.post("/saveSearchRequest", async (req, res) => {
       orgName: agentInfo?.orgName || null,
       staffId: staffInfo?.staffId || null,
       staffUniqueKey: staffInfo?.staffUniqueKey || null,
-
       adults: search.adults,
       children: search.children,
       infants: search.infants,
@@ -2168,6 +2167,7 @@ router.post("/saveSearchRequest", async (req, res) => {
       tripType: search.tripType,
       isInternationalTrip: search.isInternationalTrip,
       multiCity: search.tripType !== "multi-city" ? null : JSON.stringify(search.multiCity),
+      IsImportPNR: search?.IsImportPNR ? search?.IsImportPNR : false,
     });
 
     // ✅ Save sector details if provided
@@ -3654,11 +3654,12 @@ router.post('/create-reservation', async (req, res) => {
 });
 
 router.post('/saveCreateReservation', async (req, res) => {
-    const t = await agentsequelize.transaction({ isolationLevel: Sequelize.Transaction.ISOLATION_LEVELS.READ_COMMITTED });
-    try {
-      const { agentInfo, staffInfo, ...requestData } = req.body;
+  const t = await agentsequelize.transaction({ isolationLevel: Sequelize.Transaction.ISOLATION_LEVELS.READ_COMMITTED });
+  try {
+      const { agentInfo, staffInfo, IsImportPNR, ...requestData } = req.body;
       const searchId = requestData?.searchId;
-      const AirCreateReservationRsp = requestData?.AirCreateReservationRsp;
+      console.log("requestData", requestData)
+      const AirCreateReservationRsp = requestData?.AirCreateReservationRsp || requestData?.UniversalRecordImportRsp;
 
       // 1. Validate requester (must be either Agent or Corporate)
       if (!agentInfo && !staffInfo) {
@@ -3683,7 +3684,6 @@ router.post('/saveCreateReservation', async (req, res) => {
         if (!agent) {
           return res.status(404).json({ error: 'Agent not found in database' });
         }
-
         requester = {
           ...requester,
           agentId: agent.agentId,
@@ -3719,6 +3719,7 @@ router.post('/saveCreateReservation', async (req, res) => {
         // orgName: agent.orgName,
         ...requester,
         searchRequestId: searchId,
+        IsImportPNR: IsImportPNR,
         TraceId: AirCreateReservationRsp?.TraceId || '',
         TransactionId: AirCreateReservationRsp?.TransactionId || '',
         ResponseTime: AirCreateReservationRsp?.ResponseTime || '',
@@ -3884,7 +3885,7 @@ router.post('/saveCreateReservation', async (req, res) => {
           Equipment: segment?.['air:FlightDetails']?.Equipment || null,
           ElStat: segment?.ElStat || null,
           Status: segment?.Status || null,
-          AutomatedCheckin: segment?.['air:FlightDetails'].AutomatedCheckin || null,
+          AutomatedCheckin: segment?.['air:FlightDetails'] ? segment?.['air:FlightDetails']?.AutomatedCheckin : null,
           ChangeOfPlane: segment?.ChangeOfPlane || null,
           GuaranteedPaymentCarrier: segment?.GuaranteedPaymentCarrier || null,
           ProviderReservationInfoRef: segment?.ProviderReservationInfoRef || null,
@@ -4772,7 +4773,7 @@ router.post('/updateCreateReservation', async (req, res) => {
             Equipment: matchingSegment?.['air:FlightDetails']?.Equipment || null,
             ElStat: matchingSegment?.ElStat || null,
             Status: matchingSegment?.Status || null,
-            AutomatedCheckin: matchingSegment?.['air:FlightDetails'].AutomatedCheckin || null,
+            AutomatedCheckin: matchingSegment?.['air:FlightDetails'].AutomatedCheckin ? matchingSegment?.['air:FlightDetails'].AutomatedCheckin : null,
             ChangeOfPlane: matchingSegment?.ChangeOfPlane || null,
             GuaranteedPaymentCarrier: matchingSegment?.GuaranteedPaymentCarrier || null,
             ProviderReservationInfoRef: matchingSegment?.ProviderReservationInfoRef || null,
@@ -6789,6 +6790,133 @@ router.post('/retrive-recordReq', async (req, res) => {
         .status(200)
         .json({ UniversalRecordRetrieveRsp: UniversalRecordRetrieveRsp });
     });
+  } catch (error) {
+    const status = error.response?.status || 500;
+    const errorData = error.response?.data || error.message;
+    logError('Reservation creation failed', {
+      status,
+      error: errorData,
+      stack: error.stack,
+    });
+    res
+      .status(status)
+      .json({ error: 'Reservation creation failed', details: errorData });
+  }
+});
+
+router.post('/import-pnr', async (req, res) => {
+  try {
+    const { providerCode } = req.body;
+
+    // Input validation with detailed logging
+    if (!providerCode) {
+      const missingFields = [];
+      if (!providerCode) missingFields.push('providerCode');
+      logError('Missing required fields in request body', { missingFields });
+      return res.status(400).json({ error: 'Missing required fields', details: missingFields });
+    }
+    const traceId = `TRACE_${Date.now()}`;  
+   
+    const retriveRecordReqXML = `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" 
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+      <soap:Body>
+        <univ:UniversalRecordRetrieveReq xmlns:univ="http://www.travelport.com/schema/universal_v52_0" 
+        AuthorizedBy="UrbaneTravels" TargetBranch="${process.env.UAPI_BRANCH_CODE}" TraceId="${traceId}">
+        <com:BillingPointOfSaleInfo xmlns:com="http://www.travelport.com/schema/common_v52_0" OriginApplication="UAPI"/>
+        <univ:ProviderReservationInfo ProviderLocatorCode="${providerCode}" ProviderCode="1G"/>
+        </univ:UniversalRecordRetrieveReq>
+      </soap:Body>
+      </soap:Envelope> `;
+
+    // console.log(retriveRecordReqXML);
+    const retirvalResponse = await axios.post(process.env.Endpoint, retriveRecordReqXML, {
+      headers: {
+        'Content-Type': 'text/xml;charset=UTF-8', // changed from application/soap+xml
+        // Removed SOAPAction or updated to the correct one
+        SOAPAction:
+          'http://www.travelport.com/service/universal_v52_0/UniversalRecordRetrieveReq',
+        Authorization: `Basic ${Buffer.from(`${process.env.UAPI_USERNAME}:${process.env.UAPI_PASSWORD}`).toString('base64')}`,
+      },
+      responseType: 'text',
+    });
+
+    if(retirvalResponse.data) {
+      const importPnrRetriveRecordReqXML = `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" 
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+        <soap:Body><univ:UniversalRecordImportReq AuthorizedBy="UrbaneTravels" TargetBranch="${process.env.UAPI_BRANCH_CODE}" ProviderCode="1G"
+        ProviderLocatorCode="${providerCode}" xmlns:univ="http://www.travelport.com/schema/universal_v52_0" 
+        xmlns:com="http://www.travelport.com/schema/common_v52_0">
+          <com:BillingPointOfSaleInfo OriginApplication="UAPI" />
+        </univ:UniversalRecordImportReq>
+        </soap:Body>
+        </soap:Envelope> `;
+
+      // console.log(importPnrRetriveRecordReqXML);
+      const response = await axios.post(process.env.Endpoint, importPnrRetriveRecordReqXML, {
+        headers: {
+          'Content-Type': 'text/xml;charset=UTF-8', // changed from application/soap+xml
+          // Removed SOAPAction or updated to the correct one
+          SOAPAction:
+            'http://www.travelport.com/service/universal_v52_0/UniversalRecordRetrieveReq',
+          Authorization: `Basic ${Buffer.from(`${process.env.UAPI_USERNAME}:${process.env.UAPI_PASSWORD}`).toString('base64')}`,
+        },
+        responseType: 'text',
+      });
+
+    // console.log(response.data);
+
+    parser.parseString(response.data, (err, result) => {
+      if (err) {
+        logError('Failed to parse Travelport XML response', {
+          error: err.message,
+          response: response.data,
+        });
+        return res
+          .status(500)
+          .json({
+            error: 'Failed to parse XML response from Travelport',
+            details: err.message,
+          });
+      }
+
+      const body = result['SOAP:Envelope']['SOAP:Body'];
+      if (!body) {
+        logError('No SOAP body in response', { response: result });
+        return res
+          .status(500)
+          .json({ error: 'Invalid SOAP response: No body found' });
+      }
+
+      // console.log(body);
+      const fault = body['SOAP:Fault'];
+      if (fault) {
+        logError('Travelport API returned a fault', {
+          faultCode: fault.faultcode,
+          faultString: fault.faultstring,
+          details: fault.detail,
+        });
+        const details = body['SOAP:Fault'].detail;
+        return res
+          .status(400)
+          .json({ error: fault.faultstring, details: fault.detail });
+      }
+
+      const UniversalRecordImportRsp =
+        body?.['universal:UniversalRecordImportRsp'];
+
+      //  console.log(UniversalRecordRetrieveRsp);
+
+      if (!UniversalRecordImportRsp) {
+        logError('No UniversalRecordImportRsp Data in response', { body });
+        return res
+          .status(500)
+          .json({ error: 'No UniversalRecordImportRsp data returned from Travelport' });
+      }
+      res
+        .status(200)
+        .json({ UniversalRecordImportRsp: UniversalRecordImportRsp });
+    });
+    }  
   } catch (error) {
     const status = error.response?.status || 500;
     const errorData = error.response?.data || error.message;

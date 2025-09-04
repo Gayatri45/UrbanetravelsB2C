@@ -569,5 +569,18 @@ module.exports = {
       },
     },
   },
-   plugins: [require("tailwindcss-animate")],
+  corePlugins: {
+    // Disable new color functions that html2canvas can't parse
+    textOpacity: false,
+    backgroundOpacity: false,
+  },
+  plugins: [require("tailwindcss-animate")],
 };
+
+
+// module.exports = {
+//   theme: {
+//     extend: {},
+//   },
+  
+// }

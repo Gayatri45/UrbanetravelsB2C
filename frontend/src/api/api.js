@@ -355,7 +355,7 @@ export const retriveRecords = async (searchParams) => {
   }
 };
 
-export const saveRequestLogId = async (requestData) => {
+export const saveSearchRequest = async (requestData) => {
   // Fetch agent or corporate staff info
   const agentInfo = JSON.parse(localStorage.getItem("agentInfo") || "null");
   const staffInfo = JSON.parse(localStorage.getItem("staffInfo") || "null");
@@ -503,22 +503,21 @@ export const saveCreateReservation = async (requestData) => {
 
   // Merge agent/corporate data into requestData
   const updatedRequestData = {
-    ...requestData,
-    ...(agentInfo
-      ? {
-          agentInfo: {
-            agentId: agentInfo.agentId,
-            agentUniqueKey: agentInfo.agentUniqueKey,
-            orgName: agentInfo.orgName,
-          },
-        }
-      : {
-          staffInfo: {
-            staffId: staffInfo.staffId,
-            staffUniqueKey: staffInfo.staffUniqueKey,
-            email: staffInfo.email,
-          },
-        }),
+    ...requestData.responseSaveData ? requestData.responseSaveData : requestData,
+    IsImportPNR : requestData.IsImportPNR ? requestData?.IsImportPNR : false,
+    ...(agentInfo ? {
+      agentInfo: {
+        agentId: agentInfo.agentId,
+        agentUniqueKey: agentInfo.agentUniqueKey,
+        orgName: agentInfo.orgName,
+      },
+    } : {
+      staffInfo: {
+        staffId: staffInfo.staffId,
+        staffUniqueKey: staffInfo.staffUniqueKey,
+        email: staffInfo.email,
+      },
+    }),
   };
 
   // Send request
@@ -765,6 +764,27 @@ export const retriveRecord = async (searchParams) => {
 
   try {
     const response = await axios.post(`${API_URL}/retrive-recordReq`, updatedSearchParams, {
+      headers: { 'Content-Type': 'application/json' },
+    });
+    // console.log("Retrieve record response:", response.data);
+    return response;
+  } catch (error) {
+    console.error('API error in retrieveRecord:', error.response?.data || error.message);
+    throw error;
+  }
+};
+
+export const importPNR = async (requestData) => {
+  // Validate requestData
+  if (!requestData.providerCode) {
+    const missingFields = [];
+    if (!requestData.providerCode) missingFields.push('providerCode');
+    console.error("Missing required fields in searchParams:", missingFields);
+    throw new Error(`Missing required fields: ${missingFields.join(', ')}`);
+  }
+  // console.log("Updated retrieveRecord searchParams:", updatedSearchParams);
+  try {
+    const response = await axios.post(`${API_URL}/import-pnr`, requestData, {
       headers: { 'Content-Type': 'application/json' },
     });
     // console.log("Retrieve record response:", response.data);

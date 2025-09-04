@@ -9,61 +9,152 @@ const jwt = require('jsonwebtoken');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'urbane_travels_jwt_secret_2025';
 
+// const login = async (req, res) => {
+//   const { username, password } = req.body;
+//   try {
+//     if (!username || !password) {
+//       return res.status(400).json({ 
+//         error: 'Username and password are required',
+//       });
+//     }
+//     console.log("username ", username);
+
+//     const [staff] = await Promise.all([
+//       Staff.findOne({ where: { username } }),
+//       // B2BCooperate.findOne({ where: { username } })
+//     ]);
+
+//     if (!staff) {
+//       return res.status(401).json({ 
+//         error: 'Invalid username or password',
+//       });
+//     }
+
+//     const decryptedPassword = decryptPassword(staff?.password);
+//     if (password !== decryptedPassword) {
+//       return res.status(401).json({ 
+//         error: 'Invalid username or password',
+//       });
+//     }
+
+//     if (staff && !staff.staffId) {
+//       console.warn(`Cooperate ID mismatch: adminurbane=${staff.staffId}, agenturbane=${staff.staffId}`);
+//       return res.status(500).json({ error: 'Data inconsistency detected' });
+//     }
+
+//     const user = staff;
+//     const accessToken = jwt.sign({ staffId: user.staffId, role: 'staff' }, JWT_SECRET, { expiresIn: '1h' });
+
+//     res.cookie('accessToken', accessToken, {
+//       httpOnly: true,
+//       secure: process.env.NODE_ENV === 'production',
+//       sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax',
+//       maxAge: 60 * 60 * 1000, // 1 hour
+//       path: '/',
+//     });
+
+//     console.log('Cookie set: accessToken=', accessToken);
+
+//     console.log(user)
+//     return res.status(200).json({
+//       message: 'Login successful',
+//       Staff: { staffId: user.staffId, staffUniqueKey: user.staffUniqueKey,  name: user.name, email: user.email, role: 'staff' } // user.cooperateUniqueKey,
+//     });
+//   } catch (error) {
+//     console.error('Login error:', error);
+//     return res.status(500).json({ 
+//       error: 'Internal server error',
+//     });
+//   }
+// };
+
 const login = async (req, res) => {
   const { username, password } = req.body;
   try {
     if (!username || !password) {
-      return res.status(400).json({ 
-        error: 'Username and password are required',
-      });
+      return res.status(400).json({ error: 'Username and password are required' });
     }
 
-    const [staff] = await Promise.all([
-      Staff.findOne({ where: { username } }),
-      // B2BCooperate.findOne({ where: { username } })
-    ]);
-
+    const staff = await Staff.findOne({ where: { username } });
     if (!staff) {
-      return res.status(401).json({ 
-        error: 'Invalid username or password',
-      });
+      return res.status(401).json({ error: 'Invalid username or password' });
     }
 
-    const decryptedPassword = decryptPassword(staff?.password);
+    const decryptedPassword = decryptPassword(staff.password);
     if (password !== decryptedPassword) {
-      return res.status(401).json({ 
-        error: 'Invalid username or password',
-      });
+      return res.status(401).json({ error: 'Invalid username or password' });
     }
 
-    if (staff && !staff.staffId) {
-      console.warn(`Cooperate ID mismatch: adminurbane=${staff.staffId}, agenturbane=${staff.staffId}`);
-      return res.status(500).json({ error: 'Data inconsistency detected' });
-    }
+    const payload = { staffId: staff.staffId, role: "staff" };
 
-    const user = staff;
-    const accessToken = jwt.sign({ staffId: user.staffId, role: 'staff' }, JWT_SECRET, { expiresIn: '1h' });
+    // ✅ Short-lived access token (1h)
+    const accessToken = jwt.sign(payload, JWT_SECRET, { expiresIn: "1h" });
 
-    res.cookie('accessToken', accessToken, {
+    // ✅ Long-lived refresh token (7d)
+    const refreshToken = jwt.sign(payload, JWT_SECRET, { expiresIn: "7d" });
+
+    // Set access token cookie
+    res.cookie("accessToken", accessToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'none',
-      maxAge: 60 * 60 * 1000, // 1 hour
-      path: '/',
+      secure: process.env.NODE_ENV === "production",
+      sameSite: process.env.NODE_ENV === "production" ? "strict" : "lax",
+      maxAge: 60 * 60 * 1000, // 1h
+      path: "/",
     });
 
-    console.log('Cookie set: accessToken=', accessToken);
+    // Set refresh token cookie
+    res.cookie("refreshToken", refreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: process.env.NODE_ENV === "production" ? "strict" : "lax",
+      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+      path: "/",
+    });
 
-    console.log(user)
+    console.log("Login successful, tokens issued");
+
     return res.status(200).json({
-      message: 'Login successful',
-      Staff: { staffId: user.staffId, staffUniqueKey: user.staffUniqueKey,  name: user.name, email: user.email, role: 'staff' } // user.cooperateUniqueKey,
+      message: "Login successful",
+      Staff: {
+        staffId: staff.staffId,
+        staffUniqueKey: staff.staffUniqueKey,
+        name: staff.name,
+        email: staff.email,
+        role: "staff",
+      },
+      accessToken,  // send to frontend if you want to store in memory
+      refreshToken, // send to frontend if you want to call refresh manually
     });
   } catch (error) {
-    console.error('Login error:', error);
-    return res.status(500).json({ 
-      error: 'Internal server error',
+    console.error("Login error:", error);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+};
+
+const refreshAccessToken = (req, res) => {
+  const token = req.cookies.refreshToken;
+  if (!token) {
+    return res.status(401).json({ message: "Refresh token missing" });
+  }
+
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET);
+    const payload = { staffId: decoded.staffId, role: decoded.role };
+
+    // New access token
+    const newAccessToken = jwt.sign(payload, JWT_SECRET, { expiresIn: "1h" });
+
+    res.cookie("accessToken", newAccessToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: process.env.NODE_ENV === "production" ? "strict" : "lax",
+      maxAge: 60 * 60 * 1000, // 1h
+      path: "/",
     });
+
+    return res.json({ accessToken: newAccessToken });
+  } catch (error) {
+    return res.status(403).json({ message: "Invalid or expired refresh token" });
   }
 };
 
@@ -154,7 +245,7 @@ const getProductionsByCooperate = async (req, res) => {
 
 const getUrbaneGST = async (req, res) => {
   try {    
-    const gstDetails = await GST.findOne({ where: { gstId: 2512 } }); // 👈 add await
+    const gstDetails = await GST.findOne({ where: { gstId: 1 } }); // 👈 add await
     if (!gstDetails) {
       return res.status(404).json({ error: 'GST details not found' });
     }
@@ -273,11 +364,12 @@ const updateProjectByCooperate = async (req, res) => {
 const getProjects = async (req, res) => {
   try {
     const { productionId, staffUniqueKey } = req.query;
+
+    console.log(productionId)
+    console.log(staffUniqueKey)
     if (!productionId || !staffUniqueKey) {
       return res.status(400).json({ error: 'productionId and staffUniqueKey are required' });
     }
-    console.log(productionId)
-    console.log(staffUniqueKey)
 
     const staff = await Staff.findOne({ where: { staffUniqueKey } });
     if (!staff) {
