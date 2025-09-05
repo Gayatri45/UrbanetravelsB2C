@@ -100,6 +100,7 @@ const FlightBooking = agentsequelize.define('FlightBooking', {
   FlightTravelersIds: DataTypes.JSON,
   SSRsIds: DataTypes.JSON,
   OptionalServicesId: DataTypes.BIGINT,
+  ticketIds: DataTypes.JSON,
   ProductionId: DataTypes.BIGINT,
   ProjectId: DataTypes.BIGINT,
   IsImportPNR: DataTypes.BOOLEAN,

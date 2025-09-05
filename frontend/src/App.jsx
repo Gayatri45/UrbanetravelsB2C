@@ -31,6 +31,8 @@ import CooperateLayout from "./CooperatePanel/CooperateLayout";
 // import PaymentGatewayPage from "./pages/Flights/PaymentGatewayPage";
 import CooperateFlightsBookingPage from "./CooperatePanel/CooperateFlightsBookingPage";
 import CorperateImportPNR from "./CooperatePanel/CorperateImportPNR";
+import CorperateFlightBookingProjectList from "./CooperatePanel/CorperateFlightBookingProjectList";
+import CorperateImportPNRAddMarkUp from "./CooperatePanel/CorperateImportPNRAddMarkUp";
 
 
 const DefaultLayout = lazy(() => import("./layout/DefaultLayout.jsx"));
@@ -68,7 +70,10 @@ function App() {
             <Route path="/cooperate/projects/:productionId" element={<CooperateProjects />} />
              <Route path="/cooperate/bookings/flights" element={<CooperateFlightsBookingPage />} />
               <Route path="/cooperate/importPNR" element={<CorperateImportPNR />} />
+            <Route path="/cooperate/projects/:corperateProjectId/bookings" element={<CorperateFlightBookingProjectList />} />
+
           </Route>
+          <Route path="/cooperate/importPNR/addMarkUp/:searchRequestId" element={<CorperateImportPNRAddMarkUp />} />
 
           {/* <Route
             path="/payment-gateway"
@@ -79,8 +84,6 @@ function App() {
               />
             }
           /> */}
-
-
           {/* Protected Visa Routes */}
           <Route
             path="/agents/visa"

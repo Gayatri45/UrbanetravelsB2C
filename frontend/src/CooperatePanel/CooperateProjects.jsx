@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Plus, Edit, X, ImageIcon, Sparkles, Ticket, Plane, Book, Hotel } from "lucide-react"
+import { Plus, Edit, X, ImageIcon, Sparkles, Ticket, Plane, Book, Hotel, LayoutList } from "lucide-react"
 import { useParams, useNavigate } from "react-router-dom"
 import axios from "axios"
 import { toast } from "react-hot-toast"
@@ -183,6 +183,18 @@ function CooperateProjects() {
     setBookingModalOpen(true)
   }
 
+  const handleBookingListProject = (project) => {
+    const projectdetails = {
+      corperateProjectId: project.corperateProjectId,
+      name: project.name,
+      imageUrl: project.imageUrl || "",
+      productionId: project.productionId,
+      staffUniqueKey,
+    }
+    sessionStorage.setItem("projectdetails", JSON.stringify(projectdetails))    
+    navigate(`/cooperate/projects/${project.corperateProjectId}/bookings`)
+  }
+
   const handleServiceNavigation = (servicePath, project) => {
     const staffInfo = JSON.parse(localStorage.getItem("staffInfo") || "{}")
     const productionInfo = JSON.parse(sessionStorage.getItem("productionInfo") || "{}")
@@ -288,19 +300,19 @@ function CooperateProjects() {
                       Edit
                     </button>
                     <button
-                      onClick={() => handleBookingProject(project)}
+                      onClick={() => handleBookingListProject(project)}
                       className="flex items-center justify-center gap-2 px-4 py-2 bg-purple-50 text-purple-700 rounded-xl hover:bg-purple-100 transition-all duration-300 shadow-sm hover:shadow-md flex-1 text-sm font-medium"
                     >
-                      <Ticket className="w-4 h-4" />
-                      Booking
+                      <LayoutList className="w-4 h-4" />
+                      Bookings
                     </button>
-                    {/* <button
-                      onClick={() => handleDeleteProject(project.corperateProjectId)}
-                      className="flex items-center justify-center gap-2 px-4 py-2 bg-red-50 text-red-700 rounded-xl hover:bg-red-100 transition-all duration-300 shadow-sm hover:shadow-md flex-1 text-sm font-medium"
+                    <button
+                      onClick={() => handleBookingProject(project)}
+                      className="flex items-center justify-center gap-2 px-4 py-2 bg-orange-50 text-orange-500 rounded-xl hover:bg-orange-200 transition-all duration-300 shadow-sm hover:shadow-md flex-1 text-sm font-medium"
                     >
-                      <X className="w-4 h-4" />
-                      Delete
-                    </button> */}
+                      <Ticket className="w-4 h-4" />
+                      Services
+                    </button>
                   </div>
                 </div>
               </div>

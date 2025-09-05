@@ -46,6 +46,7 @@ const OptionalServices = require('../models/OptionalServices');
 const OptionalServicesTotal = require('../models/OptionalServicesTotal');
 const EMD = require('../models/EMD');
 const { login } = require('../controllers/CooperateController');
+const { Ticket } = require('../models/Ticket');
 
 if (!process.env.GMAIL_USER || !process.env.GMAIL_PASS) {
   console.error('Missing GMAIL_USER or GMAIL_PASS in .env file');
@@ -3909,8 +3910,7 @@ router.post('/saveCreateReservation', async (req, res) => {
         console.log("airSegment ", airSegment);
         airSegmentIds.push(airSegment.segmentId);
       }
-      // ===== AIR SEGMENT SAVED DATA END =============== //
-
+      // ===== AIR SEGMENT SAVED DATA END =============== //   
       // ===== SSRs SAVED DATA START =============== //
       const SSRsIds = [];
       //Save SSRs of Universal Record
@@ -4264,9 +4264,41 @@ router.post('/saveCreateReservation', async (req, res) => {
         logInfo('No AirPricingInfo data found in response, skipping creation', { airPricingInfos: airPricingInfos });
       }
 
-    let OptionalServicesId = null;
-    await flightBooking.update({ FlightTravelersIds: travelerIds, AirSegmentIds: airSegmentIds, SSRsIds: SSRsIds, AirPricingInfoId: airPricingInfoIds, OptionalServicesId: OptionalServicesId, }, { transaction: t });          
-    await t.commit();
+      // await t.commit();
+        // ===== AIR DOCUMENT INFO -> TICKET INFO START ==========
+        let ticketIds = [];
+
+        const ticketInfoData = Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:DocumentInfo']?.['air:TicketInfo'])
+          ? AirCreateReservationRsp['universal:UniversalRecord']['air:AirReservation']['air:DocumentInfo']['air:TicketInfo']
+          : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:DocumentInfo']?.['air:TicketInfo']].filter(Boolean);
+
+        if (!ticketInfoData.length) {
+         logInfo('No Ticket data found in response');
+        }
+
+        for (const ticket of ticketInfoData) {
+          const ticketDetails = await Ticket.create({
+              ...requester,
+              flightBookingId: flightBooking.flightBookingId,
+              Status: ticket?.Status || null,
+              TicketNumber: ticket?.Number || null,
+              AirPricingInfoRef: ticket?.AirPricingInfoRef || null,
+              BookingTravelerRef: ticket?.BookingTravelerRef || null,
+              FirstName: ticket?.['common_v52_0:Name']?.First || null,
+              LastName: ticket?.['common_v52_0:Name']?.Last || null,
+              // FirstName: ticket?.['common_v52_0:Name']?.First || '',
+              // LastName: ticket?.['common_v52_0:Name']?.Last || ''
+            },{transaction: t});
+          ticketIds.push(ticketDetails.ticketId);
+          console.log("ticketIds after push: ", ticketIds);
+        }
+        // ===== AIR DOCUMENT INFO-> TICKET INFO END ==========
+        // await t.commit();
+      let OptionalServicesId = null;
+      await flightBooking.update({ FlightTravelersIds: travelerIds, AirSegmentIds: airSegmentIds, SSRsIds: SSRsIds,
+         AirPricingInfoId: airPricingInfoIds, OptionalServicesId: OptionalServicesId, ticketIds: ticketIds, createdAt: new Date(), updatedAt: new Date(),  
+      }, { transaction: t });          
+      await t.commit();
               
     res.status(200).json({
       flightBookingId: flightBooking.flightBookingId,
@@ -4309,6 +4341,10 @@ router.post('/saveCreateReservation', async (req, res) => {
          
         // })(); 
   } catch (error) {
+    //  await t.rollback();
+    if (error.message === 'SequelizeValidationError') {
+      console.error(error.errors.map(e => e.message));
+    }
     console.error('❌ Error in /saveSearchRequest:', error.message);
     return res.status(500).json({ error: 'Internal server error', details: error.message });
   }
@@ -5513,7 +5549,7 @@ router.post('/saveCorporateSellPrice', async (req, res) => {
         return res.status(400).json({ error: "Incomplete corporateInfo data" });
       }
     }
-    console.log("BookingContext:", bookingContext?.staffInfo);
+    console.log("BookingContext:", bookingContext);
     console.log("Flights:", flights);
     console.log("Optionals:", optionals);
     console.log("respCreateReservation:", respCreateReservation);
@@ -5569,8 +5605,8 @@ router.post('/saveCorporateSellPrice', async (req, res) => {
           if (searchRequestResp) {
             await searchRequestResp.update(
               {
-                ProductionId: production?.id,
-                ProjectId: project?.id,
+                ProductionId: production?.productionId,
+                ProjectId: project?.corperateProjectId,
               },
               { transaction: t }
             );

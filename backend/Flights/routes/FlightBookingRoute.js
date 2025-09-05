@@ -12,9 +12,11 @@
 
 const express = require('express');
 const router = express.Router();
-const { downloadCsv, sendCsvEmail, getUserBookings, getUserImportBookings  } = require('../controllers/FlightBookingController');
+const { downloadCsv, sendCsvEmail, getUserBookings, getUserImportBookings, getProjectsBookings, getUserBookingBySearchId} = require('../controllers/FlightBookingController');
 
 router.get('/bookings/:userType/:userId', getUserBookings);
+router.get('/bookings/:userType/:userId/:searchRequestId', getUserBookingBySearchId);
+router.get('/bookings/:userType/:userId/:productionId/:corperateProjectId', getProjectsBookings);
 router.get('/importbookings/:userType/:userId', getUserImportBookings);
 router.post('/bookings/:userType/:userId/download-csv', downloadCsv);
 router.post('/bookings/:userType/:userId/send-csv-email', sendCsvEmail);

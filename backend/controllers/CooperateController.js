@@ -245,7 +245,7 @@ const getProductionsByCooperate = async (req, res) => {
 
 const getUrbaneGST = async (req, res) => {
   try {    
-    const gstDetails = await GST.findOne({ where: { gstId: 1 } }); // 👈 add await
+    const gstDetails = await GST.findOne({ where: { gstId: 2 } }); // 👈 add await
     if (!gstDetails) {
       return res.status(404).json({ error: 'GST details not found' });
     }
