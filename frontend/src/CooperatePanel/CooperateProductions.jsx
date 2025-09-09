@@ -209,7 +209,7 @@ function CooperateProductions() {
     if (!staffUniqueKey) {
       setError("Please log in as a cooperate user to view productions")
       toast.error("Please log in as a cooperate user to view productions")
-      navigate("/cooperate/login")
+      navigate("/corporate/login")
       return
     }
     setCooperateUniqueKey(staffUniqueKey)
@@ -220,7 +220,7 @@ function CooperateProductions() {
 
     const fetchProductions = async () => {
       try {
-        const url = `${API_URL}/cooperate/productions?staffUniqueKey=${staffUniqueKey}`
+        const url = `${API_URL}/corporate/productions?staffUniqueKey=${staffUniqueKey}`
         console.log(`Sending request to: ${url}`)
         const config = {
           headers: {
@@ -243,7 +243,7 @@ function CooperateProductions() {
         if (err.response?.status === 404 || err.response?.data?.redirect) {
           localStorage.removeItem("staffInfo")
           localStorage.removeItem("userRole")
-          navigate("/agents/cooperate")
+          navigate("/corporate/login")
         }
       }
     }
@@ -253,11 +253,11 @@ function CooperateProductions() {
   const handleViewProjects = (production) => {
     console.log(production)
     sessionStorage.setItem("productionInfo", JSON.stringify(production))
-    navigate(`/cooperate/projects/${production.productionId}`)
+    navigate(`/corporate/projects/${production.productionId}`)
   }
 
   return (
-    <div className="min-h-screen p-2 md:p-2 bg-gray-50">
+    <div className="min-h-screen p-4 md:p-6 bg-gray-50">
       {/* Header Section */}
       <div className="flex flex-col lg:flex-row lg:justify-between lg:items-center gap-4 mb-10 p-6 bg-white rounded-3xl shadow-lg border border-indigo-100">
         <div className="space-y-3">
@@ -282,7 +282,7 @@ function CooperateProductions() {
       )}
 
       {/* Productions Grid */}
-      <div className="space-y-8">
+      <div className="space-y-8 p-3">
         <h2 className="text-2xl font-bold text-slate-800 flex items-center gap-3">
           <div className="w-8 h-8 bg-gradient-to-r from-indigo-600 to-indigo-700 rounded-lg flex items-center justify-center">
             <Film className="w-4 h-4 text-white" />

@@ -18,7 +18,7 @@ const CooperateLogin = () => {
     console.log("Cooperate from localStorage:", staff)
     const staffUniqueKey = staff.staffUniqueKey
     if (staffUniqueKey) {
-      navigate("/cooperate/productions")
+      navigate("/corporate/productions")
       return
     }
   }, [navigate])
@@ -29,7 +29,7 @@ const CooperateLogin = () => {
 
     try {
       const response = await axios.post(
-        `${API_URL}/cooperate/login`,
+        `${API_URL}/corporate/login`,
         {
           username,
           password,
@@ -53,7 +53,7 @@ const CooperateLogin = () => {
       localStorage.setItem("userRole", "staff")
 
       toast.success("Login successful!")
-      navigate("/cooperate/productions")
+      navigate("/corporate/productions")
     } catch (error) {
       const errorMessage = error.response?.data?.error || "Login failed"
       toast.error(errorMessage)

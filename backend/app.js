@@ -15,7 +15,7 @@
 // // // CORS configuration
 // // app.use(
 // //   cors({
-// //     origin: ['http://localhost:5174', 'http://localhost:5445','http://localhost:5173', 'http://192.168.1.6:5445', 'http://192.168.1.6:5445'],
+// //     origin: ['http://localhost:5174', 'http://localhost:5445','http://localhost:5173', 'http://192.168.1.31:5445', 'http://192.168.1.31:5445'],
 // //     credentials: false,
 // //     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
 // //     allowedHeaders: ['Content-Type', 'Authorization', 'x-agent-unique-key'],
@@ -69,7 +69,7 @@
 // // CORS configuration
 // app.use(
 //   cors({
-//     origin: ['http://localhost:5174', 'http://localhost:5445',  'http://192.168.1.6:5445' ,'http://localhost:5173'],
+//     origin: ['http://localhost:5174', 'http://localhost:5445',  'http://192.168.1.31:5445' ,'http://localhost:5173'],
 //     credentials: true,
 //     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
 //     allowedHeaders: ['Content-Type', 'Authorization'],
@@ -202,7 +202,7 @@ app.use(
       "http://localhost:5173",
       "http://localhost:5174",
       "http://localhost:5445",
-      "http://192.168.1.6:5445",
+      "http://192.168.1.31:5445",
     ],
     credentials: true,
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
@@ -217,6 +217,56 @@ app.use(cookieParser());
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ limit: "50mb", extended: true }));
 
+// /* -------------------------------
+//    📌 File Upload Setup (Multer)
+// ---------------------------------*/
+// const uploadPath = path.join(
+//   process.env.HOME || process.env.USERPROFILE,
+//   "Documents/uploads"
+// );
+
+// if (!fs.existsSync(uploadPath)) {
+//   fs.mkdirSync(uploadPath, { recursive: true });
+// }
+
+// const storage = multer.diskStorage({
+//   destination: (req, file, cb) => cb(null, uploadPath),
+//   filename: (req, file, cb) => cb(null, `${Date.now()}_${file.originalname}`),
+// });
+
+// const upload = multer({ storage });
+
+// // Upload route
+// app.post("/api/upload", upload.single("image"), (req, res) => {
+//   if (!req.file) {
+//     return res.status(400).json({ success: false, message: "No file uploaded" });
+//   }
+
+//   res.json({
+//     success: true,
+//     path: req.file.path, // absolute path in Documents/uploads
+//     filename: req.file.filename,
+//     mimetype: req.file.mimetype,
+//     size: req.file.size,
+//   });
+// });
+
+// // New API
+// router.post("/upload-pdf", upload.single("pdf"), (req, res) => {
+//   if (!req.file) {
+//     return res.status(400).json({ success: false, message: "No file uploaded" });
+//   }
+
+//   res.json({
+//     success: true,
+//     path: `/uploads/${req.file.filename}`,
+//     filename: req.file.filename,
+//     mimetype: req.file.mimetype,
+//     size: req.file.size,
+//   });
+// });
+
+
 /* -------------------------------
    📌 File Upload Setup (Multer)
 ---------------------------------*/
@@ -225,6 +275,7 @@ const uploadPath = path.join(
   "Documents/uploads"
 );
 
+// Ensure upload dir exists
 if (!fs.existsSync(uploadPath)) {
   fs.mkdirSync(uploadPath, { recursive: true });
 }
@@ -236,7 +287,9 @@ const storage = multer.diskStorage({
 
 const upload = multer({ storage });
 
-// Upload route
+/* -------------------------------
+   🖼 Old API (image uploads)
+---------------------------------*/
 app.post("/api/upload", upload.single("image"), (req, res) => {
   if (!req.file) {
     return res.status(400).json({ success: false, message: "No file uploaded" });
@@ -252,10 +305,33 @@ app.post("/api/upload", upload.single("image"), (req, res) => {
 });
 
 /* -------------------------------
+   📄 New API (PDF uploads)
+---------------------------------*/
+app.post("/api/upload-pdf", upload.single("pdf"), (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ success: false, message: "No file uploaded" });
+  }
+
+  res.json({
+    success: true,
+    path: `/uploads/${req.file.filename}`, // relative path for frontend access
+    filename: req.file.filename,
+    mimetype: req.file.mimetype,
+    size: req.file.size,
+  });
+});
+
+/* -------------------------------
+   📂 Serve uploads statically
+---------------------------------*/
+app.use("/uploads", express.static(uploadPath));
+
+
+/* -------------------------------
    📌 Routes
 ---------------------------------*/
 app.use("/api/agents", agentRoutes);
-app.use("/api/cooperate", CooperateRoutes);
+app.use("/api/corporate", CooperateRoutes);
 app.use("/api", galieoapiroutes);
 app.use("/api", FlightBookingRoute);
 app.use("/api", hotelRoutes);

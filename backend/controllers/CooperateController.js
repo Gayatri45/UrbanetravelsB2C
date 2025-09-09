@@ -6,6 +6,8 @@ const { Staff, CorperateProduction, CorperateProject, CorperateProductionStaffs,
 
 const { decryptPassword } = require('../utils/Utils');
 const jwt = require('jsonwebtoken');
+const { SearchRequest } = require('../models/SearchRequest');
+const { FlightBooking } = require('../models/FlightBooking');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'urbane_travels_jwt_secret_2025';
 
@@ -361,7 +363,7 @@ const updateProjectByCooperate = async (req, res) => {
   }
 };
 
-const getProjects = async (req, res) => {
+const getProjectsByProductionId = async (req, res) => {
   try {
     const { productionId, staffUniqueKey } = req.query;
 
@@ -421,6 +423,29 @@ const getProjects = async (req, res) => {
     return res.status(200).json({
       productionName: production.productionName,
       Projects: production.Projects,
+    });
+  } catch (error) {
+    console.error('Get projects error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+const getProjects = async (req, res) => {
+  try {
+    const { staffUniqueKey } = req.query;
+
+    if (!staffUniqueKey) {
+      return res.status(400).json({ error: 'staffUniqueKey are required' });
+    }
+
+    const  Projects = await CorperateProject.findAll();
+    console.log("Projects : ", Projects)
+    if (!Projects) {
+      console.log(`Projects not found `);
+      return res.status(404).json({ error: 'Projects not found' });
+    }
+    return res.status(200).json({
+      Projects: Projects,
     });
   } catch (error) {
     console.error('Get projects error:', error);
@@ -516,14 +541,100 @@ const deleteProject = async (req, res) => {
   }
 };
 
+// const assignProject = async (req, res) => {
+//   try {
+//     const { projectDetails, searchRequestId } = req.body;
+
+//     if (!projectDetails || !searchRequestId) {
+//       return res.status(400).json({ error: 'Project details and searchRequestId are required' });
+//     }
+
+//     const searchRequest = await SearchRequest.findOne({ where: { searchRequestId: searchRequestId}});
+//     console.log("searchRequest : ", searchRequest)
+//     if (!searchRequest) {
+//       console.log(`searchRequest not found `);
+//       return res.status(404).json({ error: 'searchRequest not found' });
+//     }
+//     const updateSearchRequest = await searchRequest.update({ ProjectId: projectDetails?.corperateProjectId, ProductionId: projectDetails?.productionId});
+
+//     const flightBooking = await FlightBooking.findOne({ where: {searchRequestId: searchRequestId}});
+//     console.log("flightBooking ",flightBooking)
+//     const updateFlightBooking =  await flightBooking.update({ ProjectId: projectDetails?.corperateProjectId, ProductionId: projectDetails?.productionId });
+
+//     return res.status(200).json({
+//       flightBooking: updateFlightBooking,
+//       searchRequest: updateSearchRequest
+//     });
+//   } catch (error) {
+//     console.error('Get projects error:', error);
+//     return res.status(500).json({ error: 'Internal server error' });
+//   }
+// };
+
+const assignProject = async (req, res) => {
+  try {
+    const { projectDetails, searchRequestId } = req.body;
+
+    if (!projectDetails || !searchRequestId) {
+      return res.status(400).json({ error: "Project details and searchRequestId are required" });
+    }
+
+    // ✅ Find searchRequest
+    const searchRequest = await SearchRequest.findOne({
+      where: { searchRequestId },
+    });
+    console.log(searchRequest)
+    console.log(searchRequest?.ProductionId)
+    console.log(searchRequest?.ProjectId)
+
+    if (!searchRequest) {
+      return res.status(404).json({ error: "searchRequest not found" });
+    }
+    if(searchRequest?.ProductionId && searchRequest?.ProjectId){
+      console.log("Project Id : ",searchRequest?.ProjectId)
+      return res.status(200).json({ message: "Project is Already Assign" });
+    }
+
+    // ✅ Update SearchRequest
+    const updateSearchRequest = await searchRequest.update({
+      ProjectId: projectDetails?.corperateProjectId,
+      ProductionId: projectDetails?.productionId,
+    });
+
+    // ✅ Find flightBooking
+    const flightBooking = await FlightBooking.findOne({
+      where: { searchRequestId },
+    });
+
+    let updateFlightBooking = null;
+    if (flightBooking) {
+      updateFlightBooking = await flightBooking.update({
+        ProjectId: projectDetails?.corperateProjectId,
+        ProductionId: projectDetails?.productionId,
+      });
+    }
+
+    return res.status(200).json({
+      searchRequest: updateSearchRequest,
+      flightBooking: updateFlightBooking,
+      message: "Project Assigned Successfully !",
+    });
+  } catch (error) {
+    console.error("Assign project error:", error);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+};
+
 module.exports = {
   login,
   getProductionsByCooperate,
   getUrbaneGST,
   createProjectByCooperate,
   updateProjectByCooperate,
+  getProjectsByProductionId,
   getProjects,
   deleteCooperate,
+  assignProject,
   deleteProject
 };
 

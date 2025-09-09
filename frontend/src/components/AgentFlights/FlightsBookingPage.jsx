@@ -63,7 +63,7 @@ const FlightsBookingPage = () => {
         throw new Error("Authentication details missing")
       }
 
-      const response = await axios.get(`http://192.168.1.6:3000/api/bookings/agent/${agentId}`, {
+      const response = await axios.get(`http://192.168.1.31:3000/api/bookings/agent/${agentId}`, {
         headers: {
           "Content-Type": "application/json",
         },

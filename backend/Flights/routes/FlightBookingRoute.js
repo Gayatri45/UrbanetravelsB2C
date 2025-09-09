@@ -13,6 +13,7 @@
 const express = require('express');
 const router = express.Router();
 const { downloadCsv, sendCsvEmail, getUserBookings, getUserImportBookings, getProjectsBookings, getUserBookingBySearchId} = require('../controllers/FlightBookingController');
+const { getProjects } = require('../../controllers/CooperateController');
 
 router.get('/bookings/:userType/:userId', getUserBookings);
 router.get('/bookings/:userType/:userId/:searchRequestId', getUserBookingBySearchId);

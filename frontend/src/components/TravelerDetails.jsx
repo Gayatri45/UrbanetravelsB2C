@@ -1798,13 +1798,13 @@ function TravelerDetails({
         </div>
       )}
 
-      <button
+      {/* <button
         onClick={openDetailsModal}
         className="mt-6 px-6 py-3 bg-amber-600 text-white rounded-lg hover:bg-amber-700 focus:outline-none focus:ring-2 focus:ring-amber-600 focus:ring-opacity-50 shadow-md hover:shadow-lg transition-all duration-200 font-medium flex items-center w-full sm:w-auto"
       >
         <Check className="w-5 h-5 mr-2" />
         Review Details
-      </button>
+      </button> */}
     </div>
   );
 }

@@ -144,65 +144,61 @@ const TicketingSuccess = () => {
 
     return seatService?.["common_v52_0:ServiceData"]?.Data || freeSeat?.Seat || "Preferred Seats"
   }
+  const uploadPDF = async (blob, locatorCode, type) => {
+    const formData = new FormData();
+    formData.append("pdf", blob, `${locatorCode}_${type}.pdf`);
 
-  // const generatePDFfromHTML = async (html) => {
-  //   const response = await fetch('http://192.168.1.6:3000/api/generate-pdf', {
-  //     method: 'POST',
-  //     headers: { 'Content-Type': 'application/json' },
-  //     body: JSON.stringify({ html }),
-  //   })
-  //   if (!response.ok) throw new Error('Failed to generate PDF')
-  //   return await response.blob()
-  // }
-
-  // const uploadPDF = async (blob, locatorCode, type) => {
-  //   const formData = new FormData()
-  //   formData.append('file', blob, `${locatorCode}_${type}.pdf`)
-  //   const res = await fetch('http://192.168.1.6:3000/api/upload', {
-  //     method: 'POST',
-  //     body: formData
-  //   })
-  //   const data = await res.json()
-  //   if (!data.success) throw new Error('Upload failed')
-  //   return data.path
-  // }
-
-  const generatePDFfromHTML = async (html) => {
-    const pdf = new jsPDF('p', 'mm', 'a4');
-    const tempDiv = document.createElement('div');
-    tempDiv.style.position = 'absolute';
-    tempDiv.style.left = '-9999px';
-    tempDiv.style.width = '210mm';
-    tempDiv.style.padding = '0';
-    tempDiv.style.margin = '0';
-    tempDiv.innerHTML = html;
-    document.body.appendChild(tempDiv);
-
-    await pdf.html(tempDiv, {
-      x: 0,
-      y: 0,
-      html2canvas: {
-        scale: 0.264, // Adjust scale for A4 (approx 96dpi / 25.4 = ~3.78 px/mm, inverse ~0.264)
-      },
-      margin: [0, 0, 0, 0],
-      autoPaging: 'text'
+    const res = await fetch("http://192.168.1.31:3000/api/upload-pdf", {
+      method: "POST",
+      body: formData,
     });
 
-    document.body.removeChild(tempDiv);
-    return pdf.output('blob');
+    if (!res.ok) throw new Error("Upload failed");
+    const data = await res.json();
+
+    if (!data.success) throw new Error("Upload failed");
+    return data.path; // returns /uploads/filename.pdf
   };
 
-  const uploadPDF = async (blob, locatorCode, type) => {
-    const formData = new FormData()
-    formData.append('file', blob, `${locatorCode}_${type}.pdf`)
-    const res = await fetch('http://192.168.1.6:3000/api/upload', {
-      method: 'POST',
-      body: formData
-    })
-    const data = await res.json()
-    if (!data.success) throw new Error('Upload failed')
-    return data.path
-  }
+  const generatePDFfromHTML = async (html) => {
+    const element = document.createElement("div");
+    element.style.position = "absolute";
+    element.style.left = "-9999px";
+    element.innerHTML = html;
+
+    document.body.appendChild(element);
+
+    const opt = {
+      margin: 2,
+      filename: "ticket.pdf",
+      image: { type: "jpeg", quality: 1 },
+      html2canvas: {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: "#ffffff",
+        onclone: (clonedDoc) => {
+          // ✅ sanitize colors to avoid oklch()
+          clonedDoc.querySelectorAll("*").forEach((el) => {
+            const style = window.getComputedStyle(el);
+            if (style.backgroundColor.includes("oklch")) {
+              el.style.backgroundColor = "#ffffff";
+            }
+            if (style.color.includes("oklch")) {
+              el.style.color = "#000000";
+            }
+          });
+        },
+      },
+      jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+    };
+
+    // Generate PDF and return as Blob (no save)
+    const pdfBlob = await html2pdf().set(opt).from(element).outputPdf("blob");
+
+    document.body.removeChild(element);
+
+    return pdfBlob;
+  };
 
   const generateFlightInvoiceHTML = (isFull, recordData, locatorCode, travelers, segments, gdspnr, airlinepnr, airReservations, optionalServices, optionalServiceTotal) => {
     let totalBase = 0
@@ -941,23 +937,45 @@ const TicketingSuccess = () => {
   }
 
   const handleSendToWhatsAppGroup = async (locatorCode) => {
-    const data = recordData[locatorCode]
-    const { bookingTravelers, airReservations, gdspnr, airlinepnr, optionalServices, optionalServiceTotal } = data
-    const segments = airReservations.flatMap(res => Array.isArray(res["air:AirSegment"]) ? res["air:AirSegment"] : [res["air:AirSegment"]])
-
+    const data = recordData[locatorCode];
+    const { bookingTravelers, airReservations, gdspnr, airlinepnr, optionalServices, optionalServiceTotal } = data;
+    const segments = airReservations.flatMap(res =>
+      Array.isArray(res["air:AirSegment"]) ? res["air:AirSegment"] : [res["air:AirSegment"]]
+    );
+    // ✅ Group link from context
+    const whatsappGroupLink = bookingContext?.productionInfo?.Projects?.[0]?.whatsappGroupLink;
     try {
-      const html = generateFlightInvoiceHTML(false, recordData, locatorCode, bookingTravelers, segments, gdspnr, airlinepnr, airReservations, optionalServices, optionalServiceTotal)
-      const blob = await generatePDFfromHTML(html)
-      const path = await uploadPDF(blob, locatorCode, 'client_ticket')
-      const pdfUrl = `http://192.168.1.6:3000${path}`
-      const text = `Ticket copy: ${pdfUrl}`
-      window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, '_blank')
+      const html = generateFlightInvoiceHTML(
+        false,
+        recordData,
+        locatorCode,
+        bookingTravelers,
+        segments,
+        gdspnr,
+        airlinepnr,
+        airReservations,
+        optionalServices,
+        optionalServiceTotal
+      );
+
+      const blob = await generatePDFfromHTML(html);
+      const path = await uploadPDF(blob, locatorCode, "client_ticket");
+      const pdfUrl = `http://192.168.1.31:3000${path}`;
+      console.log("pdfUrl ", pdfUrl);
+      const text = `Ticket copy: ${pdfUrl}`;
+      if (whatsappGroupLink) {
+        // ✅ Open group invite link and append text
+        window.open(`${whatsappGroupLink}?text=${encodeURIComponent(text)}`, "_blank");
+      } else {
+        // fallback to normal send link
+        window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, "_blank");
+      }
     } catch (err) {
-      console.error('Error sending to WhatsApp:', err)
-      setError('Failed to prepare ticket for WhatsApp')
-      setTimeout(() => setError(''), 3000)
+      console.error("Error sending to WhatsApp:", err);
+      setError("Failed to prepare ticket for WhatsApp");
+      setTimeout(() => setError(""), 3000);
     }
-  }
+  };
 
   const handlePrintTicket = () => {
     window.print()
@@ -2161,7 +2179,7 @@ const TicketingSuccess = () => {
       const formData = new FormData();
       formData.append("image", file, `${locatorCode}_${file.name}`);
 
-      const res = await fetch("http://192.168.1.6:3000/api/upload", {
+      const res = await fetch("http://192.168.1.31:3000/api/upload", {
         method: "POST",
         body: formData,
       });
@@ -5421,7 +5439,7 @@ export default TicketingSuccess
 //   }
 
 //   // const generatePDFfromHTML = async (html) => {
-//   //   const response = await fetch('http://192.168.1.6:3000/api/generate-pdf', {
+//   //   const response = await fetch('http://192.168.1.31:3000/api/generate-pdf', {
 //   //     method: 'POST',
 //   //     headers: { 'Content-Type': 'application/json' },
 //   //     body: JSON.stringify({ html }),
@@ -5433,7 +5451,7 @@ export default TicketingSuccess
 //   // const uploadPDF = async (blob, locatorCode, type) => {
 //   //   const formData = new FormData()
 //   //   formData.append('file', blob, `${locatorCode}_${type}.pdf`)
-//   //   const res = await fetch('http://192.168.1.6:3000/api/upload', {
+//   //   const res = await fetch('http://192.168.1.31:3000/api/upload', {
 //   //     method: 'POST',
 //   //     body: formData
 //   //   })
@@ -5470,7 +5488,7 @@ export default TicketingSuccess
 //   const uploadPDF = async (blob, locatorCode, type) => {
 //     const formData = new FormData()
 //     formData.append('file', blob, `${locatorCode}_${type}.pdf`)
-//     const res = await fetch('http://192.168.1.6:3000/api/upload', {
+//     const res = await fetch('http://192.168.1.31:3000/api/upload', {
 //       method: 'POST',
 //       body: formData
 //     })
@@ -5694,7 +5712,7 @@ export default TicketingSuccess
 //       const html = generateFlightInvoiceHTML(false, recordData, locatorCode, bookingTravelers, segments, gdspnr, airlinepnr, airReservations, optionalServices, optionalServiceTotal)
 //       const blob = await generatePDFfromHTML(html)
 //       const path = await uploadPDF(blob, locatorCode, 'client_ticket')
-//       const pdfUrl = `http://192.168.1.6:3000${path}`
+//       const pdfUrl = `http://192.168.1.31:3000${path}`
 //       const text = `Ticket copy: ${pdfUrl}`
 //       window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, '_blank')
 //     } catch (err) {
@@ -6908,7 +6926,7 @@ export default TicketingSuccess
 //   //     const formData = new FormData();
 //   //     formData.append('image', file, `${locatorCode}_${file.name}`);
 
-//   //     const res = await fetch('http://192.168.1.6:3000/api/upload', {
+//   //     const res = await fetch('http://192.168.1.31:3000/api/upload', {
 //   //       method: 'POST',
 //   //       body: formData
 //   //     });
@@ -6948,7 +6966,7 @@ export default TicketingSuccess
 //   //     const formData = new FormData();
 //   //     formData.append('image', file, `${locatorCode}_${file.name}`);
 
-//   //     const res = await fetch('http://192.168.1.6:3000/api/upload', {
+//   //     const res = await fetch('http://192.168.1.31:3000/api/upload', {
 //   //       method: 'POST',
 //   //       body: formData
 //   //     });
@@ -6990,7 +7008,7 @@ export default TicketingSuccess
 //       const formData = new FormData();
 //       formData.append("image", file, `${locatorCode}_${file.name}`);
 
-//       const res = await fetch("http://192.168.1.6:3000/api/upload", {
+//       const res = await fetch("http://192.168.1.31:3000/api/upload", {
 //         method: "POST",
 //         body: formData,
 //       });

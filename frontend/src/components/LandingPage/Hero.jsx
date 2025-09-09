@@ -260,7 +260,7 @@ export default function AgentPanel() {
     setIsLoading(true)
 
     try {
-      const response = await fetch("http://192.168.1.6:3000/api/agents/login", {
+      const response = await fetch("http://192.168.1.31:3000/api/agents/login", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -295,7 +295,7 @@ export default function AgentPanel() {
           type: "error",
         })
         if (result.redirect) {
-          navigate(result.redirect.replace("http://192.168.1.6:5445", ""))
+          navigate(result.redirect.replace("http://192.168.1.31:5445", ""))
         }
       }
     } catch (err) {
@@ -314,7 +314,7 @@ export default function AgentPanel() {
     e.preventDefault()
     setIsLoading(true)
     try {
-      const response = await fetch("http://192.168.1.6:3000/api/agents/register", {
+      const response = await fetch("http://192.168.1.31:3000/api/agents/register", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -347,7 +347,7 @@ export default function AgentPanel() {
           type: "error",
         })
         if (result.redirect) {
-          navigate(result.redirect.replace("http://192.168.1.6:5445", ""))
+          navigate(result.redirect.replace("http://192.168.1.31:5445", ""))
         }
       }
     } catch (err) {

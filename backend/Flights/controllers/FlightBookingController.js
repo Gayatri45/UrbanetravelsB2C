@@ -20,7 +20,7 @@ const OptionalServicesTotal = require('../../models/OptionalServicesTotal');
 const EMD = require('../../models/EMD');
 const { AirFreeSeatsAssigment } = require('../../models/AirFreeSeatsAssigment');
 const { TravelersSSRs } = require('../../models/TravelersSSRs');
-const { Cooperate, Staff } = require('../../models/Cooperate');
+const { Cooperate, Staff, CorperateProduction, CorperateProject } = require('../../models/Cooperate');
 const { Ticket } = require('../../models/Ticket');
 
 // Utility function to parse JSON strings
@@ -688,15 +688,25 @@ const getUserImportBookings = async (req, res) => {
     }
     let searchRequestList;
     if(userType === 'agent'){
-      searchRequestList = await SearchRequest.findAll({ where: { agentId : userId }});
+      searchRequestList = await SearchRequest.findAll({ where: { agentId : userId, IsImportPNR: true }});
     }else{
-      searchRequestList = await SearchRequest.findAll({ where: { staffId: userId, IsImportPNR: true }});
+      searchRequestList = await SearchRequest.findAll({ where: { IsImportPNR: true }}); //staffId: userId,
     }
     
     const searchRequests = await Promise.all(
       searchRequestList.map(async (request) => {
         const sectorIds = request?.sectorDetailsIds || [];
         const flightBookingIds = request?.flightBookingIds || [];
+
+        const StaffDetails = await Staff.findOne({ where: { staffId: request?.staffId  } }); 
+        let Productions = null;
+        let Projects = null;
+        if(request?.ProductionId){
+          Productions = await CorperateProduction.findOne({ where: { productionId: request?.ProductionId  } }); 
+        }
+        if(request?.ProjectId){
+          Projects = await CorperateProject.findOne({ where: { productionId: request?.ProjectId  } }); 
+        }
 
         // Fetch sector details
         const sectorDetailsList = await Promise.all(
@@ -716,6 +726,7 @@ const getUserImportBookings = async (req, res) => {
             const SSRsIds = booking?.SSRsIds || [];
             const AirPricingInfoIds = booking?.AirPricingInfoId || [];
             const OptionalServicesId = booking?.OptionalServicesId || [];
+            const ticketIds = booking?.ticketIds || [];
 
             // Air Segments
             const AirSegmentList = await Promise.all(
@@ -765,6 +776,13 @@ const getUserImportBookings = async (req, res) => {
             const SSRsList = await Promise.all(
               SSRsIds.map((ssrId) =>
                 SSRs.findOne({ where: { ssrsId: ssrId } })
+              )
+            );
+
+           // Tickets ✅ FIXED
+            const TicketList = await Promise.all(
+              ticketIds.map((ticketId) =>
+                Ticket.findOne({ where: { ticketId } })
               )
             );
 
@@ -877,12 +895,16 @@ const getUserImportBookings = async (req, res) => {
               SSRsList: SSRsList.filter(Boolean),
               AirPricingInfo: AirPricingInfoData,
               OptionalServices: OptionalServiceData,
+              TicketList: TicketList.filter(Boolean),
             };
           })
         );
 
         return {
           ...request.toJSON(),
+          StaffDetails,
+          Productions,
+          Projects,
           sectorDetailsList: sectorDetailsList.filter(Boolean),
           flightBookingList: flightBookingList.filter(Boolean),
         };

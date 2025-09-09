@@ -717,7 +717,7 @@ export const saveCorporateSellPrice = async (requestData) => {
 
 export const getUrbaneGST = async () => {
   try {
-    const response = await axios.get(`${API_URL}/cooperate/getUrbaneGST`
+    const response = await axios.get(`${API_URL}/corporate/getUrbaneGST`
     );
     return response.data;
   } catch (error) {
@@ -785,6 +785,28 @@ export const importPNR = async (requestData) => {
   // console.log("Updated retrieveRecord searchParams:", updatedSearchParams);
   try {
     const response = await axios.post(`${API_URL}/import-pnr`, requestData, {
+      headers: { 'Content-Type': 'application/json' },
+    });
+    // console.log("Retrieve record response:", response.data);
+    return response;
+  } catch (error) {
+    console.error('API error in retrieveRecord:', error.response?.data || error.message);
+    throw error;
+  }
+};
+
+export const AssignProject = async (requestData) => {
+  // Validate requestData
+  if (!requestData?.projectDetails || !requestData?.searchRequestId) {
+    const missingFields = [];
+    if (!requestData?.projectDetails) missingFields.push('projectDetails');
+    if (!requestData?.searchRequestId) missingFields.push('searchRequestId');
+    console.error("Missing required fields in searchParams:", missingFields);
+    throw new Error(`Missing required fields: ${missingFields.join(', ')}`);
+  }
+  // console.log("Updated retrieveRecord searchParams:", updatedSearchParams);
+  try {
+    const response = await axios.post(`${API_URL}/corporate/assignProject`, requestData, {
       headers: { 'Content-Type': 'application/json' },
     });
     // console.log("Retrieve record response:", response.data);

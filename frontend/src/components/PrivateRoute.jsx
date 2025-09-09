@@ -16,7 +16,7 @@
 //         return;
 //       }
 //       try {
-//         const response = await fetch("http://192.168.1.6:3000/api/agents/verify", {
+//         const response = await fetch("http://192.168.1.31:3000/api/agents/verify", {
 //           method: "GET",
 //           headers: {
 //             "Authorization": `Bearer ${token}`,
@@ -138,7 +138,7 @@ const PrivateRoute = ({ children }) => {
         localStorage.removeItem("agentInfo");
         localStorage.removeItem("staffInfo");
         // Redirect based on role (or default to agent login if role is invalid)
-        navigate(role === "staff" ? "/cooperate" : "/agents");
+        navigate(role === "staff" ? "/corporate" : "/agents");
       }
     };
 

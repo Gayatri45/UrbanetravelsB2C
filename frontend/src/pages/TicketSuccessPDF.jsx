@@ -404,7 +404,7 @@ const TicketingSuccesslestesyt = () => {
   const uploadPDF = async (blob, locatorCode, type) => {
     const formData = new FormData()
     formData.append('file', blob, `${locatorCode}_${type}.pdf`)
-    const res = await fetch('http://192.168.1.6:3000/api/upload', {
+    const res = await fetch('http://192.168.1.31:3000/api/upload', {
       method: 'POST',
       body: formData
     })
@@ -628,7 +628,7 @@ const TicketingSuccesslestesyt = () => {
       const html = generateFlightInvoiceHTML(false, recordData, locatorCode, bookingTravelers, segments, gdspnr, airlinepnr, airReservations, optionalServices, optionalServiceTotal)
       const blob = await generatePDFfromHTML(html)
       const path = await uploadPDF(blob, locatorCode, 'client_ticket')
-      const pdfUrl = `http://192.168.1.6:3000${path}`
+      const pdfUrl = `http://192.168.1.31:3000${path}`
       const text = `Ticket copy: ${pdfUrl}`
       window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, '_blank')
     } catch (err) {
@@ -893,7 +893,7 @@ const TicketingSuccesslestesyt = () => {
       const formData = new FormData();
       formData.append("image", file, `${locatorCode}_${file.name}`);
 
-      const res = await fetch("http://192.168.1.6:3000/api/upload", {
+      const res = await fetch("http://192.168.1.31:3000/api/upload", {
         method: "POST",
         body: formData,
       });
@@ -1842,13 +1842,13 @@ const TicketingSuccesssss = () => {
       // Upload the PDF
       const formData = new FormData()
       formData.append('file', blob, `${locatorCode}_client_ticket.pdf`)
-      const res = await fetch('http://192.168.1.6:3000/api/upload', {
+      const res = await fetch('http://192.168.1.31:3000/api/upload', {
         method: 'POST',
         body: formData
       })
       const dataRes = await res.json()
       if (!dataRes.success) throw new Error('Upload failed')
-      const pdfUrl = `http://192.168.1.6:3000${dataRes.path}`
+      const pdfUrl = `http://192.168.1.31:3000${dataRes.path}`
       const text = `Ticket copy: ${pdfUrl}`
       window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, '_blank')
     } catch (err) {
@@ -2095,7 +2095,7 @@ const TicketingSuccesssss = () => {
       const formData = new FormData()
       formData.append("image", file, `${locatorCode}_${file.name}`)
 
-      const res = await fetch("http://192.168.1.6:3000/api/upload", {
+      const res = await fetch("http://192.168.1.31:3000/api/upload", {
         method: "POST",
         body: formData,
       })
@@ -3625,7 +3625,7 @@ const TicketingSuccesssss = () => {
 //       const formData = new FormData();
 //       formData.append('image', file, `${locatorCode}_${file.name}`);
 
-//       const res = await fetch('http://192.168.1.6:3000/api/upload', {
+//       const res = await fetch('http://192.168.1.31:3000/api/upload', {
 //         method: 'POST',
 //         body: formData
 //       });

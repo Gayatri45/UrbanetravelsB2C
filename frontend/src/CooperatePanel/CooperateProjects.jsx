@@ -35,7 +35,7 @@ function CooperateProjects() {
     if (!staffUniqueKey) {
       setError("Please log in as a cooperate user to view projects")
       toast.error("Please log in as a cooperate user to view projects")
-      navigate("/cooperate/login")
+      navigate("/corporate/login")
       return
     }
     setCooperateUniqueKey(staffUniqueKey)
@@ -46,7 +46,7 @@ function CooperateProjects() {
     if (!staffUniqueKey || !productionId) return
     const fetchProjects = async () => {
       try {
-        const url = `${API_URL}/cooperate/projects?productionId=${productionId}&staffUniqueKey=${staffUniqueKey}`
+        const url = `${API_URL}/corporate/projects?productionId=${productionId}&staffUniqueKey=${staffUniqueKey}`
         console.log(`Fetching projects for production ID: ${productionId}, staffUniqueKey: ${staffUniqueKey}`)
         console.log(`Sending request to: ${url}`)
         // const config = {
@@ -77,7 +77,7 @@ function CooperateProjects() {
         setError(errorMsg)
         toast.error(errorMsg)
         if (err.response?.status === 403 || err.response?.status === 404) {
-          navigate("/cooperate/productions")
+          navigate("/corporate/productions")
         }
       }
     }
@@ -128,18 +128,18 @@ function CooperateProjects() {
     if (!formData.staffUniqueKey) {
       setError("Cooperate Unique Key is required")
       toast.error("Cooperate Unique Key is required")
-      navigate("/cooperate/login")
+      navigate("/corporate/login")
       return
     }
 
     try {
       console.log("Submitting project payload:", formData)
       if (isEditing) {
-        const response = await axios.put(`${API_URL}/cooperate/projects/${formData.corperateProjectId}`, formData)
+        const response = await axios.put(`${API_URL}/corporate/projects/${formData.corperateProjectId}`, formData)
         setProjects((prev) => prev.map((p) => (p.corperateProjectId === formData.corperateProjectId ? { ...p, ...response.data.project } : p)))
         toast.success("Project updated successfully!")
       } else {
-        const response = await axios.post(`${API_URL}/cooperate/createProjects`, formData)
+        const response = await axios.post(`${API_URL}/corporate/createProjects`, formData)
         setProjects((prev) => [...prev, response.data.project])
         toast.success("Project created successfully!")
       }
@@ -151,7 +151,7 @@ function CooperateProjects() {
       toast.error(errorMsg)
       console.error("Error saving project:", err.message, err.response?.data)
       if (err.response?.status === 403 || err.response?.status === 404) {
-        navigate("/cooperate/productions")
+        navigate("/corporate/productions")
       }
     }
   }
@@ -159,7 +159,7 @@ function CooperateProjects() {
   const handleDeleteProject = async (projectId) => {
     if (window.confirm("Are you sure you want to delete this project?")) {
       try {
-        await axios.delete(`${API_URL}/cooperate/projects/${projectId}`, {
+        await axios.delete(`${API_URL}/corporate/projects/${projectId}`, {
           data: { staffUniqueKey },
         })
         setProjects((prev) => prev.filter((p) => p.corperateProjectId !== projectId))
@@ -192,7 +192,7 @@ function CooperateProjects() {
       staffUniqueKey,
     }
     sessionStorage.setItem("projectdetails", JSON.stringify(projectdetails))    
-    navigate(`/cooperate/projects/${project.corperateProjectId}/bookings`)
+    navigate(`/corporate/projects/${project.corperateProjectId}/bookings`)
   }
 
   const handleServiceNavigation = (servicePath, project) => {
@@ -205,7 +205,8 @@ function CooperateProjects() {
     }
     console.log(payload)
     sessionStorage.setItem("bookingContext", JSON.stringify(payload))
-    window.open(servicePath, "_blank")
+    window.open(servicePath, "_blank")    
+    setBookingModalOpen(false)
   }
 
   return (
@@ -241,7 +242,7 @@ function CooperateProjects() {
       )}
 
       {/* Projects Grid */}
-      <div className="space-y-8">
+      <div className="space-y-8 p-4">
         <h2 className="text-2xl font-bold text-slate-800 flex items-center gap-3">
           <div className="w-8 h-8 bg-gradient-to-r from-indigo-600 to-indigo-700 rounded-lg flex items-center justify-center">
             <Sparkles className="w-4 h-4 text-white" />

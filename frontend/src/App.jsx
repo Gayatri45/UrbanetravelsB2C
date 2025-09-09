@@ -61,19 +61,19 @@ function App() {
         <Routes>
           {/* Public Routes */}
           <Route index element={<LandingPage />} />
-          <Route path="/cooperate/login" element={<CooperateLogin />} />
+          <Route path="/corporate/login" element={<CooperateLogin />} />
 
           {/* Cooperate Routes */}
           <Route element={<CooperateLayout />}>
-           <Route path="/cooperate/productions" element={<CooperateProductions />} />
-             <Route path="/cooperate/projects" element={<CooperateProjects />} />
-            <Route path="/cooperate/projects/:productionId" element={<CooperateProjects />} />
-             <Route path="/cooperate/bookings/flights" element={<CooperateFlightsBookingPage />} />
-              <Route path="/cooperate/importPNR" element={<CorperateImportPNR />} />
-            <Route path="/cooperate/projects/:corperateProjectId/bookings" element={<CorperateFlightBookingProjectList />} />
+           <Route path="/corporate/productions" element={<CooperateProductions />} />
+             <Route path="/corporate/projects" element={<CooperateProjects />} />
+            <Route path="/corporate/projects/:productionId" element={<CooperateProjects />} />
+             <Route path="/corporate/bookings/flights" element={<CooperateFlightsBookingPage />} />
+              <Route path="/corporate/importPNR" element={<CorperateImportPNR />} />
+            <Route path="/corporate/projects/:corperateProjectId/bookings" element={<CorperateFlightBookingProjectList />} />
 
           </Route>
-          <Route path="/cooperate/importPNR/addMarkUp/:searchRequestId" element={<CorperateImportPNRAddMarkUp />} />
+          <Route path="/corporate/importPNR/addMarkUp/:searchRequestId" element={<CorperateImportPNRAddMarkUp />} />
 
           {/* <Route
             path="/payment-gateway"

@@ -24,7 +24,7 @@ const CooperateFlightsBookingPage = () => {
     const staff = JSON.parse(localStorage.getItem("staffInfo") || "{}")
 
     if (!staff?.staffId || !staff?.staffUniqueKey) {
-      navigate("/cooperate/login", { replace: true })
+      navigate("/corporate/login", { replace: true })
       return
     }
     fetchSearchRequests(staff.staffId)
@@ -41,7 +41,7 @@ const CooperateFlightsBookingPage = () => {
         throw new Error("Authentication details missing")
       }
 
-      const response = await axios.get(`http://192.168.1.6:3000/api/bookings/staff/${staffId}`, {
+      const response = await axios.get(`http://192.168.1.31:3000/api/bookings/staff/${staffId}`, {
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${localStorage.getItem("accessToken") || ""}`,
@@ -56,7 +56,7 @@ const CooperateFlightsBookingPage = () => {
       if (err.response?.status === 401) {
         localStorage.removeItem("cooperateInfo")
         localStorage.removeItem("userRole")
-        navigate("/cooperate", { replace: true })
+        navigate("/corporate", { replace: true })
       }
     } finally {
       setLoading(false)
@@ -150,7 +150,7 @@ const CooperateFlightsBookingPage = () => {
   }
 
   if (!localStorage.getItem("staffInfo")) {
-    return <Navigate to="/cooperate/login" replace />
+    return <Navigate to="/corporate/login" replace />
   }
 
   return (

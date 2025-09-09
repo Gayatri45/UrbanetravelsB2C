@@ -3,7 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { Film, FolderKanban, Hotel, FileText, Plane, Building, Menu, X, ChevronDown, Settings, BookOpen } from 'lucide-react';
 import SidebarLinkGroup from '../components/SidebarLinkGroup';
 
-const CooperateSidebar = ({ sidebarOpen, setSidebarOpen }) => {
+const corporateSidebar = ({ sidebarOpen, setSidebarOpen }) => {
   const location = useLocation();
   const { pathname } = location;
   const trigger = useRef(null);
@@ -101,7 +101,7 @@ const CooperateSidebar = ({ sidebarOpen, setSidebarOpen }) => {
             <ul className="space-y-3">
               <li>
                 <NavLink
-                  to="/cooperate/productions"
+                  to="/corporate/productions"
                   className={({ isActive }) =>
                     `group flex items-center gap-4 rounded-2xl py-4 px-5 font-semibold transition-all duration-300 ease-in-out transform hover:scale-[1.02] ${
                       isActive
@@ -111,7 +111,7 @@ const CooperateSidebar = ({ sidebarOpen, setSidebarOpen }) => {
                   }
                 >
                   <div className={`p-2 rounded-xl transition-all duration-300 ${
-                    pathname === '/cooperate/productions' 
+                    pathname === '/corporate/productions' 
                       ? 'bg-white/20' 
                       : 'bg-indigo-100 group-hover:bg-indigo-200'
                   }`}>
@@ -123,7 +123,7 @@ const CooperateSidebar = ({ sidebarOpen, setSidebarOpen }) => {
               
               <li>
                 <NavLink
-                  to="/cooperate/projects"
+                  to="/corporate/projects"
                   className={({ isActive }) =>
                     `group flex items-center gap-4 rounded-2xl py-4 px-5 font-semibold transition-all duration-300 ease-in-out transform hover:scale-[1.02] ${
                       isActive
@@ -133,7 +133,7 @@ const CooperateSidebar = ({ sidebarOpen, setSidebarOpen }) => {
                   }
                 >
                   <div className={`p-2 rounded-xl transition-all duration-300 ${
-                    pathname === '/cooperate/projects' 
+                    pathname === '/corporate/projects' 
                       ? 'bg-white/20' 
                       : 'bg-indigo-100 group-hover:bg-indigo-200'
                   }`}>
@@ -217,14 +217,14 @@ const CooperateSidebar = ({ sidebarOpen, setSidebarOpen }) => {
 
               {/* Bookings Dropdown */}
               <SidebarLinkGroup
-                activeCondition={pathname.includes('/cooperate/bookings')}
+                activeCondition={pathname.includes('/corporate/bookings')}
               >
                 {(handleClick, open) => (
                   <React.Fragment>
                     <NavLink
                       to="#"
                       className={`group flex items-center gap-4 rounded-2xl py-4 px-5 font-semibold transition-all duration-300 ease-in-out transform hover:scale-[1.02] ${
-                        pathname.includes('/cooperate/bookings')
+                        pathname.includes('/corporate/bookings')
                           ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white shadow-xl shadow-indigo-200'
                           : 'text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 hover:shadow-lg'
                       }`}
@@ -234,7 +234,7 @@ const CooperateSidebar = ({ sidebarOpen, setSidebarOpen }) => {
                       }}
                     >
                       <div className={`p-2 rounded-xl transition-all duration-300 ${
-                        pathname.includes('/cooperate/bookings')
+                        pathname.includes('/corporate/bookings')
                           ? 'bg-white/20' 
                           : 'bg-indigo-100 group-hover:bg-indigo-200'
                       }`}>
@@ -247,7 +247,7 @@ const CooperateSidebar = ({ sidebarOpen, setSidebarOpen }) => {
                       <ul className="mt-3 ml-6 space-y-2">
                         <li>
                           <NavLink
-                            to="/cooperate/bookings/hotels"
+                            to="/corporate/bookings/hotels"
                             className="flex items-center gap-3 py-3 px-4 text-sm rounded-xl transition-all duration-200 text-slate-600 hover:text-indigo-700 hover:bg-indigo-50 hover:shadow-md transform hover:translate-x-1"
                           >
                             <div className="p-1.5 rounded-lg bg-indigo-100">
@@ -258,7 +258,7 @@ const CooperateSidebar = ({ sidebarOpen, setSidebarOpen }) => {
                         </li>
                         <li>
                           <NavLink
-                            to="/cooperate/bookings/visa"
+                            to="/corporate/bookings/visa"
                             className="flex items-center gap-3 py-3 px-4 text-sm rounded-xl transition-all duration-200 text-slate-600 hover:text-indigo-700 hover:bg-indigo-50 hover:shadow-md transform hover:translate-x-1"
                           >
                             <div className="p-1.5 rounded-lg bg-indigo-100">
@@ -269,7 +269,7 @@ const CooperateSidebar = ({ sidebarOpen, setSidebarOpen }) => {
                         </li>
                         <li>
                           <NavLink
-                            to="/cooperate/bookings/flights"
+                            to="/corporate/bookings/flights"
                             className="flex items-center gap-3 py-3 px-4 text-sm rounded-xl transition-all duration-200 text-slate-600 hover:text-indigo-700 hover:bg-indigo-50 hover:shadow-md transform hover:translate-x-1"
                           >
                             <div className="p-1.5 rounded-lg bg-indigo-100">
@@ -286,7 +286,7 @@ const CooperateSidebar = ({ sidebarOpen, setSidebarOpen }) => {
 
                <li>
                 <NavLink
-                  to="/cooperate/importPNR"
+                  to="/corporate/importPNR"
                   className={({ isActive }) =>
                     `group flex items-center gap-4 rounded-2xl py-4 px-5 font-semibold transition-all duration-300 ease-in-out transform hover:scale-[1.02] ${
                       isActive
@@ -296,7 +296,7 @@ const CooperateSidebar = ({ sidebarOpen, setSidebarOpen }) => {
                   }
                 >
                   <div className={`p-2 rounded-xl transition-all duration-300 ${
-                    pathname === '/cooperate/importPNR' 
+                    pathname === '/corporate/importPNR' 
                       ? 'bg-white/20' 
                       : 'bg-indigo-100 group-hover:bg-indigo-200'
                   }`}>
@@ -314,4 +314,4 @@ const CooperateSidebar = ({ sidebarOpen, setSidebarOpen }) => {
   );
 };
 
-export default CooperateSidebar;
+export default corporateSidebar;

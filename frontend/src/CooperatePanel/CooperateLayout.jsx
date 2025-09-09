@@ -22,8 +22,8 @@ const CooperateLayout = () => {
       {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-auto">
         <CooperateHeader sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} />
-        <main className="flex-1 p-6 lg:p-8 bg-gradient-to-br from-slate-50 to-indigo-50">
-          <div className="max-w-7xl mx-auto">
+        <main className="flex-1 p-4 lg:p-6 bg-gradient-to-br from-slate-50 to-indigo-50">
+          <div className="max-w-8xl mx-auto">
             <Outlet />
           </div>
         </main>
