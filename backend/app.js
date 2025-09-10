@@ -190,6 +190,8 @@ const FlightBookingRoute = require("./Flights/routes/FlightBookingRoute");
 const galieoapiroutes = require("./routes/galieoapiroutes");
 
 const app = express();
+// const fileUpload = require('express-fileupload');
+// app.use(fileUpload()); // Must be before your routes
 
 /* -------------------------------
    📌 Middleware Setup
@@ -216,55 +218,6 @@ app.use(cookieParser());
 // Body parser
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ limit: "50mb", extended: true }));
-
-// /* -------------------------------
-//    📌 File Upload Setup (Multer)
-// ---------------------------------*/
-// const uploadPath = path.join(
-//   process.env.HOME || process.env.USERPROFILE,
-//   "Documents/uploads"
-// );
-
-// if (!fs.existsSync(uploadPath)) {
-//   fs.mkdirSync(uploadPath, { recursive: true });
-// }
-
-// const storage = multer.diskStorage({
-//   destination: (req, file, cb) => cb(null, uploadPath),
-//   filename: (req, file, cb) => cb(null, `${Date.now()}_${file.originalname}`),
-// });
-
-// const upload = multer({ storage });
-
-// // Upload route
-// app.post("/api/upload", upload.single("image"), (req, res) => {
-//   if (!req.file) {
-//     return res.status(400).json({ success: false, message: "No file uploaded" });
-//   }
-
-//   res.json({
-//     success: true,
-//     path: req.file.path, // absolute path in Documents/uploads
-//     filename: req.file.filename,
-//     mimetype: req.file.mimetype,
-//     size: req.file.size,
-//   });
-// });
-
-// // New API
-// router.post("/upload-pdf", upload.single("pdf"), (req, res) => {
-//   if (!req.file) {
-//     return res.status(400).json({ success: false, message: "No file uploaded" });
-//   }
-
-//   res.json({
-//     success: true,
-//     path: `/uploads/${req.file.filename}`,
-//     filename: req.file.filename,
-//     mimetype: req.file.mimetype,
-//     size: req.file.size,
-//   });
-// });
 
 
 /* -------------------------------
@@ -346,3 +299,56 @@ app.get("/health", (req, res) => res.status(200).json({ status: "OK" }));
    📌 Export App (for server.js)
 ---------------------------------*/
 module.exports = app;
+
+
+
+
+// /* -------------------------------
+//    📌 File Upload Setup (Multer)
+// ---------------------------------*/
+// const uploadPath = path.join(
+//   process.env.HOME || process.env.USERPROFILE,
+//   "Documents/uploads"
+// );
+
+// if (!fs.existsSync(uploadPath)) {
+//   fs.mkdirSync(uploadPath, { recursive: true });
+// }
+
+// const storage = multer.diskStorage({
+//   destination: (req, file, cb) => cb(null, uploadPath),
+//   filename: (req, file, cb) => cb(null, `${Date.now()}_${file.originalname}`),
+// });
+
+// const upload = multer({ storage });
+
+// // Upload route
+// app.post("/api/upload", upload.single("image"), (req, res) => {
+//   if (!req.file) {
+//     return res.status(400).json({ success: false, message: "No file uploaded" });
+//   }
+
+//   res.json({
+//     success: true,
+//     path: req.file.path, // absolute path in Documents/uploads
+//     filename: req.file.filename,
+//     mimetype: req.file.mimetype,
+//     size: req.file.size,
+//   });
+// });
+
+// // New API
+// router.post("/upload-pdf", upload.single("pdf"), (req, res) => {
+//   if (!req.file) {
+//     return res.status(400).json({ success: false, message: "No file uploaded" });
+//   }
+
+//   res.json({
+//     success: true,
+//     path: `/uploads/${req.file.filename}`,
+//     filename: req.file.filename,
+//     mimetype: req.file.mimetype,
+//     size: req.file.size,
+//   });
+// });
+

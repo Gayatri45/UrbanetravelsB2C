@@ -504,7 +504,8 @@ export const saveCreateReservation = async (requestData) => {
   // Merge agent/corporate data into requestData
   const updatedRequestData = {
     ...requestData.responseSaveData ? requestData.responseSaveData : requestData,
-    IsImportPNR : requestData.IsImportPNR ? requestData?.IsImportPNR : false,
+    IsImportPNR : requestData.IsImportPNR ? requestData?.IsImportPNR : false,   
+    searchId : requestData?.searchId,
     ...(agentInfo ? {
       agentInfo: {
         agentId: agentInfo.agentId,

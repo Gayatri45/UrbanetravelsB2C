@@ -534,6 +534,12 @@ function CorporateImportPNR() {
 
   const handleAddMarkUp = (searchRequestId) => {
     console.log("searchRequestId", searchRequestId);
+    const staffInfo = JSON.parse(localStorage.getItem("staffInfo") || "{}")
+    const payload = {
+      staffInfo,
+    }
+    console.log(payload)
+    sessionStorage.setItem("bookingContext", JSON.stringify(payload))    
     const url = `/corporate/importPNR/addMarkUp/${searchRequestId}`;
     window.open(url, "_blank"); // ✅ opens in new tab
   };

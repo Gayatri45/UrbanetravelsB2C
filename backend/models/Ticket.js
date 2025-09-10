@@ -49,7 +49,7 @@ const Ticket = agentsequelize.define('Ticket', {
     },
     AirPricingInfoRef: {
       type: DataTypes.STRING,
-      allowNull: false,
+      allowNull: true,
     },
     BookingTravelerRef: {
       type: DataTypes.STRING,
@@ -62,6 +62,22 @@ const Ticket = agentsequelize.define('Ticket', {
     LastName: {
       type: DataTypes.STRING,
       allowNull: false,
+    },
+    CountryCode: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+    IATANumber: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+    TicketIssueDate: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+    TicketingAgentSignOn: {
+      type: DataTypes.STRING,
+      allowNull: true,
     },
 }, {
   tableName: 'Ticket',

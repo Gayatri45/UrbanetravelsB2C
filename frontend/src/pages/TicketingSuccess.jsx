@@ -132,18 +132,34 @@ const TicketingSuccess = () => {
     }
   }, [])
 
-  const getSeatForSegment = (segmentKey, freeSeats, optionalServices) => {
+  const getSeatForSegment = (segmentKey, freeSeats = [], optionalServices = []) => {
+    // Normalize freeSeats
+    const free = Array.isArray(freeSeats) ? freeSeats : [freeSeats]
+
+    // 1️⃣ Check in freeSeats first
+    const freeSeat = free.find(seat => seat?.SegmentRef?.trim() === segmentKey?.trim())
+    if (freeSeat) {
+      return freeSeat.Seat || "Preferred Seats"
+    }
+
+    // 2️⃣ Check in optionalServices
     const seatService = optionalServices.find(
       service =>
-        service.Type === "PreReservedSeatAssignment" &&
-        service?.["common_v52_0:ServiceData"]?.AirSegmentRef === segmentKey
+        service?.Type === "PreReservedSeatAssignment" &&
+        service?.["common_v52_0:ServiceData"]?.AirSegmentRef?.trim() === segmentKey?.trim()
     )
 
-    const free = Array.isArray(freeSeats) ? freeSeats : freeSeats ? [freeSeats] : []
-    const freeSeat = free.find(seat => seat.SegmentRef === segmentKey)
+    if (seatService) {
+      const serviceData = seatService["common_v52_0:ServiceData"]
+      return serviceData?.Data ||
+            seatService?.["common_v52_0:ServiceInfo"]?.["common_v52_0:Description"] ||
+            "Preferred Seats"
+    }
 
-    return seatService?.["common_v52_0:ServiceData"]?.Data || freeSeat?.Seat || "Preferred Seats"
+    // 3️⃣ Default fallback
+    return "Preferred Seats"
   }
+
   const uploadPDF = async (blob, locatorCode, type) => {
     const formData = new FormData();
     formData.append("pdf", blob, `${locatorCode}_${type}.pdf`);
@@ -3014,7 +3030,7 @@ const TicketingSuccess = () => {
                     : []
                 return [...acc, ...reservationSegments]
               }, [])
-
+              const freeSeats = traveler?.['common_v52_0:AirSeatAssignment'];
               return (
                 <div
                   key={`${recordIndex}-${travelerIndex}`}
@@ -3286,7 +3302,7 @@ const TicketingSuccess = () => {
                               <div className="bg-white rounded-lg px-4 py-2 border border-blue-200">
                                 <p className="text-sm text-slate-500">Seat</p>
                                 <p className="font-semibold text-slate-800">
-                                  {getSeatForSegment(segment?.Key, data.freeSeats, data.optionalServices)}
+                                  {getSeatForSegment(segment?.Key, freeSeats, data.optionalServices)}
                                 </p>
                               </div>
                             </div>
@@ -3429,8 +3445,11 @@ const TicketingSuccess = () => {
                             : reservation?.["air:AirPricingInfo"]
                               ? [reservation["air:AirPricingInfo"]]
                               : []
+                          console.log(pricingInfos)
                           return found || pricingInfos.find(p => p?.["air:PassengerType"]?.Code === travelerType)
                         }, null)
+                        console.log(traveler)
+                        console.log(pricingInfo)
                         const baseAmount = parseFloat(pricingInfo?.TotalPrice?.replace("INR", "") || 0)
                         const category = `flight_${pricingInfo.Key}`
                         const label = `Flight Price for ${traveler["common_v52_0:BookingTravelerName"]?.First || ""} ${traveler["common_v52_0:BookingTravelerName"]?.Last || ""}`

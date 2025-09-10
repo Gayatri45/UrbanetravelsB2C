@@ -95,6 +95,30 @@ const FlightBooking = agentsequelize.define('FlightBooking', {
     type: DataTypes.STRING,
     allowNull: true,
   },
+  OSIIds: {
+    type: DataTypes.JSON,
+    allowNull: true,
+  },
+  PassiveReservation: {
+    type: DataTypes.JSON,
+    allowNull: true,
+  },
+  Payment: {
+    type: DataTypes.JSON,
+    allowNull: true,
+  },
+  TicketingModifiers: {
+    type: DataTypes.JSON,
+    allowNull: true,
+  },
+  SupplierLocator: {
+    type: DataTypes.JSON,
+    allowNull: true,
+  },
+  EMDSummaryInfoIds: {
+    type: DataTypes.JSON,
+    allowNull: true,
+  },
   AirPricingInfoId: DataTypes.JSON,
   AirSegmentIds: DataTypes.JSON,
   FlightTravelersIds: DataTypes.JSON,

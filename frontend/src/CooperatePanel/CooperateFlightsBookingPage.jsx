@@ -85,7 +85,7 @@ const CooperateFlightsBookingPage = () => {
   }
 
   const handleSelectLog = (logId) => {
-    setSelectedLogs((prev) => (prev.includes(logId) ? prev.filter((id) => id !== logId) : [...prev, logId]))
+    setSelectedLogs((prev) => (prev.includes(logId) ? prev.filter((searchRequestId) => searchRequestId !== logId) : [...prev, logId]))
   }
 
   const handleDownloadCsv = async () => {
@@ -131,8 +131,10 @@ const CooperateFlightsBookingPage = () => {
     }
     try {
       const staff = JSON.parse(localStorage.getItem("staffInfo") || "{}")
+      console.log("staff ", staff)
+      console.log("selectedLogs ", selectedLogs)
       await axios.post(
-        `${API_URL}/api/bookings/cooperate/${staff.staffId}/send-csv-email`,
+        `${API_URL}/bookings/staff/${staff.staffId}/send-csv-email`,
         { searchRequestIds: selectedLogs, email },
         {
           headers: { "Content-Type": "application/json" },
@@ -553,17 +555,17 @@ const CooperateFlightsBookingPage = () => {
             <div className="max-h-64 overflow-y-auto space-y-3 mb-6">
               {searchRequests.map((log) => (
                 <div
-                  key={log.id}
+                  key={log.searchRequestId}
                   className="flex items-center gap-3 p-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 transition-colors duration-200"
                 >
                   <input
                     type="checkbox"
-                    checked={selectedLogs.includes(log.id)}
-                    onChange={() => handleSelectLog(log.id)}
+                    checked={selectedLogs.includes(log.searchRequestId)}
+                    onChange={() => handleSelectLog(log.searchRequestId)}
                     className="w-4 h-4 text-indigo-600 bg-white border-indigo-300 rounded focus:ring-indigo-500"
                   />
                   <span className="text-sm font-medium text-slate-700">
-                    Request #{log.id} ({log.tripType})
+                    Request #{log.searchRequestId} ({log.tripType})
                   </span>
                 </div>
               ))}
@@ -615,17 +617,17 @@ const CooperateFlightsBookingPage = () => {
             <div className="max-h-64 overflow-y-auto space-y-3 mb-6">
               {searchRequests.map((log) => (
                 <div
-                  key={log.id}
+                  key={log.searchRequestId}
                   className="flex items-center gap-3 p-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 transition-colors duration-200"
                 >
                   <input
                     type="checkbox"
-                    checked={selectedLogs.includes(log.id)}
-                    onChange={() => handleSelectLog(log.id)}
+                    checked={selectedLogs.includes(log.searchRequestId)}
+                    onChange={() => handleSelectLog(log.searchRequestId)}
                     className="w-4 h-4 text-indigo-600 bg-white border-indigo-300 rounded focus:ring-indigo-500"
                   />
                   <span className="text-sm font-medium text-slate-700">
-                    Request #{log.id} ({log.tripType})
+                    Request #{log.searchRequestId} ({log.tripType})
                   </span>
                 </div>
               ))}

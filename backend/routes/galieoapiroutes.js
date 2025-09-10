@@ -47,6 +47,8 @@ const OptionalServicesTotal = require('../models/OptionalServicesTotal');
 const EMD = require('../models/EMD');
 const { login } = require('../controllers/CooperateController');
 const { Ticket } = require('../models/Ticket');
+const OSI = require('../models/OSI');
+const EMDSummaryInfo = require('../models/EMDSummaryInfo');
 
 if (!process.env.GMAIL_USER || !process.env.GMAIL_PASS) {
   console.error('Missing GMAIL_USER or GMAIL_PASS in .env file');
@@ -2335,26 +2337,25 @@ router.post('/create-reservation', async (req, res) => {
                 <common_v52_0:BookingTravelerName First="${adult.firstName}" Last="${adult.lastName}" Prefix=" ${adult.title} "/>              
                 ${phoneNo}
                 ${email}
-                ${gstSSRs}
+                ${index === 1 ? gstSSRs : ''}
                 ${ffSSR}
                 <common_v52_0:SSR Type="DOCS" Carrier="${carrier}" Status="KD" FreeText="P/${adult.nationality ? adult.nationality : "IN"}/P${adult.passportNumber ? adult.passportNumber : '0'}/IN/${adult.dob}/${gender}/${adult.expiryDate? adult.expiryDate : ''}/${adult.lastName}/${adult.firstName}"/>
                 <common_v52_0:SSR Key="36${index+6}" Type="CTCM" Status="KD" Carrier="${carrier}" FreeText="${passengerDetails.contact.phone}" />
-                <common_v52_0:SSR Key="3${index+8}${index+7}" Type="CTCE" Status="KD" Carrier="${carrier}" FreeText="${passengerDetails.contact.email.replace('@', '//')}" />
-                <common_v52_0:Address>
-                <common_v52_0:AddressName>URBANE TRAVEL LLP</common_v52_0:AddressName>
-                <common_v52_0:Street>BASEMENT N 2/8 DLF PHASE II GURUGRAM Gurgaon</common_v52_0:Street>
-                <common_v52_0:City>GURUGRAM</common_v52_0:City>
-                <common_v52_0:State>HARYANA</common_v52_0:State>
-                <common_v52_0:PostalCode>122002</common_v52_0:PostalCode>
-                <common_v52_0:Country>IN</common_v52_0:Country>             
-                </common_v52_0:Address>                
+                <common_v52_0:SSR Key="3${index+8}${index+7}" Type="CTCE" Status="KD" Carrier="${carrier}" FreeText="${passengerDetails.contact.email.replace('@', '//')}" />                      
               </common_v52_0:BookingTraveler>`;
         }),
 
           //  <common_v52_0:PhoneNumber Number="${passengerDetails.contact.phone}" Type="Mobile"/>
           //       <common_v52_0:Email EmailID="${passengerDetails.contact.email}"/>
           //       <common_v52_0:SSR Key='0F' Type='FQTV' Status='HK' Carrier='${carrier}' FreeText='${carrier}${adult.frequentFlyerNo}-${adult.lastName}/${adult.firstName}${title}'/>
-               
+                // <common_v52_0:Address>
+                // <common_v52_0:AddressName>URBANE TRAVEL LLP</common_v52_0:AddressName>
+                // <common_v52_0:Street>BASEMENT N 2/8 DLF PHASE II GURUGRAM Gurgaon</common_v52_0:Street>
+                // <common_v52_0:City>GURUGRAM</common_v52_0:City>
+                // <common_v52_0:State>HARYANA</common_v52_0:State>
+                // <common_v52_0:PostalCode>122002</common_v52_0:PostalCode>
+                // <common_v52_0:Country>IN</common_v52_0:Country>             
+                // </common_v52_0:Address>         
         // Infants
         ...passengerDetails.infants.map((infant, index) => {
        
@@ -2400,6 +2401,8 @@ router.post('/create-reservation', async (req, res) => {
               </common_v52_0:BookingTraveler>`;
         }),
       ].join('');
+
+      console.log(bookingTravelers)
             
       const freeSeatAssignments = selectedSeatsArray.flatMap((segmentSeats) =>
         segmentSeats
@@ -2730,49 +2733,41 @@ router.post('/create-reservation', async (req, res) => {
         // Generate Booking Travelers with validation
         const bookingTravelers = [
           // Adults
-          ...passengerDetails.adults.map((adult, index) => {        
-            if (
-              !adult.firstName || !adult.lastName) {
-              logError('Invalid adult passenger data', { adult, index });
-              throw new Error(`Invalid adult passenger data at index ${index}`);
-            }
-            const getGender = getPassengerTypeAndGender(adult.title)
-            const gender = getGender.gender          
-            // console.log(adultRefKey[index])
-            // console.log(passengerDetails)
-            const title = (adult.title).trim();
-            // console.log(title)
+        ...passengerDetails.adults.map((adult, index) => {        
+          if (
+            !adult.firstName || !adult.lastName) {
+            logError('Invalid adult passenger data', { adult, index });
+            throw new Error(`Invalid adult passenger data at index ${index}`);
+          }
 
-            const gstSSRs = passengerDetails.contact.gstNumber ? 
-                `<common_v52_0:SSR Key="1" Type="GSTA" Carrier="${carrier}" Status="NN" FreeText="IND/${passengerDetails.contact.gstAddress}/${passengerDetails.contact.gstArea}/${passengerDetails.contact.gstCity}/${passengerDetails.contact.gstPostalCode}"/>
-                <common_v52_0:SSR Key="2" Type="GSTN" Carrier="${carrier}" Status="NN" FreeText="IND/${passengerDetails.contact.gstNumber}/${passengerDetails.contact.gstAddress}"/>
-                <common_v52_0:SSR Key="3" Type="GSTP" Carrier="${carrier}" Status="NN" FreeText="IND/91${passengerDetails.contact.gstPhoneNumber}"/>
-                <common_v52_0:SSR Key="4" Type="GSTE" Carrier="${carrier}" Status="NN" FreeText="IND/${passengerDetails.contact.gstEmail.replace('@', '//')}"/>` : '';
+          const getGender = getPassengerTypeAndGender(adult.title)
+          const gender = getGender.gender   
+          
+          const title = (adult.title).trim();
+          // console.log(title)
 
-            const ffSSR = adult.frequentFlyerNo ? `<common_v52_0:SSR Key="0F" Type="FQTV" Status="HK" Carrier="${carrier}" FreeText="${carrier}${adult.frequentFlyerNo}${adult.lastName}/${adult.firstName}${title}"/>` : '';
+          const gstSSRs = passengerDetails.contact.gstNumber ? 
+              `<common_v52_0:SSR Key="1" Type="GSTA" Carrier="${carrier}" Status="NN" FreeText="IND/${passengerDetails.contact.gstAddress}/${passengerDetails.contact.gstArea}/${passengerDetails.contact.gstCity}/${passengerDetails.contact.gstPostalCode}"/>
+              <common_v52_0:SSR Key="2" Type="GSTN" Carrier="${carrier}" Status="NN" FreeText="IND/${passengerDetails.contact.gstNumber}/${passengerDetails.contact.gstAddress}"/>
+              <common_v52_0:SSR Key="3" Type="GSTP" Carrier="${carrier}" Status="NN" FreeText="IND/91${passengerDetails.contact.gstPhoneNumber}"/>
+              <common_v52_0:SSR Key="4" Type="GSTE" Carrier="${carrier}" Status="NN" FreeText="IND/${passengerDetails.contact.gstEmail.replace('@', '//')}"/>` : '';
 
-            const email = adult.email? `<common_v52_0:Email EmailID="${adult.email}" Type="Email"/>` : '';
-            const phoneNo = adult.phone? `<common_v52_0:PhoneNumber Number="${adult.phone}" Type="Mobile"/>` : '';
-            
-            return `<common_v52_0:BookingTraveler TravelerType="ADT" Key="${adultRefKey[index]? adultRefKey[index]: ADTRefs[index]}">
-                  <common_v52_0:BookingTravelerName First="${adult.firstName}" Last="${adult.lastName}" Prefix=" ${adult.title}"/>    
-                  ${phoneNo}
-                  ${email}  
-                  ${gstSSRs}        
-                  ${ffSSR}
-                  <common_v52_0:SSR Type="DOCS" Carrier="${carrier}" Status="KD" FreeText="P/${adult.nationality ? adult.nationality : "IN"}/P${adult.passportNumber ? adult.passportNumber : '0'}/IN/${adult.dob? adult.dob : "01JAN94"}/${gender}${adult.expiryDate? "/"+adult.expiryDate : ''}/${adult.lastName}/${adult.firstName}"/>
-                  <common_v52_0:SSR Key="36${index+6}" Type="CTCM" Status="KD" Carrier="${carrier}" FreeText="${passengerDetails.contact.phone}" />
-                  <common_v52_0:SSR Key="3${index+8}${index+7}" Type="CTCE" Status="KD" Carrier="${carrier}" FreeText="${passengerDetails.contact.email.replace('@', '//')}" />
-                  <common_v52_0:Address>
-                  <common_v52_0:AddressName>URBANE TRAVEL LLP</common_v52_0:AddressName>
-                  <common_v52_0:Street>BASEMENT N 2/8 DLF PHASE II GURUGRAM Gurgaon</common_v52_0:Street>
-                  <common_v52_0:City>GURUGRAM</common_v52_0:City>
-                  <common_v52_0:State>HARYANA</common_v52_0:State>
-                  <common_v52_0:PostalCode>122002</common_v52_0:PostalCode>
-                  <common_v52_0:Country>IN</common_v52_0:Country>             
-                  </common_v52_0:Address>                
-                </common_v52_0:BookingTraveler>`;
-          }),
+          const ffSSR = adult.frequentFlyerNo ? `<common_v52_0:SSR Key="0F" Type="FQTV" Status="HK" Carrier="${carrier}" FreeText="${carrier}${adult.frequentFlyerNo}${adult.lastName}/${adult.firstName}${title}"/>` : '';
+
+          const email = adult.email? `<common_v52_0:Email EmailID="${adult.email}" Type="Email"/>` : '';
+          const phoneNo = adult.phone? `<common_v52_0:PhoneNumber Number="${adult.phone}" Type="Mobile"/>` : '';
+
+          return `<common_v52_0:BookingTraveler TravelerType="ADT" Key="${adultRefKey[index]? adultRefKey[index]: ADTRefs[index]}">
+                <common_v52_0:BookingTravelerName First="${adult.firstName}" Last="${adult.lastName}" Prefix=" ${adult.title} "/>              
+                ${phoneNo}
+                ${email}
+                ${index === 1 ? gstSSRs : ''}
+                ${ffSSR}
+                <common_v52_0:SSR Type="DOCS" Carrier="${carrier}" Status="KD" FreeText="P/${adult.nationality ? adult.nationality : "IN"}/P${adult.passportNumber ? adult.passportNumber : '0'}/IN/${adult.dob}/${gender}/${adult.expiryDate? adult.expiryDate : ''}/${adult.lastName}/${adult.firstName}"/>
+                <common_v52_0:SSR Key="36${index+6}" Type="CTCM" Status="KD" Carrier="${carrier}" FreeText="${passengerDetails.contact.phone}" />
+                <common_v52_0:SSR Key="3${index+8}${index+7}" Type="CTCE" Status="KD" Carrier="${carrier}" FreeText="${passengerDetails.contact.email.replace('@', '//')}" />                      
+              </common_v52_0:BookingTraveler>`;
+        }),
           //  <common_v52_0:SSR Key="1" Type="GSTA" Carrier="${carrier}" Status="NN" FreeText="IND/${passengerDetails.contact.gstAddress}/${passengerDetails.contact.gstArea}/${passengerDetails.contact.gstCity}/${passengerDetails.contact.gstPostalCode}"/>
           // <common_v52_0:SSR Key="2" Type="GSTN" Carrier="${carrier}" Status="NN" FreeText="IND/${passengerDetails.contact.gstNumber}"/>
           //  <common_v52_0:SSR Key="3" Type="GSTP" Carrier="${carrier}" Status="NN" FreeText="IND/${passengerDetails.contact.gstPhoneNumber}"/>
@@ -2820,6 +2815,7 @@ router.post('/create-reservation', async (req, res) => {
                 </common_v52_0:BookingTraveler>`;
           }),
         ].join('');
+        console.log(bookingTravelers)
   
         const freeSeatAssignments = selectedSeatsArray.flatMap((segmentSeats) => segmentSeats.filter((seat) => !seat.paid).map((seat) => {
               const segmentRef = seat?.segmentInfo?.segment?.Key;
@@ -3092,8 +3088,8 @@ router.post('/create-reservation', async (req, res) => {
 router.post('/saveCreateReservation', async (req, res) => {
   const t = await agentsequelize.transaction({ isolationLevel: Sequelize.Transaction.ISOLATION_LEVELS.READ_COMMITTED });
   try {
-      const { agentInfo, staffInfo, IsImportPNR, ...requestData } = req.body;
-      const searchId = requestData?.searchId;
+      const { agentInfo, staffInfo, IsImportPNR, searchId, ...requestData } = req.body;
+      // const searchId = requestData?.searchId;
       console.log("requestData", requestData)
       const AirCreateReservationRsp = requestData?.AirCreateReservationRsp || requestData?.UniversalRecordImportRsp;
 
@@ -3183,11 +3179,16 @@ router.post('/saveCreateReservation', async (req, res) => {
           ? AirCreateReservationRsp?.['universal:UniversalRecord']['common_v52_0:FormOfPayment']
           : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:FormOfPayment']].filter(Boolean)[0] || null,
         LocatorCode: AirCreateReservationRsp?.['universal:UniversalRecord']?.LocatorCode || '',
+        PassiveReservation: AirCreateReservationRsp?.['universal:UniversalRecord']?.['passive:PassiveReservation'] || '',
+        Payment: AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['common_v52_0:Payment'] || '',
+        TicketingModifiers: AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:TicketingModifiers'] || '',
+        SupplierLocator: AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['common_v52_0:SupplierLocator'] || '',
         createdAt: new Date(),
         updatedAt: new Date(),
         }, { transaction: t });                  
 
       console.log("flightBooking Response ",flightBooking);
+      
       // ===== Booking Travelers SAVED DATA WITH SSR START =============== //
       // Save BookingTraveler
       const travelerIds = [];              
@@ -3255,6 +3256,7 @@ router.post('/saveCreateReservation', async (req, res) => {
         }    
         // await travelers.update({ status: 'confirmed' },); 
         //========= Traveler SSRs SAVED DATA END ===== //
+        
         //========= Air Free Seats Assignment SAVED DATA START =====//
         const FreeSeatsAssignmentIds = [];
         //Save Travelers SSRs of Booking Traveler
@@ -3346,6 +3348,120 @@ router.post('/saveCreateReservation', async (req, res) => {
         airSegmentIds.push(airSegment.segmentId);
       }
       // ===== AIR SEGMENT SAVED DATA END =============== //   
+
+        // ===== OPTIONAL SERVICES SAVED DATA START =============== //
+        const optionalServiceIds = [];
+        let OptionalServicesId = null;
+        // Save optional services
+        const optionalServices = Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:OptionalServices']?.['air:OptionalService'])
+          ? AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:OptionalServices']?.['air:OptionalService']
+          : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:OptionalServices']?.['air:OptionalService']].filter(Boolean);                  
+        console.log(optionalServices)
+        const optionalServiceTotal = AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:AirReservation']?.['air:OptionalServices']?.['air:OptionalServicesTotal'];
+        
+        console.log("optionalServiceTotal ", optionalServiceTotal)
+          if(!optionalServices.length){
+            logInfo('No OptionalService data found in response', {optionalServices: optionalServices});
+          }else{  
+            //save optional Services 
+            const OptionalServicesResp = await OptionalServices.create({
+              flightBookingId: flightBooking.flightBookingId,
+              // agentId: agentInfo.agentId,
+              // agentUniqueKey: agentInfo.agentUniqueKey,    
+              ...requester,
+            }, { transaction: t })
+            for (const services of optionalServices) {              
+              const optionalService =  await OptionalService.create({
+                optionalServicesId: OptionalServicesResp?.optionalServicesId,
+                flightBookingId: flightBooking.flightBookingId,
+                // agentId: agentInfo.agentId,
+                // agentUniqueKey: agentInfo.agentUniqueKey,    
+                ...requester,           
+                Key: services?.Key || '',
+                Type: services?.Type || '',
+                TotalPrice: services?.TotalPrice || '',
+                SupplierCode: services?.SupplierCode || '',
+                ServiceStatus: services?.ServiceStatus || null,
+                SequenceNumber: services?.SequenceNumber || '',
+                ServiceSubCode: services?.ServiceSubCode || '',
+                SSRCode: services?.SSRCode || '',
+                IssuanceReason: services?.IssuanceReason || '',
+                AssessIndicator: services?.AssessIndicator || '',
+                InclusiveOfTax: services?.InclusiveOfTax || '',
+                InterlineSettlementAllowed: services?.InterlineSettlementAllowed || null,
+                GeographySpecification: services?.GeographySpecification || null,
+                Source: services?.Source || null,
+                ProviderCode: services?.ProviderCode || null,
+                Quantity: services?.Quantity || null,
+                BasePrice: services?.BasePrice || null,
+                ApproximateTotalPrice: services?.ApproximateTotalPrice || null,
+                ApproximateBasePrice: services?.ApproximateBasePrice || null,
+                Taxes: services?.Taxes || null,
+                PseudoCityCode: services?.PseudoCityCode || null,
+                CreateDate: services?.CreateDate || null,               
+                ServiceInfo: services?.['common_v52_0:ServiceInfo'] || null,
+                AdditionalInfo: services?.['air:AdditionalInfo'] || null,
+                ServiceData: services?.['common_v52_0:ServiceData'] || null,
+                // EMD: services?.ProviderSegmentOrder || null,
+                AirSegmentRef: services?.['common_v52_0:ServiceData']?.AirSegmentRef || null,
+                BookingTravelerRef: services?.['common_v52_0:ServiceData']?.BookingTravelerRef || null,
+                TravelerType: services?.['common_v52_0:ServiceData']?.TravelerType || null,
+                SSRRef: services?.['common_v52_0:ServiceData']?.['common_v52_0:SSRRef']?.Key || null,      
+              }, { transaction: t })
+
+              console.log("Optional service saved ", optionalService)
+              console.log("Optional Service Id service saved ",  optionalService?.optionalServiceId)
+              console.log("OptionalServicesResp", OptionalServicesResp);
+              console.log("flightBookingId", flightBooking.flightBookingId);
+
+              const emd = await EMD.create({
+                optionalServiceId: optionalService?.optionalServiceId,
+                // agentId: agentInfo.agentId,
+                // agentUniqueKey: agentInfo.agentUniqueKey,   
+                ...requester,
+                AssociatedItem: services?.['air:EMD']?.AssociatedItem,
+                Booking: services?.['air:EMD']?.Booking,
+                Commissionable: services?.['air:EMD']?.Commissionable,
+                FulfillmentType: services?.['air:EMD']?.FulfillmentType,
+                FulfillmentTypeDescription: services?.['air:EMD']?.FulfillmentTypeDescription,
+                RefundReissueIndicator: services?.['air:EMD']?.RefundReissueIndicator,
+              }, { transaction: t })
+
+              console.log("Emd saved ",emd)
+              await optionalService.update({ EMDId: emd?.emdId}, { transaction: t })
+              optionalServiceIds.push(optionalService.optionalServiceId);
+            }
+            let optServiceTotal = null;
+            if(optionalServiceTotal){
+              optServiceTotal = await OptionalServicesTotal.create({
+                optionalServicesId: OptionalServicesResp?.optionalServicesId,
+                flightBookingId: flightBooking.flightBookingId,
+                // agentId: agentInfo.agentId,
+                // agentUniqueKey: agentInfo.agentUniqueKey,  
+                ...requester,
+                TotalPrice: optionalServiceTotal?.TotalPrice,
+                BasePrice: optionalServiceTotal?.BasePrice,
+                Taxes: optionalServiceTotal?.Taxes,
+                ApproximateBasePrice: optionalServiceTotal?.ApproximateBasePrice,
+                ApproximateTotalPrice: optionalServiceTotal?.ApproximateTotalPrice,
+              }, { transaction: t })
+            }            
+            await OptionalServicesResp.update({
+              optionalServicesId: OptionalServicesResp?.optionalServicesId,
+              flightBookingId: flightBooking.flightBookingId,
+              // agentId: agentInfo.agentId,
+              // agentUniqueKey: agentInfo.agentUniqueKey,   
+              ...requester,
+              optionalServiceIds: optionalServiceIds,
+              optionalServiceTotal: optServiceTotal?.optionalServicesTotalId,
+            }, { transaction: t })  
+            
+            console.log("OptionalServicesResp ", OptionalServicesResp)
+            OptionalServicesId = OptionalServicesResp?.optionalServicesId
+          }
+              
+        // ===== OPTIONAL SERVICES SAVED DATA END =============== //
+
       // ===== SSRs SAVED DATA START =============== //
       const SSRsIds = [];
       //Save SSRs of Universal Record
@@ -3377,6 +3493,68 @@ router.post('/saveCreateReservation', async (req, res) => {
         logInfo('No SSRsDetails data found in response, skipping creation', { SSRsDetails: SSRsDetails });
       }
       // ===== SSRs SAVED DATA END =============== //
+
+      // ===== OSIs SAVED DATA START =============== //
+      const OSIIds = [];
+      //Save OSIs of Universal Record
+      const OSIList = Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:OSI'])
+      ? AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:OSI']
+      : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['common_v52_0:OSI']].filter(Boolean);
+      
+      if (OSIList.length > 0) {
+        console.log("OSIList ", OSIList)
+        for (const osi of OSIList) {               
+          console.log("osi ", osi)
+          const osiDetails = await OSI.create({
+            flightBookingId: flightBooking.flightBookingId,
+            ...requester,
+            Key: osi?.Key || '',                   
+            Carrier: osi?.Carrier || '',
+            Text: osi?.Text || '',
+            ProviderReservationInfoRef: osi?.ProviderReservationInfoRef || '',                 
+          }, { transaction: t });  
+          console.log("osiDetails ", osiDetails)
+          OSIIds.push(osiDetails.osiId);
+        }
+      } else {
+        logInfo('No OSIs data found in response, skipping creation', { OSIList: OSIList });
+      }
+      // ===== OSIs SAVED DATA END =============== //
+
+
+      // ===== EMDSummaryInfos SAVED DATA START =============== //
+      const EMDSummaryInfoIds = [];
+      //Save EMDSummaryInfos of Universal Record
+      const EMDSummaryInfoList = Array.isArray(AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:EMDSummaryInfo'])
+      ? AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:EMDSummaryInfo']
+      : [AirCreateReservationRsp?.['universal:UniversalRecord']?.['air:EMDSummaryInfo']].filter(Boolean);
+      
+      if (EMDSummaryInfoList.length > 0) {
+        console.log("EMDSummaryInfoList ", EMDSummaryInfoList)
+        for (const emdSummaryInfo of EMDSummaryInfoList) {               
+          console.log("emdSummaryInfo ", emdSummaryInfo)
+          const emdSummaryInfoDetails = await EMDSummaryInfo.create({
+            flightBookingId: flightBooking.flightBookingId,
+            ...requester,
+            Key: emdSummaryInfo?.Key || '',      
+            ProviderReservationInfoRef: emdSummaryInfo?.ProviderReservationInfoRef || '',                                                                    
+            EMDSummaryAssociatedTicketNumber: emdSummaryInfo?.['air:EMDSummary']?.AssociatedTicketNumber || '',
+            EMDSummaryIssueDate: emdSummaryInfo?.['air:EMDSummary']?.IssueDate || '',             
+            EMDSummaryKey: emdSummaryInfo?.['air:EMDSummary']?.Key || '',
+            EMDSummaryNumber: emdSummaryInfo?.['air:EMDSummary']?.Number || '',
+            EMDSummaryPlatingCarrier: emdSummaryInfo?.['air:EMDSummary']?.PlatingCarrier || '',
+            EMDSummaryPrimaryDocumentIndicator: emdSummaryInfo?.['air:EMDSummary']?.PrimaryDocumentIndicator || '',
+            EMDSummaryEMDCoupon: emdSummaryInfo?.['air:EMDSummary']?.['air:EMDCoupon'] || '',
+            EMDTravelerInfo: emdSummaryInfo?.['air:EMDTravelerInfo'] || '',          
+          }, { transaction: t });  
+          console.log("emdSummaryInfoDetails ", emdSummaryInfoDetails)
+          EMDSummaryInfoIds.push(emdSummaryInfoDetails.emdSummaryInfoId);
+        }
+      } else {
+        logInfo('No EMDSummaryInfos data found in response, skipping creation', { EMDSummaryInfoIds: EMDSummaryInfoIds });
+      }
+      // ===== EMDSummaryInfos SAVED DATA END =============== //
+
 
       // ===== AIR PRICING INFO SAVED DATA WITH BOOKING INFO FARE INFO TAX INFO PASSENGER TYPE START =============== //
       const airPricingInfoIds = [];
@@ -3721,8 +3899,10 @@ router.post('/saveCreateReservation', async (req, res) => {
               BookingTravelerRef: ticket?.BookingTravelerRef || null,
               FirstName: ticket?.['common_v52_0:Name']?.First || null,
               LastName: ticket?.['common_v52_0:Name']?.Last || null,
-              // FirstName: ticket?.['common_v52_0:Name']?.First || '',
-              // LastName: ticket?.['common_v52_0:Name']?.Last || ''
+              CountryCode: ticket?.CountryCode || '',
+              IATANumber: ticket?.IATANumber || '',
+              TicketIssueDate: ticket?.TicketIssueDate || '',
+              TicketingAgentSignOn: ticket?.TicketingAgentSignOn || '',
             },{transaction: t});
           ticketIds.push(ticketDetails.ticketId);
           console.log("ticketIds after push: ", ticketIds);
@@ -3730,9 +3910,9 @@ router.post('/saveCreateReservation', async (req, res) => {
         // ===== AIR DOCUMENT INFO-> TICKET INFO END ==========
 
         // await t.commit();
-      let OptionalServicesId = null;
       await flightBooking.update({ FlightTravelersIds: travelerIds, AirSegmentIds: airSegmentIds, SSRsIds: SSRsIds,
          AirPricingInfoId: airPricingInfoIds, OptionalServicesId: OptionalServicesId, ticketIds: ticketIds, createdAt: new Date(), updatedAt: new Date(),  
+         OSIIds: OSIIds, EMDSummaryInfoIds : EMDSummaryInfoIds
       }, { transaction: t });          
       await t.commit();
               
@@ -5050,7 +5230,6 @@ router.post('/saveCorporateSellPrice', async (req, res) => {
         agentUniqueKey: agent.agentUniqueKey,
       };
     }
-
     // ---- Corporate Flow ----
     if (bookingContext?.staffInfo) {
       request = {
@@ -5148,14 +5327,17 @@ router.post('/saveCorporateSellPrice', async (req, res) => {
                 }
               })
             );
+
+            return res.status(201).json({
+              message: "Add Sell Price successfully",
+              searchId: respCreateReservation?.searchId,
+              fightBooking: FlightBookings
+            });
           }
         }
-      );
+      );      
     }
-    return res.status(201).json({
-      message: "Add Sell Price successfully",
-      searchId: respCreateReservation?.searchId,
-    });
+    
   } catch (error) {
     console.error("Error in update:", error);
     return res.status(500).json({ error: "Internal server error" });

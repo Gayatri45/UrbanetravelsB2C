@@ -20,7 +20,7 @@ const OptionalServicesTotal = require('../../models/OptionalServicesTotal');
 const EMD = require('../../models/EMD');
 const { AirFreeSeatsAssigment } = require('../../models/AirFreeSeatsAssigment');
 const { TravelersSSRs } = require('../../models/TravelersSSRs');
-const { Cooperate, Staff, CorperateProduction, CorperateProject } = require('../../models/Cooperate');
+const { Cooperate, Staff, CorperateProduction, CorperateProject, GST } = require('../../models/Cooperate');
 const { Ticket } = require('../../models/Ticket');
 
 // Utility function to parse JSON strings
@@ -444,6 +444,36 @@ const getUserBookingBySearchId = async (req, res) => {
     const sectorIds = searchRequest?.sectorDetailsIds || [];
     const flightBookingIds = searchRequest?.flightBookingIds || [];
 
+    const StaffDetails = await Staff.findOne({ where: { staffId: searchRequest?.staffId  } }); 
+    let Productions = null;
+    let Projects = null;
+    // ✅ Fetch Productions with GST
+    if (searchRequest?.ProductionId) {
+      Productions = await CorperateProduction.findOne({
+        where: { productionId: searchRequest.ProductionId },
+      });
+
+      if (Productions) {
+        const gstDetails = await GST.findOne({
+          where: { gstId: Productions.gstId },
+        });
+        Productions = {
+          ...Productions.toJSON?.(),
+          gstDetails: gstDetails ? gstDetails.toJSON?.() : null,
+        };
+      }
+    }
+    // ✅ Fetch Projects
+    if (searchRequest?.ProjectId) {
+      Projects = await CorperateProject.findOne({
+        where: { corperateProjectId: searchRequest.ProjectId },
+      });
+
+      if (Projects) {
+        Projects = Projects.toJSON?.();
+      }
+    }
+
     // Fetch sector details
     const sectorDetailsList = await Promise.all(
       sectorIds.map((id) =>
@@ -642,6 +672,9 @@ const getUserBookingBySearchId = async (req, res) => {
 
     const result = {
       ...searchRequest.toJSON(),
+      StaffDetails,
+      Projects,
+      Productions,
       sectorDetailsList: sectorDetailsList.filter(Boolean),
       flightBookingList: flightBookingList.filter(Boolean),
     };
@@ -705,7 +738,7 @@ const getUserImportBookings = async (req, res) => {
           Productions = await CorperateProduction.findOne({ where: { productionId: request?.ProductionId  } }); 
         }
         if(request?.ProjectId){
-          Projects = await CorperateProject.findOne({ where: { productionId: request?.ProjectId  } }); 
+          Projects = await CorperateProject.findOne({ where: { corperateProjectId: request?.ProjectId  } }); 
         }
 
         // Fetch sector details
@@ -1170,225 +1203,616 @@ const getProjectsBookings = async (req, res) => {
 // Utility function to generate CSV data
 const generateCsvData = async (userId, userType, searchRequestIds) => {
   try {
-    if (!['agent', 'cooperate'].includes(userType)) {
+    if (!['agent', 'staff'].includes(userType)) {
       throw new Error('Invalid user type');
     }
 
-    const userModel = userType === 'agent' ? Agents : B2BCooperate;
-    const user = await userModel.findOne({ where: { id: userId } });
-    if (!user) {
-      throw new Error(`${userType.charAt(0).toUpperCase() + userType.slice(1)} not found`);
+    const userModel = userType === 'agent' ? Agents : Staff;
+    let user;
+    if(userType === 'agent'){
+     user = await userModel.findOne({ where: { agentId: userId } });
+    }else{
+     user = await userModel.findOne({ where: { staffId: userId } });
     }
-
+    if (!user) {
+      console.error(`${userType} not found`, { userId });
+      return res.status(404).json({ error: `${userType.charAt(0).toUpperCase() + userType.slice(1)} not found` });
+    }
     const searchRequests = await SearchRequest.findAll({
-      where: { [userType === 'agent' ? 'agentId' : 'cooperateId']: userId, id: searchRequestIds },
-      include: [
-        {
-          model: FlightBookings,
-          required: false,
-          attributes: [
-            'id', 'TraceId', 'TransactionId', 'ResponseTime', 'ResponseMessage',
-            'Version', 'Status', 'ActionStatus', 'ProviderReservationInfo',
-            'GeneralRemark', 'AgencyInfo', 'AgencyContactInfo', 'FormOfPayment',
-            'LocatorCode', 'createdAt', 'updatedAt',
-            userType === 'agent' ? 'agentId' : 'cooperateId',
-            userType === 'agent' ? 'agentUniqueKey' : 'cooperateUniqueKey',
-            userType === 'agent' ? 'agentName' : 'cooperateName'
-          ],
-          include: [
-            {
-              model: FlightTravelers,
-              required: false,
-              attributes: [
-                'id', 'Key', 'TravelerType', 'BookingTravelerName', 'PhoneNumber', 'Email', 'SSR', 'Address',
-                'createdAt', 'updatedAt',
-                userType === 'agent' ? 'agentId' : 'cooperateId',
-                userType === 'agent' ? 'agentUniqueKey' : 'cooperateUniqueKey'
-              ],
-            },
-            {
-              model: AirSegment,
-              required: false,
-              attributes: [
-                'id', 'Key', 'Group', 'Carrier', 'CabinClass', 'FlightNumber', 'ProviderCode',
-                'Origin', 'Destination', 'DepartureTime', 'ArrivalTime', 'TravelTime',
-                'Distance', 'ClassOfService', 'ETicketability', 'Equipment', 'Status',
-                'ChangeOfPlane', 'GuaranteedPaymentCarrier', 'ProviderReservationInfoRef',
-                'TravelOrder', 'ProviderSegmentOrder', 'OptionalServicesIndicator',
-                'AvailabilitySource', 'LinkAvailability', 'FlightDetails', 'SellMessage',
-                'createdAt', 'updatedAt',
-                userType === 'agent' ? 'agentId' : 'cooperateId',
-                userType === 'agent' ? 'agentUniqueKey' : 'cooperateUniqueKey'
-              ],
-            },
-            {
-              model: AirPricingInfo,
-              required: false,
-              attributes: [
-                'id', 'Key', 'TotalPrice', 'BasePrice', 'ApproximateTotalPrice',
-                'ApproximateBasePrice', 'Taxes', 'LatestTicketingTime', 'TrueLastDateToTicket',
-                'PricingMethod', 'Refundable', 'Exchangeable', 'IncludesVAT', 'ETicketability',
-                'PlatingCarrier', 'ProviderCode', 'ProviderReservationInfoRef', 'AirPricingInfoGroup',
-                'PricingType', 'FareCalculationInd', 'FareInfo', 'BookingInfo', 'TaxInfo',
-                'FareCalc', 'PassengerType', 'BookingTravelerRef', 'ChangePenalty', 'CancelPenalty',
-                'AirPricingModifiers', 'TicketingModifiersRef', 'createdAt', 'updatedAt',
-                userType === 'agent' ? 'agentId' : 'cooperateId',
-                userType === 'agent' ? 'agentUniqueKey' : 'cooperateUniqueKey'
-              ],
-            },
-          ],
-        },
-      ],
-      attributes: [
-        'id',
-        userType === 'agent' ? 'agentId' : 'cooperateId',
-        userType === 'agent' ? 'agentUniqueKey' : 'cooperateUniqueKey',
-        userType === 'agent' ? 'agentName' : 'cooperateName',
-        'origin', 'destination', 'originCode', 'destinationCode', 'departureDate', 'returnDate',
-        'adults', 'children', 'infants', 'directOnly', 'connecting', 'bookingClass',
-        'multiCity', 'tripType', 'isInternationalTrip', 'createdAt', 'updatedAt'
-      ],
+      where: { [userType === 'agent' ? 'agentId' : 'staffId']: userId, searchRequestId: searchRequestIds },    
     });
 
+    // console.log("searchRequests ", searchRequests)
     const csvData = [];
     for (const log of searchRequests) {
+
+      const sectorIds = log?.sectorDetailsIds || [];
+      const flightBookingIds = log?.flightBookingIds || [];
+
+      // Fetch sector details
+      const sectorDetailsList = await Promise.all(
+        sectorIds.map((id) =>
+          SectorDetails.findOne({ where: { sectorDetailsId: id } })
+        )
+      );
+      // console.log("sectorDetailsList ", sectorDetailsList)
+      const sectorData = sectorDetailsList.map((sector) => ({
+        Origin: sector?.origin || 'N/A',
+        Destination: sector.destination || 'N/A',
+        DepartureDate: sector.departureDate ? new Date(sector.departureDate).toISOString() : 'N/A',
+        ReturnDate: sector.returnDate ? new Date(sector.returnDate).toISOString() : 'N/A',         
+      }));
+
+      // console.log("sectorData",sectorData)
+        
       const logData = {
-        SearchRequestID: log.id,
-        [`${userType.charAt(0).toUpperCase() + userType.slice(1)}ID`]: log[userType === 'agent' ? 'agentId' : 'cooperateId'],
-        [`${userType.charAt(0).toUpperCase() + userType.slice(1)}UniqueKey`]: log[userType === 'agent' ? 'agentUniqueKey' : 'cooperateUniqueKey'],
-        [`${userType.charAt(0).toUpperCase() + userType.slice(1)}Name`]: log[userType === 'agent' ? 'agentName' : 'cooperateName'] || 'N/A',
-        TripType: log.tripType,
-        Origin: log.origin || 'N/A',
-        Destination: log.destination || 'N/A',
-        OriginCode: log.originCode || 'N/A',
-        DestinationCode: log.destinationCode || 'N/A',
-        DepartureDate: log.departureDate ? new Date(log.departureDate).toISOString() : 'N/A',
-        ReturnDate: log.returnDate ? new Date(log.returnDate).toISOString() : 'N/A',
+        SearchRequestID: log.searchRequestId,
+        [`${userType.charAt(0).toUpperCase() + userType.slice(1)}ID`]: log[userType === 'agent' ? 'agentId' : 'staffId'],
+        [`${userType.charAt(0).toUpperCase() + userType.slice(1)}UniqueKey`]: log[userType === 'agent' ? 'agentUniqueKey' : 'staffUniqueKey'],
+        [`${userType.charAt(0).toUpperCase() + userType.slice(1)}Name`]: user[userType === 'agent' ? 'agentName' : 'name'] || '',
+        TripType: log.tripType, 
+        Origin: sectorData[0]?.Origin,
+        Destination: sectorData[0].Destination,
+        DepartureDate: sectorData[0].DepartureDate,
+        ReturnDate: sectorData[0].ReturnDate,        
         Adults: log.adults || 0,
         Children: log.children || 0,
-        Infants: log.infants || 0,
-        DirectOnly: log.directOnly || false,
-        Connecting: log.connecting || false,
+        Infants: log.infants || 0,      
         BookingClass: log.bookingClass || 'N/A',
-        MultiCity: JSON.stringify(parseIfString(log.multiCity, 'multiCity', log.id)),
+        MultiCity: JSON.stringify(parseIfString(log.multiCity, 'multiCity', log.searchRequestId)),
         IsInternationalTrip: log.isInternationalTrip ? 'Yes' : 'No',
-        SearchRequestCreatedAt: new Date(log.createdAt).toISOString(),
-        SearchRequestUpdatedAt: new Date(log.updatedAt).toISOString(),
+        GDSPNR : log.gdsLocatorCodes,
+        AirlinePNR: log.airlineLocatorCodes,
+        SearchRequestCreatedAt: new Date(log.createdAt),
+        SearchRequestUpdatedAt: new Date(log.updatedAt),
       };
 
-      if (log.FlightBookings && log.FlightBookings.length > 0) {
-        for (const booking of log.FlightBookings) {
-          const bookingData = {
-            ...logData,
-            Booking_ID: booking.id,
-            Booking_LocatorCode: booking.LocatorCode,
-            Booking_TraceId: booking.TraceId || 'N/A',
-            Booking_TransactionId: booking.TransactionId || 'N/A',
-            Booking_ResponseTime: booking.ResponseTime || 'N/A',
-            Booking_Status: booking.Status || 'N/A',
-            Booking_Name: booking[userType === 'agent' ? 'agentName' : 'cooperateName'] || 'N/A',
-            Booking_CreatedAt: new Date(booking.createdAt).toISOString(),
-            Booking_UpdatedAt: new Date(booking.updatedAt).toISOString(),
-            Booking_ProviderReservationInfo: JSON.stringify(parseIfString(booking.ProviderReservationInfo, 'ProviderReservationInfo', booking.id)),
-            Booking_AgencyInfo: JSON.stringify(parseIfString(booking.AgencyInfo, 'AgencyInfo', booking.id)),
-            Booking_FormOfPayment: JSON.stringify(parseIfString(booking.FormOfPayment, 'FormOfPayment', booking.id)),
-          };
+      // Fetch flight bookings
+      const flightBookingList = await Promise.all(
+        flightBookingIds.map(async (id) => {
+          const booking = await FlightBooking.findOne({ where: { flightBookingId: id } });
+          if (!booking) return null;
 
-          if (booking.FlightTravellers && booking.FlightTravellers.length > 0) {
-            for (const traveler of booking.FlightTravellers) {
-              const travelerName = parseIfString(traveler.BookingTravelerName, 'BookingTravelerName', traveler.id);
-              const travelerAddress = parseIfString(traveler.Address, 'Address', traveler.id);
-              const csvRow = {
-                ...bookingData,
-                Traveler_ID: traveler.id,
-                Traveler_Type: traveler.TravelerType || 'N/A',
-                Traveler_Name: `${travelerName.Prefix || ''} ${travelerName.First || ''} ${travelerName.Last || ''}`,
-                Traveler_Email: traveler.Email?.EmailID || (Array.isArray(traveler.Email) ? traveler.Email[0]?.EmailID : 'N/A'),
-                Traveler_Phone: traveler.PhoneNumber?.Number || (Array.isArray(traveler.PhoneNumber) ? traveler.PhoneNumber[0]?.Number : 'N/A'),
-                Traveler_Address: travelerAddress['common_v52_0:AddressName'] ?
-                  `${travelerAddress['common_v52_0:AddressName']}, ${travelerAddress['common_v52_0:Street']}, ${travelerAddress['common_v52_0:City']}, ${travelerAddress['common_v52_0:State']}, ${travelerAddress['common_v52_0:PostalCode']}, ${travelerAddress['common_v52_0:Country']}` : 'N/A',
-                Traveler_SSR: JSON.stringify(parseIfString(traveler.SSR, 'SSR', traveler.id)),
-                Traveler_CreatedAt: new Date(traveler.createdAt).toISOString(),
-                Traveler_UpdatedAt: new Date(traveler.updatedAt).toISOString(),
+          const AirSegmentIds = booking?.AirSegmentIds || [];
+            const FlightTravelersIds = booking?.FlightTravelersIds || [];
+            const SSRsIds = booking?.SSRsIds || [];
+            const AirPricingInfoIds = booking?.AirPricingInfoId || [];
+            const OptionalServicesId = booking?.OptionalServicesId || [];
+
+            // Air Segments
+            const AirSegmentList = await Promise.all(
+              AirSegmentIds.map((segId) =>
+                AirSegment.findOne({ where: { segmentId: segId } })
+              )
+            );
+           // Travelers
+           const FlightTravelersList = await Promise.all(
+             FlightTravelersIds.map(async (travId) => {
+              const traveler = await FlightTravelers.findOne({
+                where: { fightTravelersId: travId }  // ✅ fixed typo
+              });
+
+              if (!traveler) return null;
+
+              const freeSeatAssignmentIds = traveler?.freeSeatAssignmentIds || [];
+              const travelerSSRIds = traveler?.travelerSSRIds || [];
+
+              // Fetch Free Seat Assignments
+              const FreeSeatAssignments = await Promise.all(
+                freeSeatAssignmentIds.map((seatId) =>
+                  AirFreeSeatsAssigment.findOne({
+                    where: { freeSeatAssignmentId: seatId }
+                  })
+                )
+              );
+
+              // Fetch Traveler SSRs
+              const TravelerSSRList = await Promise.all(
+                travelerSSRIds.map((ssrId) =>
+                  TravelersSSRs.findOne({
+                    where: { travelersSSRsId: ssrId }
+                  })
+                )
+              );
+
+              return {
+                ...traveler.toJSON(),
+                FreeSeatAssignments: FreeSeatAssignments.filter(Boolean),
+                TravelerSSRList: TravelerSSRList.filter(Boolean),
               };
+            })
+           );
 
-              if (booking.AirSegments && booking.AirSegments.length > 0) {
-                for (const segment of booking.AirSegments) {
-                  const flightDetails = parseIfString(segment.FlightDetails, 'FlightDetails', segment.id);
-                  const segmentRow = {
-                    ...csvRow,
-                    AirSegment_ID: segment.id,
-                    AirSegment_Carrier: segment.Carrier || 'N/A',
-                    AirSegment_FlightNumber: segment.FlightNumber || 'N/A',
-                    AirSegment_Origin: segment.Origin || 'N/A',
-                    AirSegment_Destination: segment.Destination || 'N/A',
-                    AirSegment_DepartureTime: new Date(segment.DepartureTime).toISOString(),
-                    AirSegment_ArrivalTime: new Date(segment.ArrivalTime).toISOString(),
-                    AirSegment_CabinClass: segment.CabinClass || 'N/A',
-                    AirSegment_Equipment: segment.Equipment || 'N/A',
-                    AirSegment_Status: segment.Status || 'N/A',
-                    AirSegment_FlightDetails: JSON.stringify(flightDetails),
-                    AirSegment_CreatedAt: new Date(segment.createdAt).toISOString(),
-                    AirSegment_UpdatedAt: new Date(segment.updatedAt).toISOString(),
-                  };
+            // SSRs
+            const SSRsList = await Promise.all(
+              SSRsIds.map((ssrId) =>
+                SSRs.findOne({ where: { ssrsId: ssrId } })
+              )
+            );
 
-                  if (booking.AirPricingInfos && booking.AirPricingInfos.length > 0) {
-                    for (const pricing of booking.AirPricingInfos) {
-                      const fareInfo = parseIfString(pricing.FareInfo, 'FareInfo', pricing.id);
-                      csvData.push({
-                        ...segmentRow,
-                        AirPricingInfo_ID: pricing.id,
-                        AirPricingInfo_TotalPrice: pricing.TotalPrice || 'N/A',
-                        AirPricingInfo_BasePrice: pricing.BasePrice || 'N/A',
-                        AirPricingInfo_Taxes: pricing.Taxes || 'N/A',
-                        AirPricingInfo_Refundable: pricing.Refundable || 'N/A',
-                        AirPricingInfo_LatestTicketingTime: new Date(pricing.LatestTicketingTime).toISOString() || 'N/A',
-                        AirPricingInfo_FareInfo: JSON.stringify(fareInfo),
-                        AirPricingInfo_TaxInfo: JSON.stringify(parseIfString(pricing.TaxInfo, 'TaxInfo', pricing.id)),
-                        AirPricingInfo_CreatedAt: new Date(pricing.createdAt).toISOString(),
-                        AirPricingInfo_UpdatedAt: new Date(pricing.updatedAt).toISOString(),
-                      });
-                    }
-                  } else {
-                    csvData.push(segmentRow);
-                  }
-                }
-              } else {
-                csvData.push(csvRow);
+            // Optional Services
+            let OptionalServiceData = null;
+            if (OptionalServicesId) {
+              const optionalServices = await OptionalServices.findOne({
+                where: { optionalServicesId: OptionalServicesId },
+              });
+
+              if (optionalServices) {
+                const optionalServiceIds = optionalServices?.optionalServiceIds || [];
+                const optionalServiceTotalId = optionalServices?.optionalServiceTotal;
+
+                const OptionalServiceList = await Promise.all(
+                  optionalServiceIds.map(async (optServiceId) => {
+                    const optionalService = await OptionalService.findOne({
+                      where: { optionalServiceId: optServiceId },
+                    });
+                    if (!optionalService) return null;
+
+                    const EMDId = optionalService?.EMDId;
+                    const emd = EMDId
+                      ? await EMD.findOne({ where: { emdId: EMDId } })
+                      : null;
+
+                    return {
+                      ...optionalService.toJSON(),
+                      EMD: emd ? emd.toJSON() : null,
+                    };
+                  })
+                );
+
+                const OptionalServiceTotal = optionalServiceTotalId
+                  ? await OptionalServicesTotal.findOne({
+                      where: { optionalServicesTotalId: optionalServiceTotalId },
+                    })
+                  : null;
+
+                OptionalServiceData = {
+                  ...optionalServices.toJSON(),
+                  OptionalServiceList: OptionalServiceList.filter(Boolean),
+                  OptionalServiceTotal: OptionalServiceTotal
+                    ? OptionalServiceTotal.toJSON()
+                    : null,
+                };
               }
             }
-          } else {
-            csvData.push(bookingData);
+
+         // Air Pricing Info
+          let AirPricingInfoData = [];
+
+          if (AirPricingInfoIds && AirPricingInfoIds.length > 0) {
+            const AirPricingInfoLists = await Promise.all(
+              AirPricingInfoIds.map((AirPricingInfoId) =>
+                AirPricingInfo.findOne({
+                  where: { airPricingInfoId: AirPricingInfoId },
+                })
+              )
+            );
+
+            if (Array.isArray(AirPricingInfoLists)) {
+              AirPricingInfoData = await Promise.all(
+                AirPricingInfoLists.filter(Boolean).map(async (AirPricingInfoItem) => {
+                  const BookingInfoIds = AirPricingInfoItem?.BookingInfoIds || [];
+                  const FareInfoIds = AirPricingInfoItem?.FareInfoIds || [];
+                  const PassengerTypeIds = AirPricingInfoItem?.PassengerTypeIds || [];
+                  const TaxInfoIds = AirPricingInfoItem?.TaxInfoIds || [];
+
+                  const BookingInfoList = await Promise.all(
+                    BookingInfoIds.map((bookingInfoId) =>
+                      BookingInfo.findOne({ where: { bookingInfoId } })
+                    )
+                  );
+
+                  const FareInfoList = await Promise.all(
+                    FareInfoIds.map((fareInfoId) =>
+                      FareInfo.findOne({ where: { fareInfoId } })
+                    )
+                  );
+
+                  const PassengerTypeList = await Promise.all(
+                    PassengerTypeIds.map((passengerTypeId) =>
+                      PassengerType.findOne({ where: { passengerTypeId } })
+                    )
+                  );
+
+                  const TaxInfoList = await Promise.all(
+                    TaxInfoIds.map((taxInfoId) =>
+                      TaxInfo.findOne({ where: { taxInfoId } })
+                    )
+                  );
+
+                  return {
+                    ...AirPricingInfoItem.toJSON(),
+                    BookingInfoList: BookingInfoList.filter(Boolean),
+                    FareInfoList: FareInfoList.filter(Boolean),
+                    PassengerTypeList: PassengerTypeList.filter(Boolean),
+                    TaxInfoList: TaxInfoList.filter(Boolean),
+                  };
+                })
+              );
+            }
           }
+
+            return {
+              ...booking.toJSON(),
+              AirSegmentList: AirSegmentList.filter(Boolean),
+              FlightTravelersList: FlightTravelersList.filter(Boolean),
+              SSRsList: SSRsList.filter(Boolean),
+              AirPricingInfo: AirPricingInfoData,
+              OptionalServices: OptionalServiceData,
+            };
+          })
+      );        
+      
+      // if (flightBookingList && flightBookingList.length > 0) {
+      //   for (const booking of flightBookingList) {
+
+      //     // console.log("flightBookingList ", flightBookingList)
+      //     const bookingData = {
+      //       ...logData,
+      //       Booking_ID: booking.flightBookingId,
+      //       Booking_LocatorCode: booking.LocatorCode,
+      //       Booking_TransactionId: booking.TransactionId || 'N/A',
+      //       Booking_Status: booking.Status || 'N/A',
+      //       Booking_Name: booking[userType === 'agent' ? 'agentName' : 'staffName'] || 'N/A',          
+      //       Booking_ProviderReservationInfo: JSON.stringify(parseIfString(booking.ProviderReservationInfo, 'ProviderReservationInfo', booking.flightBookingId)),
+      //       Booking_AgencyInfo: JSON.stringify(parseIfString(booking.AgencyInfo, 'AgencyInfo', booking.flightBookingId)),
+      //       Booking_FormOfPayment: JSON.stringify(parseIfString(booking.FormOfPayment, 'FormOfPayment', booking.flightBookingId)),
+      //     };
+
+      //     if (booking.FlightTravelersList && booking.FlightTravelersList.length > 0) {
+      //       for (const traveler of booking.FlightTravelersList) {
+      //         // const travelerName = parseIfString(traveler.BookingTravelerName, 'BookingTravelerName', traveler.id);
+      //         // const travelerAddress = parseIfString(traveler.Address, 'Address', traveler.fightTravelersId);
+      //         // console.log('traveler ', traveler)
+      //         const csvRow = {
+      //           ...bookingData,
+      //           Traveler_ID: traveler.fightTravelersId,
+      //           Traveler_Type: traveler.TravelerType || 'ADT',
+      //           Traveler_Name: `${traveler.Prefix || ''} ${traveler.FirstName || ''} ${traveler.LastName || ''}`,
+      //           Traveler_Email: traveler.EmailID?.[0]?.EmailID || (Array.isArray(traveler.EmailID) ? traveler.EmailID?.[0]?.EmailID : 'N/A'),
+      //           Traveler_Phone: traveler.PhoneNumber?.[0]?.Number || (Array.isArray(traveler.PhoneNumber) ? traveler.PhoneNumber?.[0]?.Number : 'N/A'),
+      //           Traveler_Address: `${traveler.AddressName || ''} ${traveler.Street || ''} ${traveler.City || ''} ${traveler?.State || ''}  ${traveler?.Country || ''}  ${traveler?.PostalCode || ''}` || 'N/A',                          
+      //         };
+
+      //         if (booking.AirSegmentList && booking.AirSegmentList.length > 0) {
+      //           for (const segment of booking.AirSegmentList) {
+      //               const segmentRow = {
+      //                 ...csvRow,
+      //                 AirSegment_ID: segment.segmentId,
+      //                 AirSegment_Carrier: segment.Carrier || 'N/A',
+      //                 AirSegment_FlightNumber: segment.FlightNumber || 'N/A',
+      //                 AirSegment_Origin: segment.Origin || 'N/A',
+      //                 AirSegment_Destination: segment.Destination || 'N/A',
+      //                 AirSegment_DepartureTime: segment.DepartureTime || 'N/A',   // keep as string
+      //                 AirSegment_ArrivalTime: segment.ArrivalTime || 'N/A',
+      //                 AirSegment_CabinClass: segment.CabinClass || 'N/A',
+      //                 AirSegment_ClassOfService: segment.ClassOfService || 'N/A',
+      //                 AirSegment_Equipment: segment.Equipment || 'N/A',
+      //                 AirSegment_Status: segment.Status || 'N/A',
+      //                 AirSegment_ETicketability: segment.ETicketability || 'N/A',
+      //                 AirSegment_AvailabilitySource: segment.AvailabilitySource || 'N/A',
+      //                 AirSegment_ChangeOfPlane: segment.ChangeOfPlane || 'N/A',
+      //                 AirSegment_Group: segment.Group || 'N/A',
+      //                 AirSegment_Key: segment.Key || 'N/A',
+      //                 AirSegment_OriginTerminal: segment.OriginTerminal || 'N/A',
+      //                 AirSegment_DestinationTerminal: segment.DestinationTerminal || 'N/A',
+      //                 AirSegment_TravelTime: segment.TravelTime || 'N/A',
+      //                 AirSegment_FlightTime: segment.FlightTime || 'N/A',
+      //                 AirSegment_ProviderCode: segment.ProviderCode || 'N/A',
+      //                 AirSegment_ProviderReservationInfoRef: segment.ProviderReservationInfoRef || 'N/A',
+      //                 AirSegment_ProviderSegmentOrder: segment.ProviderSegmentOrder || 'N/A',
+      //                 AirSegment_OptionalServicesIndicator: segment.OptionalServicesIndicator || 'N/A',
+      //                 AirSegment_GuaranteedPaymentCarrier: segment.GuaranteedPaymentCarrier || 'N/A',
+      //                 AirSegment_MarriageGroup: segment.MarriageGroup || 'N/A',
+      //                 AirSegment_LinkAvailability: segment.LinkAvailability || 'N/A',
+      //                 AirSegment_ElStat: segment.ElStat || 'N/A',
+      //                 AirSegment_FlightDetailsElStat: segment.FlightDetailsElStat || 'N/A',
+      //                 AirSegment_AutomatedCheckin: segment.AutomatedCheckin ? 'Yes' : 'No',
+      //                 AirSegment_SellMessage: JSON.stringify(segment.SellMessage || {}),
+      //                 AirSegment_AirConnection: JSON.stringify(segment.airConnection || {}),
+      //                 AirSegment_CreatedAt: new Date(segment.createdAt).toISOString(),
+      //                 AirSegment_UpdatedAt: new Date(segment.updatedAt).toISOString(),
+      //               };
+
+      //             if (booking.AirPricingInfo && booking.AirPricingInfo.length > 0) {
+      //               for (const pricing of booking.AirPricingInfo) {                          
+      //                 const mergedPricing = {
+      //                   AirPricingInfo_ID: pricing.airPricingInfoId,
+      //                   AirPricingInfoGroup: pricing.AirPricingInfoGroup || 'N/A',
+      //                   AirPricingInfo_AirPricingModifiers: JSON.stringify(pricing.AirPricingModifiers || {}),
+      //                   AirPricingInfo_ApproximateBasePrice: pricing.ApproximateBasePrice || 'N/A',
+      //                   AirPricingInfo_ApproximateTotalPrice: pricing.ApproximateTotalPrice || 'N/A',
+      //                   AirPricingInfo_BasePrice: pricing.BasePrice || 'N/A',
+      //                   AirPricingInfo_TotalPrice: pricing.TotalPrice || 'N/A',
+      //                   AirPricingInfo_SellPrice: pricing.SellPrice || 'N/A',
+      //                   AirPricingInfo_Taxes: pricing.Taxes || 'N/A',
+      //                   AirPricingInfo_Refundable: pricing.Refundable || 'N/A',
+      //                   AirPricingInfo_Exchangeable: pricing.Exchangeable || 'N/A',
+      //                   AirPricingInfo_ETicketability: pricing.ETicketability || 'N/A',
+      //                   AirPricingInfo_IncludesVAT: pricing.IncludesVAT || 'N/A',
+      //                   AirPricingInfo_ElStat: pricing.ElStat || 'N/A',
+      //                   AirPricingInfo_Key: pricing.Key || 'N/A',
+      //                   AirPricingInfo_LatestTicketingTime: pricing.LatestTicketingTime || 'N/A',
+      //                   AirPricingInfo_TrueLastDateToTicket: pricing.TrueLastDateToTicket || 'N/A',
+      //                   AirPricingInfo_PlatingCarrier: pricing.PlatingCarrier || 'N/A',
+      //                   AirPricingInfo_PricingMethod: pricing.PricingMethod || 'N/A',
+      //                   AirPricingInfo_PricingType: pricing.PricingType || 'N/A',
+      //                   AirPricingInfo_ProviderCode: pricing.ProviderCode || 'N/A',
+      //                   AirPricingInfo_ProviderReservationInfoRef: pricing.ProviderReservationInfoRef || 'N/A',
+
+      //                   // JSON / array fields
+      //                   AirPricingInfo_BookingTravelerRef: JSON.stringify(pricing.BookingTravelerRef || []),
+      //                   AirPricingInfo_CancelPenalty: JSON.stringify(pricing.CancelPenalty || []),
+      //                   AirPricingInfo_ChangePenalty: JSON.stringify(pricing.ChangePenalty || []),
+      //                   AirPricingInfo_FareCalc: JSON.stringify(pricing.FareCalc || {}),
+      //                   AirPricingInfo_FareCalculationInd: pricing.FareCalculationInd || 'N/A',
+      //                   AirPricingInfo_TicketingModifiersRef: JSON.stringify(pricing.TicketingModifiersRef || []),
+      //                   AirPricingInfo_BookingInfoIds: JSON.stringify(pricing.BookingInfoIds || []),
+      //                   AirPricingInfo_PassengerTypeIds: JSON.stringify(pricing.PassengerTypeIds || []),
+      //                   AirPricingInfo_FareInfoIds: JSON.stringify(pricing.FareInfoIds || []),
+      //                   AirPricingInfo_TaxInfoIds: JSON.stringify(pricing.TaxInfoIds || []),
+      //                 };   
+      //                 const pricingRow = {
+      //                   ...segmentRow,
+      //                   AirPricingInfo: JSON.stringify(mergedPricing) // store all in one column
+      //                 };
+      //                 csvData.push(pricingRow);
+      //               }
+      //             } else {
+      //               csvData.push(segmentRow);
+      //             }
+      //           }
+      //         } else {
+      //           csvData.push(csvRow);
+      //         }
+      //       }
+      //     } else {
+      //       csvData.push(bookingData);
+      //     }
+      //   }
+      // } else {
+      //   csvData.push(logData);
+      // }
+
+      if (flightBookingList && flightBookingList.length > 0) {
+        for (const booking of flightBookingList) {
+          const bookingData = {
+            ...logData,
+            Booking_ID: booking.flightBookingId,
+            Booking_LocatorCode: booking.LocatorCode,
+            Booking_TransactionId: booking.TransactionId || 'N/A',
+            Booking_Status: booking.Status || 'N/A',
+            Booking_Name: booking[userType === 'agent' ? 'agentName' : 'staffName'] || 'N/A',
+            Booking_ProviderReservationInfo: JSON.stringify(
+              parseIfString(booking.ProviderReservationInfo, 'ProviderReservationInfo', booking.flightBookingId)
+            ),
+            Booking_AgencyInfo: JSON.stringify(
+              parseIfString(booking.AgencyInfo, 'AgencyInfo', booking.flightBookingId)
+            ),
+            Booking_FormOfPayment: JSON.stringify(
+              parseIfString(booking.FormOfPayment, 'FormOfPayment', booking.flightBookingId)
+            ),
+          };
+
+          // process travelers (merge all travelers into JSON array)
+          let travelerData = {};
+          if (booking.FlightTravelersList && booking.FlightTravelersList.length > 0) {
+            travelerData = {
+              Traveler_ID: JSON.stringify(booking.FlightTravelersList.map(t => t.fightTravelersId)),
+              Traveler_Type: JSON.stringify(booking.FlightTravelersList.map(t => t.TravelerType || 'ADT')),
+              Traveler_Name: JSON.stringify(
+                booking.FlightTravelersList.map(
+                  t => `${t.Prefix || ''} ${t.FirstName || ''} ${t.LastName || ''}`.trim()
+                )
+              ),
+              Traveler_Email: JSON.stringify(
+                booking.FlightTravelersList.map(t =>
+                  t.EmailID?.[0]?.EmailID || (Array.isArray(t.EmailID) ? t.EmailID?.[0]?.EmailID : 'N/A')
+                )
+              ),
+              Traveler_Phone: JSON.stringify(
+                booking.FlightTravelersList.map(t =>
+                  t.PhoneNumber?.[0]?.Number || (Array.isArray(t.PhoneNumber) ? t.PhoneNumber?.[0]?.Number : 'N/A')
+                )
+              ),
+              Traveler_Address: JSON.stringify(
+                booking.FlightTravelersList.map(
+                  t =>
+                    `${t.AddressName || ''} ${t.Street || ''} ${t.City || ''} ${t?.State || ''} ${t?.Country || ''} ${
+                      t?.PostalCode || ''
+                    }`.trim()
+                )
+              ),
+            };
+          }
+
+          // process air segments (merge all into JSON arrays)
+          let segmentData = {};
+          if (booking.AirSegmentList && booking.AirSegmentList.length > 0) {
+            segmentData = {
+              AirSegment_ID: JSON.stringify(booking.AirSegmentList.map(s => s.segmentId)),
+              AirSegment_Carrier: JSON.stringify(booking.AirSegmentList.map(s => s.Carrier || 'N/A')),
+              AirSegment_FlightNumber: JSON.stringify(booking.AirSegmentList.map(s => s.FlightNumber || 'N/A')),
+              AirSegment_Origin: JSON.stringify(booking.AirSegmentList.map(s => s.Origin || 'N/A')),
+              AirSegment_Destination: JSON.stringify(booking.AirSegmentList.map(s => s.Destination || 'N/A')),
+              AirSegment_DepartureTime: JSON.stringify(booking.AirSegmentList.map(s => s.DepartureTime || 'N/A')),
+              AirSegment_ArrivalTime: JSON.stringify(booking.AirSegmentList.map(s => s.ArrivalTime || 'N/A')),
+              AirSegment_CabinClass: JSON.stringify(booking.AirSegmentList.map(s => s.CabinClass || 'N/A')),
+              AirSegment_ClassOfService: JSON.stringify(booking.AirSegmentList.map(s => s.ClassOfService || 'N/A')),
+              AirSegment_Equipment: JSON.stringify(booking.AirSegmentList.map(s => s.Equipment || 'N/A')),
+              AirSegment_Status: JSON.stringify(booking.AirSegmentList.map(s => s.Status || 'N/A')),
+              AirSegment_ETicketability: JSON.stringify(booking.AirSegmentList.map(s => s.ETicketability || 'N/A')),
+              AirSegment_AvailabilitySource: JSON.stringify(booking.AirSegmentList.map(s => s.AvailabilitySource || 'N/A')),
+              AirSegment_ChangeOfPlane: JSON.stringify(booking.AirSegmentList.map(s => s.ChangeOfPlane || 'N/A')),
+              AirSegment_Group: JSON.stringify(booking.AirSegmentList.map(s => s.Group || 'N/A')),
+              AirSegment_Key: JSON.stringify(booking.AirSegmentList.map(s => s.Key || 'N/A')),
+              AirSegment_OriginTerminal: JSON.stringify(booking.AirSegmentList.map(s => s.OriginTerminal || 'N/A')),
+              AirSegment_DestinationTerminal: JSON.stringify(booking.AirSegmentList.map(s => s.DestinationTerminal || 'N/A')),
+              AirSegment_TravelTime: JSON.stringify(booking.AirSegmentList.map(s => s.TravelTime || 'N/A')),
+              AirSegment_FlightTime: JSON.stringify(booking.AirSegmentList.map(s => s.FlightTime || 'N/A')),
+              AirSegment_ProviderCode: JSON.stringify(booking.AirSegmentList.map(s => s.ProviderCode || 'N/A')),
+              AirSegment_ProviderReservationInfoRef: JSON.stringify(
+                booking.AirSegmentList.map(s => s.ProviderReservationInfoRef || 'N/A')
+              ),
+              AirSegment_ProviderSegmentOrder: JSON.stringify(booking.AirSegmentList.map(s => s.ProviderSegmentOrder || 'N/A')),
+              AirSegment_OptionalServicesIndicator: JSON.stringify(
+                booking.AirSegmentList.map(s => s.OptionalServicesIndicator || 'N/A')
+              ),
+              AirSegment_GuaranteedPaymentCarrier: JSON.stringify(
+                booking.AirSegmentList.map(s => s.GuaranteedPaymentCarrier || 'N/A')
+              ),
+              AirSegment_MarriageGroup: JSON.stringify(booking.AirSegmentList.map(s => s.MarriageGroup || 'N/A')),
+              AirSegment_LinkAvailability: JSON.stringify(booking.AirSegmentList.map(s => s.LinkAvailability || 'N/A')),
+              AirSegment_ElStat: JSON.stringify(booking.AirSegmentList.map(s => s.ElStat || 'N/A')),
+              AirSegment_FlightDetailsElStat: JSON.stringify(booking.AirSegmentList.map(s => s.FlightDetailsElStat || 'N/A')),
+              AirSegment_AutomatedCheckin: JSON.stringify(booking.AirSegmentList.map(s => (s.AutomatedCheckin ? 'Yes' : 'No'))),
+              AirSegment_SellMessage: JSON.stringify(booking.AirSegmentList.map(s => s.SellMessage || {})),
+              AirSegment_AirConnection: JSON.stringify(booking.AirSegmentList.map(s => s.airConnection || {})),
+              AirSegment_CreatedAt: JSON.stringify(booking.AirSegmentList.map(s => new Date(s.createdAt).toISOString())),
+              AirSegment_UpdatedAt: JSON.stringify(booking.AirSegmentList.map(s => new Date(s.updatedAt).toISOString())),
+            };
+          }
+
+          // process pricing info (merge all into JSON arrays)
+          let pricingData = {};
+          if (booking.AirPricingInfo && booking.AirPricingInfo.length > 0) {
+            pricingData = {
+              AirPricingInfo_ID: JSON.stringify(booking.AirPricingInfo.map(p => p.airPricingInfoId || 'N/A')),
+              AirPricingInfoGroup: JSON.stringify(booking.AirPricingInfo.map(p => p.AirPricingInfoGroup || 'N/A')),
+              AirPricingInfo_AirPricingModifiers: JSON.stringify(booking.AirPricingInfo.map(p => p.AirPricingModifiers || {})),
+              AirPricingInfo_ApproximateBasePrice: JSON.stringify(booking.AirPricingInfo.map(p => p.ApproximateBasePrice || 'N/A')),
+              AirPricingInfo_ApproximateTotalPrice: JSON.stringify(booking.AirPricingInfo.map(p => p.ApproximateTotalPrice || 'N/A')),
+              AirPricingInfo_BasePrice: JSON.stringify(booking.AirPricingInfo.map(p => p.BasePrice || 'N/A')),
+              AirPricingInfo_TotalPrice: JSON.stringify(booking.AirPricingInfo.map(p => p.TotalPrice || 'N/A')),
+              AirPricingInfo_SellPrice: JSON.stringify(booking.AirPricingInfo.map(p => p.SellPrice || 'N/A')),
+              AirPricingInfo_Taxes: JSON.stringify(booking.AirPricingInfo.map(p => p.Taxes || 'N/A')),
+              AirPricingInfo_Refundable: JSON.stringify(booking.AirPricingInfo.map(p => p.Refundable || 'N/A')),
+              AirPricingInfo_Exchangeable: JSON.stringify(booking.AirPricingInfo.map(p => p.Exchangeable || 'N/A')),
+              AirPricingInfo_ETicketability: JSON.stringify(booking.AirPricingInfo.map(p => p.ETicketability || 'N/A')),
+              AirPricingInfo_IncludesVAT: JSON.stringify(booking.AirPricingInfo.map(p => p.IncludesVAT || 'N/A')),
+              AirPricingInfo_ElStat: JSON.stringify(booking.AirPricingInfo.map(p => p.ElStat || 'N/A')),
+              AirPricingInfo_Key: JSON.stringify(booking.AirPricingInfo.map(p => p.Key || 'N/A')),
+              AirPricingInfo_LatestTicketingTime: JSON.stringify(booking.AirPricingInfo.map(p => p.LatestTicketingTime || 'N/A')),
+              AirPricingInfo_TrueLastDateToTicket: JSON.stringify(booking.AirPricingInfo.map(p => p.TrueLastDateToTicket || 'N/A')),
+              AirPricingInfo_PlatingCarrier: JSON.stringify(booking.AirPricingInfo.map(p => p.PlatingCarrier || 'N/A')),
+              AirPricingInfo_PricingMethod: JSON.stringify(booking.AirPricingInfo.map(p => p.PricingMethod || 'N/A')),
+              AirPricingInfo_PricingType: JSON.stringify(booking.AirPricingInfo.map(p => p.PricingType || 'N/A')),
+              AirPricingInfo_ProviderCode: JSON.stringify(booking.AirPricingInfo.map(p => p.ProviderCode || 'N/A')),
+              AirPricingInfo_ProviderReservationInfoRef: JSON.stringify(booking.AirPricingInfo.map(p => p.ProviderReservationInfoRef || 'N/A')),
+              AirPricingInfo_BookingTravelerRef: JSON.stringify(booking.AirPricingInfo.map(p => p.BookingTravelerRef || [])),
+              AirPricingInfo_CancelPenalty: JSON.stringify(booking.AirPricingInfo.map(p => p.CancelPenalty || [])),
+              AirPricingInfo_ChangePenalty: JSON.stringify(booking.AirPricingInfo.map(p => p.ChangePenalty || [])),
+              AirPricingInfo_FareCalc: JSON.stringify(booking.AirPricingInfo.map(p => p.FareCalc || {})),
+              AirPricingInfo_FareCalculationInd: JSON.stringify(booking.AirPricingInfo.map(p => p.FareCalculationInd || 'N/A')),
+              AirPricingInfo_TicketingModifiersRef: JSON.stringify(booking.AirPricingInfo.map(p => p.TicketingModifiersRef || [])),
+              AirPricingInfo_BookingInfoIds: JSON.stringify(booking.AirPricingInfo.map(p => p.BookingInfoIds || [])),
+              AirPricingInfo_PassengerTypeIds: JSON.stringify(booking.AirPricingInfo.map(p => p.PassengerTypeIds || [])),
+              AirPricingInfo_FareInfoIds: JSON.stringify(booking.AirPricingInfo.map(p => p.FareInfoIds || [])),
+              AirPricingInfo_TaxInfoIds: JSON.stringify(booking.AirPricingInfo.map(p => p.TaxInfoIds || [])),
+            };
+          }
+
+          // finally push the merged single row
+          csvData.push({
+            ...bookingData,
+            ...travelerData,
+            ...segmentData,
+            ...pricingData,
+          });
         }
       } else {
         csvData.push(logData);
       }
     }
 
+    console.log(csvData)
+
     const fields = [
+      // Request-level fields
       'SearchRequestID',
       `${userType.charAt(0).toUpperCase() + userType.slice(1)}ID`,
       `${userType.charAt(0).toUpperCase() + userType.slice(1)}UniqueKey`,
       `${userType.charAt(0).toUpperCase() + userType.slice(1)}Name`,
-      'TripType', 'Origin', 'Destination', 'OriginCode', 'DestinationCode',
+      'TripType', 'Origin', 'Destination',
       'DepartureDate', 'ReturnDate', 'Adults', 'Children', 'Infants',
-      'DirectOnly', 'Connecting', 'BookingClass', 'MultiCity', 'IsInternationalTrip',
-      'SearchRequestCreatedAt', 'SearchRequestUpdatedAt',
-      'Booking_ID', 'Booking_LocatorCode', 'Booking_TraceId', 'Booking_TransactionId',
-      'Booking_ResponseTime', 'Booking_Status', 'Booking_Name', 'Booking_CreatedAt',
-      'Booking_UpdatedAt', 'Booking_ProviderReservationInfo', 'Booking_AgencyInfo',
-      'Booking_FormOfPayment',
-      'Traveler_ID', 'Traveler_Type', 'Traveler_Name', 'Traveler_Email', 'Traveler_Phone',
-      'Traveler_Address', 'Traveler_SSR', 'Traveler_CreatedAt', 'Traveler_UpdatedAt',
-      'AirSegment_ID', 'AirSegment_Carrier', 'AirSegment_FlightNumber', 'AirSegment_Origin',
-      'AirSegment_Destination', 'AirSegment_DepartureTime', 'AirSegment_ArrivalTime',
-      'AirSegment_CabinClass', 'AirSegment_Equipment', 'AirSegment_Status',
-      'AirSegment_FlightDetails', 'AirSegment_CreatedAt', 'AirSegment_UpdatedAt',
-      'AirPricingInfo_ID', 'AirPricingInfo_TotalPrice', 'AirPricingInfo_BasePrice',
-      'AirPricingInfo_Taxes', 'AirPricingInfo_Refundable', 'AirPricingInfo_LatestTicketingTime',
-      'AirPricingInfo_FareInfo', 'AirPricingInfo_TaxInfo', 'AirPricingInfo_CreatedAt',
-      'AirPricingInfo_UpdatedAt'
+      'BookingClass', 'MultiCity', 'IsInternationalTrip', 'GDSPNR', 'AirlinePNR',
+
+      // Booking-level fields
+      'Booking_ID', 'Booking_LocatorCode', 'Booking_TransactionId',
+      'Booking_Status', 'Booking_Name', 'Booking_ProviderReservationInfo', 
+      'Booking_AgencyInfo', 'Booking_FormOfPayment',
+
+      // Traveler-level fields
+      'Traveler_ID', 'Traveler_Type', 'Traveler_Name', 'Traveler_Email', 
+      'Traveler_Phone', 'Traveler_Address',
+
+      // AirSegment-level fields (expanded to match model)
+      'AirSegment_ID',
+      'AirSegment_Carrier',
+      'AirSegment_FlightNumber',
+      'AirSegment_Origin',
+      'AirSegment_Destination',
+      'AirSegment_DepartureTime',
+      'AirSegment_ArrivalTime',
+      'AirSegment_CabinClass',
+      'AirSegment_ClassOfService',
+      'AirSegment_Equipment',
+      'AirSegment_Status',
+      'AirSegment_ETicketability',
+      'AirSegment_AvailabilitySource',
+      'AirSegment_ChangeOfPlane',
+      'AirSegment_Group',
+      'AirSegment_Key',
+      'AirSegment_OriginTerminal',
+      'AirSegment_DestinationTerminal',
+      'AirSegment_TravelTime',
+      'AirSegment_FlightTime',
+      'AirSegment_ProviderCode',
+      'AirSegment_ProviderReservationInfoRef',
+      'AirSegment_ProviderSegmentOrder',
+      'AirSegment_OptionalServicesIndicator',
+      'AirSegment_GuaranteedPaymentCarrier',
+      'AirSegment_MarriageGroup',
+      'AirSegment_LinkAvailability',
+      'AirSegment_ElStat',
+      'AirSegment_FlightDetailsElStat',
+      'AirSegment_AutomatedCheckin',
+      'AirSegment_SellMessage',
+      'AirSegment_AirConnection',
+
+      // AirPricingInfo-level fields (expanded to match model)
+      'AirPricingInfo_ID',
+      'AirPricingInfoGroup',
+      'AirPricingInfo_AirPricingModifiers',
+      'AirPricingInfo_ApproximateBasePrice',
+      'AirPricingInfo_ApproximateTotalPrice',
+      'AirPricingInfo_BasePrice',
+      'AirPricingInfo_TotalPrice',
+      'AirPricingInfo_SellPrice',
+      'AirPricingInfo_Taxes',
+      'AirPricingInfo_Refundable',
+      'AirPricingInfo_Exchangeable',
+      'AirPricingInfo_ETicketability',
+      'AirPricingInfo_IncludesVAT',
+      'AirPricingInfo_ElStat',
+      'AirPricingInfo_Key',
+      'AirPricingInfo_LatestTicketingTime',
+      'AirPricingInfo_TrueLastDateToTicket',
+      'AirPricingInfo_PlatingCarrier',
+      'AirPricingInfo_PricingMethod',
+      'AirPricingInfo_PricingType',
+      'AirPricingInfo_ProviderCode',
+      'AirPricingInfo_ProviderReservationInfoRef',
+      'AirPricingInfo_BookingTravelerRef',
+      'AirPricingInfo_CancelPenalty',
+      'AirPricingInfo_ChangePenalty',
+      'AirPricingInfo_FareCalc',
+      'AirPricingInfo_FareCalculationInd',
+      'AirPricingInfo_TicketingModifiersRef',
+      'AirPricingInfo_BookingInfoIds',
+      'AirPricingInfo_PassengerTypeIds',
+      'AirPricingInfo_FareInfoIds',
+      'AirPricingInfo_TaxInfoIds',
     ];
 
     const csvParser = new Parser({ fields });
@@ -1409,9 +1833,15 @@ const downloadCsv = async (req, res) => {
       return res.status(400).json({ error: 'User ID, valid user type (agent or cooperate), and searchRequestIds are required' });
     }
 
-    const userModel = userType === 'agent' ? Agents : B2BCooperate;
-    const user = await userModel.findOne({ where: { id: userId } });
+    const userModel = userType === 'agent' ? Agents : Staff;
+    let user;
+    if(userType === 'agent'){
+     user = await userModel.findOne({ where: { agentId: userId } });
+    }else{
+     user = await userModel.findOne({ where: { staffId: userId } });
+    }
     if (!user) {
+      console.error(`${userType} not found`, { userId });
       return res.status(404).json({ error: `${userType.charAt(0).toUpperCase() + userType.slice(1)} not found` });
     }
 
@@ -1431,13 +1861,19 @@ const sendCsvEmail = async (req, res) => {
     const { userId, userType } = req.params;
     const { searchRequestIds, email } = req.body;
 
-    if (!userId || !userType || !['agent', 'cooperate'].includes(userType) || !searchRequestIds || !Array.isArray(searchRequestIds) || searchRequestIds.length === 0 || !email) {
+    if (!userId || !userType || !['agent', 'staff'].includes(userType) || !searchRequestIds || !Array.isArray(searchRequestIds) || searchRequestIds.length === 0 || !email) {
       return res.status(400).json({ error: 'User ID, valid user type (agent or cooperate), searchRequestIds, and email are required' });
     }
 
-    const userModel = userType === 'agent' ? Agents : B2BCooperate;
-    const user = await userModel.findOne({ where: { id: userId } });
+    const userModel = userType === 'agent' ? Agents : Staff;
+    let user;
+    if(userType === 'agent'){
+     user = await userModel.findOne({ where: { agentId: userId } });
+    }else{
+     user = await userModel.findOne({ where: { staffId: userId } });
+    }
     if (!user) {
+      console.error(`${userType} not found`, { userId });
       return res.status(404).json({ error: `${userType.charAt(0).toUpperCase() + userType.slice(1)} not found` });
     }
 
@@ -1474,270 +1910,111 @@ const sendCsvEmail = async (req, res) => {
   }
 };
 
-module.exports = { getUserBookings, getUserBookingBySearchId, getUserImportBookings, getProjectsBookings, downloadCsv, sendCsvEmail };
+// --------------------------
+// New: sendFlightInvoicePDF
+// --------------------------
+const sendFlightInvoicePDF = async (req, res) => {
+  try {
+    const { userId, userType } = req.params;
+
+    console.log(req.params);
+    console.log(userId);
+    console.log(userType);
+
+    if (!userId || !userType || !['agent', 'staff'].includes(userType)) {
+      return res.status(400).json({ error: 'User ID, valid user type (agent or staff) are required' });
+    }
+
+    const email = "gayatri251101@gmail.com";
+        console.log(email)
+    const userModel = userType === 'agent' ? Agents : Staff;
+    let user;
+    if(userType === 'agent'){
+      user = await userModel.findOne({ where: { agentId: userId } });
+    } else {
+      user = await userModel.findOne({ where: { staffId: userId } });
+    }
+    // console.log("userType ", user);
+
+    if (!user) {
+      return res.status(404).json({ error: `${userType.charAt(0).toUpperCase() + userType.slice(1)} not found` });
+    }
+
+    // PDF file is sent from frontend as multipart/form-data
+    // if (!req.files || !req.files.pdf) {
+    //   return res.status(400).json({ error: 'PDF file is required' });
+    // }
+
+    // const pdfFile = req.files.pdf; // Using express-fileupload
+    // const pdfBuffer = pdfFile.data;
+
+    // const transporter = nodemailer.createTransport({
+    //   service: 'gmail',
+    //   auth: {
+    //     user: process.env.EMAIL_USER,
+    //     pass: process.env.EMAIL_PASS,
+    //   },
+    // });
+
+    // const mailOptions = {
+    //   from: process.env.EMAIL_USER,
+    //   to: email,
+    //   subject: `Flight Invoice PDF for ${userType.charAt(0).toUpperCase() + userType.slice(1)} ${userId}`,
+    //   text: 'Attached is your flight invoice PDF.',
+    //   attachments: [
+    //     {
+    //       filename: pdfFile.name,
+    //       content: pdfBuffer,
+    //       contentType: 'application/pdf',
+    //     },
+    //   ],
+    // };
+
+    // await transporter.sendMail(mailOptions);
+
+     const pdfPath = req.file.path;
+
+      // Setup transporter
+      const transporter = nodemailer.createTransport({
+        service: "gmail",
+        auth: {
+          user: process.env.EMAIL_USER,
+          pass: process.env.EMAIL_PASS,
+        },
+      });
+
+    // Send email with attachment
+    const mailOptions = {
+      from: process.env.EMAIL_USER,
+      to: email,
+      subject: `Flight Invoice for ${userType} ${userId}`,
+      text: "Attached is your flight invoice PDF.",
+      attachments: [
+        {
+          filename: req.file.originalname,
+          path: pdfPath,
+          contentType: "application/pdf",
+        },
+      ],
+    };
+
+    await transporter.sendMail(mailOptions);
+    
+    res.status(200).json({ message: `Flight invoice PDF sent successfully to ${email}` });
+  } catch (error) {
+    console.error('Error sending Flight Invoice PDF:', error);
+    res.status(500).json({ error: 'Failed to send Flight Invoice PDF', details: error.message });
+  }
+};
+
+module.exports = {
+  getUserBookings,
+  getUserBookingBySearchId,
+  getUserImportBookings,
+  getProjectsBookings,
+  downloadCsv,
+  sendCsvEmail,
+  sendFlightInvoicePDF, // <-- Export this
+};
 
 
-
-// const { BookingTraveler, AirSegment, AirPricingInfo } = require('../../models/PNRs');
-// const SearchRequest = require('../../models/SearchRequest');
-// const { PNR } = require('../../models/PNR');
-// const { Agents } = require('../../models/Agents');
-// const SectorDetails = require('../../models/sectorDetails');
-
-// // const getAgentBookings = async (req, res) => {
-// //   try {
-// //     const { agentId } = req.params;
-
-// //     // Input validation
-// //     if (!agentId) {
-// //       console.error('Agent ID missing in request', { agentId });
-// //       return res.status(400).json({ error: 'Agent ID is required' });
-// //     }
-
-// //     // Verify agent exists
-// //     const agent = await Agents.findOne({ where: { agentId: agentId } });
-// //     if (!agent) {
-// //       console.error('Agent not found', { agentId });
-// //       return res.status(404).json({ error: 'Agent not found' });
-// //     }
-
-// //     // Verify models are defined
-// //     if (!SearchRequest || !PNR || !BookingTraveler || !AirSegment || !AirPricingInfo) {
-// //       console.error('One or more models are undefined', { models: { SearchRequest, PNR, BookingTraveler, AirSegment, AirPricingInfo } });
-// //       throw new Error('Required model(s) not defined');
-// //     }
-
-// //     // Fetch all RequestLogs for the agent with related PNR and other associated data
-// //     const requestLogs = await SearchRequest.findAll({
-// //       where: { agentId },
-// //       include: [
-// //         {
-// //           model: PNR,
-// //           required: false, // Left join to include RequestLogs even if no PNR is linked
-// //           attributes: [
-// //             'id', 'TraceId', 'TransactionId', 'ResponseTime', 'ResponseMessage',
-// //             'Version', 'Status', 'ActionStatus', 'ProviderReservationInfo',
-// //             'GeneralRemark', 'AgencyInfo', 'AgencyContactInfo', 'FormOfPayment',
-// //             'LocatorCode', 'createdAt', 'updatedAt', 'agentId', 'agentUniqueKey', 'agentName'
-// //           ],
-// //           include: [
-// //             {
-// //               model: BookingTraveler,
-// //               required: false, // Ensure no data loss if no travelers
-// //               attributes: [
-// //                 'id', 'Key', 'TravelerType', 'BookingTravelerName', 'PhoneNumber', 'Email', 'SSR', 'Address',
-// //                 'createdAt', 'updatedAt', 'agentId', 'agentUniqueKey'
-// //               ],
-// //             },
-// //             {
-// //               model: AirSegment,
-// //               required: false, // Ensure no data loss if no segments
-// //               attributes: [
-// //                 'id', 'Key', 'Group', 'Carrier', 'CabinClass', 'FlightNumber', 'ProviderCode',
-// //                 'Origin', 'Destination', 'DepartureTime', 'ArrivalTime', 'TravelTime',
-// //                 'Distance', 'ClassOfService', 'ETicketability', 'Equipment', 'Status',
-// //                 'ChangeOfPlane', 'GuaranteedPaymentCarrier', 'ProviderReservationInfoRef',
-// //                 'TravelOrder', 'ProviderSegmentOrder', 'OptionalServicesIndicator',
-// //                 'AvailabilitySource', 'LinkAvailability', 'FlightDetails', 'SellMessage',
-// //                 'createdAt', 'updatedAt', 'agentId', 'agentUniqueKey'
-// //               ],
-// //             },
-// //             {
-// //               model: AirPricingInfo,
-// //               required: false, // Ensure no data loss if no pricing info
-// //               attributes: [
-// //                 'id', 'Key', 'TotalPrice', 'BasePrice', 'ApproximateTotalPrice',
-// //                 'ApproximateBasePrice', 'Taxes', 'LatestTicketingTime', 'TrueLastDateToTicket',
-// //                 'PricingMethod', 'Refundable', 'Exchangeable', 'IncludesVAT', 'ETicketability',
-// //                 'PlatingCarrier', 'ProviderCode', 'ProviderReservationInfoRef', 'AirPricingInfoGroup',
-// //                 'PricingType', 'FareCalculationInd', 'FareInfo', 'BookingInfo', 'TaxInfo',
-// //                 'FareCalc', 'PassengerType', 'BookingTravelerRef', 'ChangePenalty', 'CancelPenalty',
-// //                 'AirPricingModifiers', 'TicketingModifiersRef', 'createdAt', 'updatedAt',
-// //                 'agentId', 'agentUniqueKey'
-// //               ],
-// //             },
-// //           ],
-// //         },
-// //       ],
-// //       attributes: [
-// //         'id', 'agentId', 'agentUniqueKey', 'orgName', 'origin', 'destination',
-// //         'originAirport', 'destinationAirport', 'departureDate', 'returnDate', 'adults',
-// //         'children', 'infants', 'bookingClass',
-// //         'multiCity', 'tripType', 'isInternationalTrip', 'createdAt', 'updatedAt'
-// //       ],
-// //     });
-
-// //     if (!requestLogs.length) {
-// //       console.error('No request logs found for agent', { agentId });
-// //       return res.status(200).json({ message: 'No request logs found for this agent', requestLogs: [] });
-// //     }
-
-// //     // Transform response to parse JSON string fields
-// //     const transformedRequestLogs = requestLogs.map(requestLog => {
-// //       const parseIfString = (value, fieldName, recordId) => {
-// //         if (typeof value === 'string') {
-// //           try {
-// //             return JSON.parse(value);
-// //           } catch (e) {
-// //             console.error(`Failed to parse JSON for field ${fieldName} in RequestLog ${recordId}`, { error: e.message });
-// //             return value || (Array.isArray(value) ? [] : {});
-// //           }
-// //         }
-// //         return value || (Array.isArray(value) ? [] : {});
-// //       };
-
-// //       return {
-// //         ...requestLog.dataValues,
-// //         multiCity: parseIfString(requestLog.multiCity, 'multiCity', requestLog.id),
-// //         PNR: requestLog.PNR && requestLog.PNR.length > 0 ? requestLog.PNR.map(pnr => ({
-// //           ...pnr.dataValues,
-// //           ResponseMessage: parseIfString(pnr.ResponseMessage, 'ResponseMessage', pnr.id),
-// //           ActionStatus: parseIfString(pnr.ActionStatus, 'ActionStatus', pnr.id),
-// //           ProviderReservationInfo: parseIfString(pnr.ProviderReservationInfo, 'ProviderReservationInfo', pnr.id),
-// //           GeneralRemark: parseIfString(pnr.GeneralRemark, 'GeneralRemark', pnr.id),
-// //           AgencyInfo: parseIfString(pnr.AgencyInfo, 'AgencyInfo', pnr.id),
-// //           AgencyContactInfo: parseIfString(pnr.AgencyContactInfo, 'AgencyContactInfo', pnr.id),
-// //           FormOfPayment: parseIfString(pnr.FormOfPayment, 'FormOfPayment', pnr.id),
-// //           BookingTravelers: pnr.BookingTravelers.map(traveler => ({
-// //             ...traveler.dataValues,
-// //             BookingTravelerName: parseIfString(traveler.BookingTravelerName, 'BookingTravelerName', traveler.id),
-// //             PhoneNumber: parseIfString(traveler.PhoneNumber, 'PhoneNumber', traveler.id),
-// //             Email: parseIfString(traveler.Email, 'Email', traveler.id),
-// //             SSR: parseIfString(traveler.SSR, 'SSR', traveler.id),
-// //             Address: parseIfString(traveler.Address, 'Address', traveler.id),
-// //           })),
-// //           AirSegments: pnr.AirSegments.map(segment => ({
-// //             ...segment.dataValues,
-// //             FlightDetails: parseIfString(segment.FlightDetails, 'FlightDetails', segment.id),
-// //             SellMessage: parseIfString(segment.SellMessage, 'SellMessage', segment.id),
-// //           })),
-// //           AirPricingInfos: pnr.AirPricingInfos.map(pricing => ({
-// //             ...pricing.dataValues,
-// //             FareInfo: parseIfString(pricing.FareInfo, 'FareInfo', pricing.id),
-// //             BookingInfo: parseIfString(pricing.BookingInfo, 'BookingInfo', pricing.id),
-// //             TaxInfo: parseIfString(pricing.TaxInfo, 'TaxInfo', pricing.id),
-// //             FareCalc: parseIfString(pricing.FareCalc, 'FareCalc', pricing.id),
-// //             PassengerType: parseIfString(pricing.PassengerType, 'PassengerType', pricing.id),
-// //             BookingTravelerRef: parseIfString(pricing.BookingTravelerRef, 'BookingTravelerRef', pricing.id),
-// //             ChangePenalty: parseIfString(pricing.ChangePenalty, 'ChangePenalty', pricing.id),
-// //             CancelPenalty: parseIfString(pricing.CancelPenalty, 'CancelPenalty', pricing.id),
-// //             AirPricingModifiers: parseIfString(pricing.AirPricingModifiers, 'AirPricingModifiers', pricing.id),
-// //           })),
-// //         })) : [],
-// //       };
-// //     });
-
-// //     return res.status(200).json({ requestLogs: transformedRequestLogs });
-// //   } catch (error) {
-// //     console.error('Error fetching request logs:', { error: error.message, stack: error.stack, agentId: req.params.agentId });
-// //     return res.status(500).json({ error: 'Failed to fetch request logs', details: error.message });
-// //   }
-// // };
-
-// const getAgentBookings = async (req, res) => {
-//   try {
-//     const { agentId } = req.params;
-
-//     // Input validation
-//     if (!agentId) {
-//       console.error('Agent ID missing in request', { agentId });
-//       return res.status(400).json({ error: 'Agent ID is required' });
-//     }
-
-//     // Verify agent exists
-//     const agent = await Agents.findOne({ where: { agentId: agentId } });
-//     if (!agent) {
-//       console.error('Agent not found', { agentId });
-//       return res.status(404).json({ error: 'Agent not found' });
-//     }
-
-//     // Fetch all RequestLogs for the agent with related flight booking and other associated data
-//     const searchRequestLogs = await SearchRequest.findAll({
-//       where: { agentId },    
-//     });
-
-//     console.log(searchRequestLogs)
-
-//     if (!searchRequestLogs.length) {
-//       console.error('No request logs found for agent', { agentId });
-//       return res.status(200).json({ message: 'No request logs found for this agent', searchRequestLogs: [] });
-//     }
-
-//      // ✅ Corrected Code
-//      const sectorDetails =  await Promise.all(
-//         searchRequestLogs.map(async (searchRequest) => {
-//           const sectorDetailsIds = searchRequest?.sectorDetailsIds || [];
-//           // Fetch all related SectorDetails for this searchRequest
-//           return Promise.all(
-//             sectorDetailsIds.map((id) => SectorDetails.findByPk(id))
-//           );
-//         })
-//       );
-
-//       console.log(sectorDetails)
-
-//     // Transform response to parse JSON string fields
-//     const transformedRequestLogs = searchRequestLogs.map(requestLog => {
-//       const parseIfString = (value, fieldName, recordId) => {
-//         if (typeof value === 'string') {
-//           try {
-//             return JSON.parse(value);
-//           } catch (e) {
-//             console.error(`Failed to parse JSON for field ${fieldName} in RequestLog ${recordId}`, { error: e.message });
-//             return value || (Array.isArray(value) ? [] : {});
-//           }
-//         }
-//         return value || (Array.isArray(value) ? [] : {});
-//       };
-
-//       return {
-//         ...requestLog.dataValues,
-//         multiCity: parseIfString(requestLog.multiCity, 'multiCity', requestLog.id),
-//         PNR: requestLog.PNR && requestLog.PNR.length > 0 ? requestLog.PNR.map(pnr => ({
-//           ...pnr.dataValues,
-//           ResponseMessage: parseIfString(pnr.ResponseMessage, 'ResponseMessage', pnr.id),
-//           ActionStatus: parseIfString(pnr.ActionStatus, 'ActionStatus', pnr.id),
-//           ProviderReservationInfo: parseIfString(pnr.ProviderReservationInfo, 'ProviderReservationInfo', pnr.id),
-//           GeneralRemark: parseIfString(pnr.GeneralRemark, 'GeneralRemark', pnr.id),
-//           AgencyInfo: parseIfString(pnr.AgencyInfo, 'AgencyInfo', pnr.id),
-//           AgencyContactInfo: parseIfString(pnr.AgencyContactInfo, 'AgencyContactInfo', pnr.id),
-//           FormOfPayment: parseIfString(pnr.FormOfPayment, 'FormOfPayment', pnr.id),
-//           BookingTravelers: pnr.BookingTravelers.map(traveler => ({
-//             ...traveler.dataValues,
-//             BookingTravelerName: parseIfString(traveler.BookingTravelerName, 'BookingTravelerName', traveler.id),
-//             PhoneNumber: parseIfString(traveler.PhoneNumber, 'PhoneNumber', traveler.id),
-//             Email: parseIfString(traveler.Email, 'Email', traveler.id),
-//             SSR: parseIfString(traveler.SSR, 'SSR', traveler.id),
-//             Address: parseIfString(traveler.Address, 'Address', traveler.id),
-//           })),
-//           AirSegments: pnr.AirSegments.map(segment => ({
-//             ...segment.dataValues,
-//             FlightDetails: parseIfString(segment.FlightDetails, 'FlightDetails', segment.id),
-//             SellMessage: parseIfString(segment.SellMessage, 'SellMessage', segment.id),
-//           })),
-//           AirPricingInfos: pnr.AirPricingInfos.map(pricing => ({
-//             ...pricing.dataValues,
-//             FareInfo: parseIfString(pricing.FareInfo, 'FareInfo', pricing.id),
-//             BookingInfo: parseIfString(pricing.BookingInfo, 'BookingInfo', pricing.id),
-//             TaxInfo: parseIfString(pricing.TaxInfo, 'TaxInfo', pricing.id),
-//             FareCalc: parseIfString(pricing.FareCalc, 'FareCalc', pricing.id),
-//             PassengerType: parseIfString(pricing.PassengerType, 'PassengerType', pricing.id),
-//             BookingTravelerRef: parseIfString(pricing.BookingTravelerRef, 'BookingTravelerRef', pricing.id),
-//             ChangePenalty: parseIfString(pricing.ChangePenalty, 'ChangePenalty', pricing.id),
-//             CancelPenalty: parseIfString(pricing.CancelPenalty, 'CancelPenalty', pricing.id),
-//             AirPricingModifiers: parseIfString(pricing.AirPricingModifiers, 'AirPricingModifiers', pricing.id),
-//           })),
-//         })) : [],
-//       };
-//     });
-
-//     return res.status(200).json({ searchRequestLogs: searchRequestLogs,
-//       sectorDetails: sectorDetails
-//      });
-//   } catch (error) {
-//     console.error('Error fetching request logs:', { error: error.message, stack: error.stack, agentId: req.params.agentId });
-//     return res.status(500).json({ error: 'Failed to fetch request logs', details: error.message });
-//   }
-// };
-
-// module.exports = { getAgentBookings };
