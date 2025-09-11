@@ -12,7 +12,7 @@
 
 const express = require('express');
 const router = express.Router();
-const { downloadCsv, sendCsvEmail, getUserBookings, getUserImportBookings, getProjectsBookings, getUserBookingBySearchId, sendFlightInvoicePDF} = require('../controllers/FlightBookingController');
+const { downloadCsv, sendCsvEmail, getUserBookings, getUserImportBookings, getProjectsBookings, getUserBookingBySearchId, sendFlightInvoicePDF, sendFlightInvoicePDFToClient} = require('../controllers/FlightBookingController');
 const { getProjects } = require('../../controllers/CooperateController');
 
 const multer = require("multer");
@@ -40,6 +40,7 @@ router.get('/importbookings/:userType/:userId', getUserImportBookings);
 router.post('/bookings/:userType/:userId/download-csv', downloadCsv);
 router.post('/bookings/:userType/:userId/send-csv-email', sendCsvEmail);
 router.post('/bookings/:userType/:userId/sendFlightInvoice',  upload.single("pdf"), sendFlightInvoicePDF); // <-- Updated
+router.post('/bookings/:userType/:userId/:email/sendFlightInvoiceToClient',  upload.single("pdf"), sendFlightInvoicePDFToClient); // <-- Updated
 
 module.exports = router;
 

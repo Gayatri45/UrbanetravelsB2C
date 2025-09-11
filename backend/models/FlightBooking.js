@@ -119,6 +119,10 @@ const FlightBooking = agentsequelize.define('FlightBooking', {
     type: DataTypes.JSON,
     allowNull: true,
   },
+  UploadImageDocumentUrl: {
+    type: DataTypes.STRING,
+    allowNull: true,   
+  },
   AirPricingInfoId: DataTypes.JSON,
   AirSegmentIds: DataTypes.JSON,
   FlightTravelersIds: DataTypes.JSON,

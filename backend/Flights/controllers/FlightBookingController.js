@@ -2007,6 +2007,66 @@ const sendFlightInvoicePDF = async (req, res) => {
   }
 };
 
+const sendFlightInvoicePDFToClient = async (req, res) => {
+  try {
+    const { userId, userType, email } = req.params;
+    console.log(req.params);
+    console.log(userId);
+    console.log(userType);
+
+    if (!userId || !userType || !['agent', 'staff'].includes(userType)) {
+      return res.status(400).json({ error: 'User ID, valid user type (agent or staff) are required' });
+    }
+
+    const userModel = userType === 'agent' ? Agents : Staff;
+    let user;
+    if(userType === 'agent'){
+      user = await userModel.findOne({ where: { agentId: userId } });
+    } else {
+      user = await userModel.findOne({ where: { staffId: userId } });
+    }
+    // console.log("userType ", user);
+
+    if (!user) {
+      return res.status(404).json({ error: `${userType.charAt(0).toUpperCase() + userType.slice(1)} not found` });
+    }
+
+
+     const pdfPath = req.file.path;
+
+      // Setup transporter
+      const transporter = nodemailer.createTransport({
+        service: "gmail",
+        auth: {
+          user: process.env.EMAIL_USER,
+          pass: process.env.EMAIL_PASS,
+        },
+      });
+
+    // Send email with attachment
+    const mailOptions = {
+      from: process.env.EMAIL_USER,
+      to: email,
+      subject: `Flight Invoice for ${userType} ${userId}`,
+      text: "Attached is your flight invoice PDF.",
+      attachments: [
+        {
+          filename: req.file.originalname,
+          path: pdfPath,
+          contentType: "application/pdf",
+        },
+      ],
+    };
+
+    await transporter.sendMail(mailOptions);
+    
+    res.status(200).json({ message: `Flight invoice PDF sent successfully to ${email}` });
+  } catch (error) {
+    console.error('Error sending Flight Invoice PDF:', error);
+    res.status(500).json({ error: 'Failed to send Flight Invoice PDF', details: error.message });
+  }
+};
+
 module.exports = {
   getUserBookings,
   getUserBookingBySearchId,
@@ -2015,6 +2075,7 @@ module.exports = {
   downloadCsv,
   sendCsvEmail,
   sendFlightInvoicePDF, // <-- Export this
+  sendFlightInvoicePDFToClient
 };
 
 

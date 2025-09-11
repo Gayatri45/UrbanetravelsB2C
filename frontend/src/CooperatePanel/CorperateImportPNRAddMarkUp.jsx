@@ -28,7 +28,8 @@ import {
   Building,
   Briefcase,
   Share2,
-  FileText
+  FileText,
+  X
 } from "lucide-react"
 import { useState, useEffect, useRef } from "react"
 import jsPDF from "jspdf"
@@ -61,7 +62,9 @@ const CorperateImportPNRAddMarkUp = () => {
   const [projectInfo, setProjectInfo] = useState({name: ""})
   const [gstInfo, setGstInfo] = useState({})
   const [corporateStaff, setCorporateStaff] = useState({})
-  const [email, setEmail] = useState("gayatri251101@gmail.com")
+  const [email, setEmail] = useState("")
+  const [emailModalOpen, setEmailModalOpen] = useState(false)
+  const [modalData, setModalData] = useState(null)
 
   useEffect(() => {
     const context = JSON.parse(sessionStorage.getItem("bookingContext") || "{}")
@@ -91,31 +94,69 @@ const CorperateImportPNRAddMarkUp = () => {
         const newRecordData = {};
         // // console.log(response.data?.searchRequests?.flightBookingList?.[0]?.Tickets)
         setTickets(response.data?.searchRequests?.flightBookingList?.[0]?.Tickets)        
-        flightBookings.forEach((booking, index) => {
-          const locatorCode =
-            booking?.ProviderReservationInfo?.LocatorCode || `unknown_${index}`;
+        // flightBookings.forEach((booking, index) => {
+        //   const locatorCode =
+        //     booking?.ProviderReservationInfo?.LocatorCode || `unknown_${index}`;
 
-          // ✅ Ensure OptionalServices is always an array
+        //   // ✅ Ensure OptionalServices is always an array
+        //   const optionalServices = Array.isArray(booking?.OptionalServices?.OptionalServiceList)
+        //     ? booking.OptionalServices?.OptionalServiceList
+        //     : [];
+
+        //   // ✅ Calculate total safely
+        //   const optionalServiceTotalValue = booking?.OptionalServices?.OptionalServiceTotal ? booking?.OptionalServices?.OptionalServiceTotal : optionalServices.reduce((sum, s) => {
+        //     const price = typeof s?.TotalPrice === "string"
+        //       ? parseFloat(s.TotalPrice.replace("INR", "").trim()) || 0
+        //       : 0;
+        //     return sum + price;
+        //   }, 0);
+        //   newRecordData[locatorCode] = {
+        //     bookingTravelers: booking?.FlightTravelersList || [],
+        //     airSegments: booking?.AirSegmentList || [],
+        //     pricingInfo: booking?.AirPricingInfo || [],
+        //     optionalServices,
+        //     optionalServiceTotal: {
+        //       TotalPrice: "INR"+optionalServiceTotalValue,
+        //     },
+        //     airReservations: [
+        //       {
+        //         "air:AirPricingInfo": booking?.AirPricingInfo || [],
+        //         "air:AirSegment": booking?.AirSegmentList || [],
+        //       },
+        //     ],
+        //     gdspnr: locatorCode,
+        //     airlinepnr:
+        //       response.data?.searchRequests?.airlineLocatorCodes?.[index] || "",
+        //     freeSeats: booking?.FreeSeats || [],
+        //     isCancelled: false,
+        //     isCancelling: false,
+        //     UploadImageDocumentUrl : booking?.UploadImageDocumentUrl
+        //   };
+        // });
+        const newUploadedImages = {};
+
+        flightBookings.forEach((booking, index) => {
+          const locatorCode = booking?.ProviderReservationInfo?.LocatorCode || `unknown_${index}`;
+
           const optionalServices = Array.isArray(booking?.OptionalServices?.OptionalServiceList)
             ? booking.OptionalServices?.OptionalServiceList
             : [];
 
-          // ✅ Calculate total safely
-          const optionalServiceTotalValue = booking?.OptionalServices?.OptionalServiceTotal ? booking?.OptionalServices?.OptionalServiceTotal : optionalServices.reduce((sum, s) => {
-            const price = typeof s?.TotalPrice === "string"
-              ? parseFloat(s.TotalPrice.replace("INR", "").trim()) || 0
-              : 0;
-            return sum + price;
-          }, 0);
+          const optionalServiceTotalValue = booking?.OptionalServices?.OptionalServiceTotal
+            ? booking?.OptionalServices?.OptionalServiceTotal
+            : optionalServices.reduce((sum, s) => {
+                const price = typeof s?.TotalPrice === "string"
+                  ? parseFloat(s.TotalPrice.replace("INR", "").trim()) || 0
+                  : 0;
+                return sum + price;
+              }, 0);
 
           newRecordData[locatorCode] = {
             bookingTravelers: booking?.FlightTravelersList || [],
             airSegments: booking?.AirSegmentList || [],
             pricingInfo: booking?.AirPricingInfo || [],
             optionalServices,
-            optionalServiceTotal: {
-              TotalPrice: "INR"+optionalServiceTotalValue,
-            },
+            optionalServiceTotal: { TotalPrice: "INR" + optionalServiceTotalValue },
             airReservations: [
               {
                 "air:AirPricingInfo": booking?.AirPricingInfo || [],
@@ -123,13 +164,22 @@ const CorperateImportPNRAddMarkUp = () => {
               },
             ],
             gdspnr: locatorCode,
-            airlinepnr:
-              response.data?.searchRequests?.airlineLocatorCodes?.[index] || "",
+            airlinepnr: response.data?.searchRequests?.airlineLocatorCodes?.[index] || "",
             freeSeats: booking?.FreeSeats || [],
             isCancelled: false,
             isCancelling: false,
+            UploadImageDocumentUrl: booking?.UploadImageDocumentUrl || null,
           };
+
+          // ✅ Initialize uploadedImages state if URL exists
+          if (booking?.UploadImageDocumentUrl) {
+            newUploadedImages[locatorCode] = booking.UploadImageDocumentUrl;
+          }
         });
+
+        setRecordData(newRecordData);
+        setUploadedImages(newUploadedImages);
+
         setRecordData(newRecordData);
         setUniversalRecords(flightBookings);
         setIsUniversalRecord(true)
@@ -179,17 +229,39 @@ const CorperateImportPNRAddMarkUp = () => {
     fetchFlightBookingBySearchId()    
   }, [searchRequestId, navigate]);
 
-  const getSeatForSegment = (segmentKey, freeSeats, optionalServices) => {
+  const getSeatFodrSegment = (segmentKey, freeSeats, optionalServices) => {
     const seatService = optionalServices.find(
       service =>
         service.Type === "PreReservedSeatAssignment" &&
-        service?.["common_v52_0:ServiceData"]?.AirSegmentRef === segmentKey
+        service?.ServiceData?.AirSegmentRef === segmentKey
     )
-
     const free = Array.isArray(freeSeats) ? freeSeats : freeSeats ? [freeSeats] : []
     const freeSeat = free.find(seat => seat.SegmentRef === segmentKey)
+    return seatService?.ServiceData?.Data || freeSeat?.Seat || "Preferred Seats"
+  }
 
-    return seatService?.["common_v52_0:ServiceData"]?.Data || freeSeat?.Seat || "Preferred Seats"
+  const getSeatForSegment = (segmentKey, freeSeats = [], optionalServices = []) => {
+    // Normalize freeSeats
+    const free = Array.isArray(freeSeats) ? freeSeats : [freeSeats]
+    // 1️⃣ Check in freeSeats first
+    const freeSeat = free.find(seat => seat?.SegmentRef?.trim() === segmentKey?.trim())
+    if (freeSeat) {
+      return freeSeat.Seat || "Preferred Seats"
+    }
+    // 2️⃣ Check in optionalServices
+    const seatService = optionalServices.find(
+      service =>
+        service?.Type === "PreReservedSeatAssignment" &&
+        service?.ServiceData?.AirSegmentRef?.trim() === segmentKey?.trim()
+    )
+    if (seatService) {
+      const serviceData = seatService?.ServiceData
+      return serviceData?.Data ||
+            seatService?.ServiceInfo?.["common_v52_0:Description"] ||
+            "Preferred Seats"
+    }
+    // 3️⃣ Default fallback
+    return "Preferred Seats"
   }
 
   const uploadPDF = async (blob, locatorCode, type) => {
@@ -675,131 +747,6 @@ const CorperateImportPNRAddMarkUp = () => {
     }
   }
 
-  // const handleSaveMarkup = async (locatorCode) => {
-  //   setIsLoading(true);
-  //   try {
-  //     const data = recordData[locatorCode];
-  //     const bookingTravelers = data.bookingTravelers;
-  //     const optionalServices = data.optionalServices;
-  //     const airReservations = data.airReservations;
-  //     let allAssigned = true;
-
-  //     // 🔹 validate travelers
-  //     bookingTravelers.forEach(traveler => {
-  //       const travelerType = traveler?.TravelerType || "ADT";
-  //       let pricingInfo = null;
-  //       for (const reservation of airReservations) {
-  //         const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"])
-  //           ? reservation["air:AirPricingInfo"]
-  //           : [reservation["air:AirPricingInfo"]];
-  //         pricingInfo = pricingInfos.find(
-  //           p => p?.["air:PassengerType"]?.Code === travelerType
-  //         );
-  //         if (pricingInfo) break;
-  //       }
-
-  //       const category = `flight_${pricingInfo?.Key}`;
-  //       const base = parseFloat(pricingInfo?.TotalPrice.replace("INR", "") || 0);
-  //       const sell = markupData[locatorCode]?.[category] ?? base;
-
-  //       if (sell < base) {
-  //         allAssigned = false;
-  //         setError(
-  //           `Sell price for ${traveler["common_v52_0:BookingTravelerName"]?.First || ""} ${
-  //             traveler["common_v52_0:BookingTravelerName"]?.Last || ""
-  //           } must be at least ₹${base.toLocaleString()}`
-  //         );
-  //       }
-  //     });
-
-  //     // 🔹 validate optional services
-  //     optionalServices.forEach(service => {
-  //       const category = `optional_${service.Key}`;
-  //       const base = parseFloat(service.TotalPrice.replace("INR", "") || 0);
-  //       const sell = markupData[locatorCode]?.[category] ?? base;
-
-  //       if (sell < base) {
-  //         allAssigned = false;
-  //         setError(
-  //           `Sell price for ${
-  //             service["common_v52_0:ServiceInfo"]?.["common_v52_0:Description"] ||
-  //             "Additional Service"
-  //           } must be at least ₹${base.toLocaleString()}`
-  //         );
-  //       }
-  //     });
-
-  //     if (!allAssigned) {
-  //       setTimeout(() => setError(""), 5000);
-  //       return;
-  //     }
-
-  //     // 🔹 build payload
-  //     const flightKeys = [];
-  //     const optionalKeys = [];
-  //     for (const key of Object.keys(markupData[locatorCode] || {})) {
-  //       if (key.startsWith("flight_")) flightKeys.push(key);
-  //       if (key.startsWith("optional_")) optionalKeys.push(key);
-  //     }
-
-  //     const flightData = flightKeys.map(flightKey => ({
-  //       id: flightKey.split("flight_")[1],
-  //       value: markupData[locatorCode][flightKey],
-  //     }));
-
-  //     const optionalData =
-  //       optionalKeys.length > 0
-  //         ? optionalKeys.map(optionalKey => ({
-  //             id: optionalKey.split("optional_")[1],
-  //             value: markupData[locatorCode][optionalKey],
-  //           }))
-  //         : null;
-
-  //     const respCreateReservation = JSON.parse(
-  //       sessionStorage.getItem("respCreateReservation") || "{}"
-  //     );
-
-  //     const requestData = {
-  //       flights: flightData,
-  //       optionals: optionalData,
-  //       bookingContext,
-  //       respCreateReservation,
-  //     };
-
-  //     console.log("Request Data of the Save MarkUp request", requestData);
-
-  //     const responseSellPrice = await saveCorporateSellPrice(requestData);
-  //     console.log("Saved responseSellPrice Response ", responseSellPrice);
-
-  //     // 🔹 mark only the keys that were saved
-  //     setIsMarkupSaved(prev => ({
-  //       ...prev,
-  //       [locatorCode]: {
-  //         ...prev[locatorCode],
-  //         ...flightKeys.reduce((acc, k) => {
-  //           const pricingKey = k.replace("flight_", "");
-  //           acc[pricingKey] = true;
-  //           return acc;
-  //         }, {}),
-  //         ...optionalKeys.reduce((acc, k) => {
-  //           const optKey = k.replace("optional_", "");
-  //           acc[optKey] = true;
-  //           return acc;
-  //         }, {}),
-  //       },
-  //     }));
-
-  //     setSuccessMessage("Markup saved successfully!");
-  //     setTimeout(() => setSuccessMessage(""), 3000);
-  //   } catch (err) {
-  //     console.error(err);
-  //     setError("Failed to save markup");
-  //     setTimeout(() => setError(""), 5000);
-  //   } finally {
-  //     setIsLoading(false);
-  //   }
-  // };
-
   const handleImageChange = (locatorCode, e) => {
     const file = e.target.files[0]
     if (file) {
@@ -1238,11 +1185,12 @@ const CorperateImportPNRAddMarkUp = () => {
                         : []
 
                     pricingInfo = pricingInfos.find((p) =>
-                      p?.PassengerTypeList.find((pt) => pt.Code === travelerType)
+                      p?.PassengerTypeList.find((pt) => pt.Code === travelerType && pt?.BookingTravelerRef === traveler?.Key)
                     )
                     if (pricingInfo) break
                   }
-
+                  console.log("pricingInfo ", pricingInfo)
+                  console.log("pricingInfo SellPrice ", pricingInfo?.SellPrice)
                   const total = pricingInfo?.TotalPrice || "INR0.00"
                   const base = pricingInfo?.BasePrice || "INR0.00"
                   const taxes = pricingInfo?.Taxes || "INR0.00"
@@ -1302,7 +1250,7 @@ const CorperateImportPNRAddMarkUp = () => {
                       .map(
                         (service) => `
                       <tr>
-                        <td>${service?.["common_v52_0:ServiceInfo"]?.["common_v52_0:Description"] || ""}</td>
+                        <td>${service?.ServiceInfo?.["common_v52_0:Description"] || ""}</td>
                         <td>${service?.TotalPrice || ""}</td>
                       </tr>
                     `,
@@ -1348,398 +1296,16 @@ const CorperateImportPNRAddMarkUp = () => {
   }
 
   const generateFlightInvoicePDFNoPrice = (
+    recordData,
     locatorCode,
-    traveler,
+    bookingTravelers,
     segments,
     gdspnr,
     airlinepnr,
+    optionalServices,
   ) => {
-    const username = traveler?.["common_v52_0:BookingTravelerName"]?.Last || "passenger"
 
-    const htmlContents = `<!DOCTYPE html>
-      <html lang="en">
-      <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Flight Confirmation (No Price)</title>
-        <style>
-          * {
-            box-sizing: border-box;
-          }
-          
-          body {
-            margin: 0;
-            padding: 0;
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            color: #1e293b;
-            background-color: #ffffff;
-            line-height: 1.5;
-          }
-          
-          .container {
-            width: 210mm;
-            min-height: 297mm;
-            margin: 0;
-            padding: 8mm;
-            background-color: #ffffff;
-          }
-          
-          .header {
-            background: #1e40af;
-            color: #ffffff;
-            padding: 16px 20px;
-            margin: -8mm -8mm 16px -8mm;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-radius: 0 0 8px 8px;
-          }
-          
-          .header h1 {
-            font-size: 24px;
-            font-weight: 600;
-            margin: 0;
-            letter-spacing: -0.025em;
-          }
-          
-          .header p {
-            font-size: 14px;
-            opacity: 0.9;
-            margin: 4px 0 0 0;
-            font-weight: 400;
-          }
-          
-          .header img {
-            width: 80px;
-            height: auto;
-            background: #ffffff;
-            padding: 6px;
-            border-radius: 4px;
-          }
-          
-          .meta-info {
-            background: #f8fafc;
-            padding: 16px;
-            border-radius: 6px;
-            border-left: 3px solid #3b82f6;
-            margin-bottom: 20px;
-          }
-          
-          .meta-info .grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 12px;
-          }
-          
-          .meta-info .grid div {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 6px 0;
-            font-size: 13px;
-          }
-          
-          .meta-info .grid div span:first-child {
-            font-weight: 500;
-            color: #1e40af;
-          }
-          
-          .meta-info .grid div span:last-child {
-            font-weight: 600;
-            color: #0f172a;
-          }
-          
-          .content {
-            padding: 0;
-          }
-          
-          .billing-info {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 16px;
-            margin-bottom: 24px;
-          }
-          
-          .billing-card {
-            background: #ffffff;
-            border: 1px solid #e2e8f0;
-            border-radius: 8px;
-            padding: 16px;
-            position: relative;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-          }
-          
-          .billing-card::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 3px;
-            height: 100%;
-            background: #3b82f6;
-            border-radius: 3px 0 0 3px;
-          }
-          
-          .billing-card h3 {
-            font-size: 12px;
-            font-weight: 600;
-            color: #1e40af;
-            margin: 0 0 12px 0;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-          }
-          
-          .billing-card p {
-            margin: 3px 0;
-            font-size: 13px;
-            color: #475569;
-          }
-          
-          .billing-card p strong {
-            color: #0f172a;
-            font-weight: 600;
-          }
-          
-          .section-title {
-            font-size: 14px;
-            font-weight: 600;
-            color: #1e40af;
-            margin: 24px 0 12px 0;
-            padding-bottom: 6px;
-            border-bottom: 2px solid #3b82f6;
-            text-transform: uppercase;
-            letter-spacing: 0.025em;
-          }
-          
-          table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 20px;
-            border-radius: 8px;
-            overflow: hidden;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-            border: 1px solid #e2e8f0;
-          }
-          
-          table thead tr {
-            background: #1e40af;
-            color: #ffffff;
-          }
-          
-          table th {
-            padding: 12px 16px;
-            text-align: left;
-            font-weight: 500;
-            font-size: 12px;
-            text-transform: uppercase;
-            letter-spacing: 0.025em;
-            border: none;
-          }
-          
-          table tbody tr {
-            background-color: #ffffff;
-            border-bottom: 1px solid #f1f5f9;
-          }
-          
-          table tbody tr:nth-child(even) {
-            background-color: #f8fafc;
-          }
-          
-          table tbody tr:hover {
-            background-color: #f1f5f9;
-          }
-          
-          table td {
-            padding: 12px 16px;
-            text-align: left;
-            font-size: 13px;
-            color: #475569;
-            border: none;
-          }
-          
-          .footer {
-            background: #0f172a;
-            color: #e2e8f0;
-            padding: 16px;
-            font-size: 11px;
-            line-height: 1.6;
-            margin: 20px -8mm -8mm -8mm;
-            border-radius: 8px 8px 0 0;
-          }
-          
-          .footer .grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 16px;
-          }
-          
-          .footer p {
-            margin: 4px 0;
-          }
-          
-          .footer p strong {
-            color: #60a5fa;
-            font-weight: 500;
-          }
-          
-          /* Modern spacing improvements */
-          .container > * + * {
-            margin-top: 16px;
-          }
-          
-          /* Responsive text sizing */
-          @media print {
-            .container {
-              padding: 4mm;
-            }
-            
-            .header {
-              margin: -4mm -4mm 12px -4mm;
-            }
-            
-            .footer {
-              margin: 16px -4mm -4mm -4mm;
-            }
-          }
-        </style>
-      </head>
-      <body>
-        <div class="container">
-          <!-- Header Section -->
-          <div class="header">
-            <div>
-              <h1>Flight Confirmation</h1>
-              <p>Urbane Travel LLP</p>
-            </div>
-            <img src="${urbaneLogo}" alt="Urbane Logo" />
-          </div>
-
-          <!-- Invoice Meta Information -->
-          <div class="meta-info">
-            <div class="grid">
-              <div>
-                <span>GDS PNR:</span>
-                <span>${gdspnr || ""}</span>
-              </div>
-              <div>
-                <span>Airline PNR:</span>
-                <span>${airlinepnr || ""}</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Billing Information -->
-          <div class="content">
-            <div class="billing-info">
-              <div class="billing-card">
-                <h3>Billed By</h3>
-                <div>
-                  <p><strong>URBANE TRAVEL LLP</strong></p>
-                  <p>Basement, N-2, DLF Phase-II</p>
-                  <p>Gurugram, Haryana, 122002</p>
-                  <p><strong>Email:</strong> accounts@urbanetravels.com</p>
-                  <p><strong>GST No:</strong> 06AAGFU7531C2B</p>
-                </div>
-              </div>
-              <div class="billing-card">
-                <h3>Billed To</h3>
-                <div>
-                  <p><strong>${traveler?.["common_v52_0:BookingTravelerName"]?.First || ""} ${traveler?.["common_v52_0:BookingTravelerName"]?.Last || ""}</strong></p>
-                  <p><strong>Email:</strong> ${traveler?.["common_v52_0:Email"]?.EmailID || ""}</p>
-                  <p><strong>Phone:</strong> ${traveler?.["common_v52_0:PhoneNumber"]?.Number || ""}</p>
-                </div>
-              </div>
-            </div>
-
-            <!-- Passenger Details Table -->
-            <h2 class="section-title">Passenger Details</h2>
-            <table>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Email</th>
-                  <th>Phone</th>
-                  <th>Passenger Type</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>${traveler?.["common_v52_0:BookingTravelerName"]?.Prefix || ""} ${traveler?.["common_v52_0:BookingTravelerName"]?.First || ""} ${traveler?.["common_v52_0:BookingTravelerName"]?.Last || ""}</td>
-                  <td>${traveler?.["common_v52_0:Email"]?.EmailID || ""}</td>
-                  <td>${traveler?.["common_v52_0:PhoneNumber"]?.Number || ""}</td>
-                  <td>${traveler?.TravelerType || ""}</td>
-                </tr>
-              </tbody>
-            </table>
-
-            <!-- Flight Itinerary Table -->
-            <h2 class="section-title">Flight Itinerary</h2>
-            <table>
-              <thead>
-                <tr>
-                  <th>Flight</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${segments
-                  .map(
-                    (segment) => `
-                  <tr>
-                    <td>${segment?.Carrier || ""} ${segment?.FlightNumber || ""} (${segment?.Origin || ""} → ${segment?.Destination || ""})</td>
-                  </tr>
-                `,
-                  )
-                  .join("")}
-              </tbody>
-            </table>
-
-            <!-- Flight Schedule Table -->
-            <h2 class="section-title">Flight Schedule</h2>
-            <table>
-              <thead>
-                <tr>
-                  <th>Flight</th>
-                  <th>Departure</th>
-                  <th>Arrival</th>
-                  <th>Duration</th>
-                  <th>Class</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${segments
-                  .map(
-                    (segment) => `
-                  <tr>
-                    <td>${segment?.Carrier || ""} ${segment?.FlightNumber || ""}</td>
-                    <td>${segment?.DepartureTime ? new Date(segment.DepartureTime).toLocaleString() : ""}</td>
-                    <td>${segment?.ArrivalTime ? new Date(segment.ArrivalTime).toLocaleString() : ""}</td>
-                    <td>${segment?.TravelTime || ""} min</td>
-                    <td>${segment?.CabinClass || ""}</td>
-                  </tr>
-                `,
-                  )
-                  .join("")}
-              </tbody>
-            </table>
-
-            <!-- Footer -->
-            <div class="footer">
-              <div class="grid">
-                <div>
-                  <p><strong>For any enquiries, email us on:</strong> accounts@urbanetravels.com</p>
-                  <p><strong>Or call us on:</strong> +91 98765 43210</p>
-                </div>
-                <div>
-                  <p><strong>OUTSTANDINGS:</strong> We reserve the right to charge interest @ 24% per annum on all outstanding overdue accounts.</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </body>
-      </html>`
-
-        const htmlContent = `<!DOCTYPE html>
+     const htmlContent = `<!DOCTYPE html>
         <html lang="en">
         <head>
           <meta charset="UTF-8">
@@ -2138,7 +1704,34 @@ const CorperateImportPNRAddMarkUp = () => {
                     )
                     .join("")}
                 </tbody>
-              </table>            
+              </table>             
+
+              <!-- Additional Services Table -->
+              ${
+                optionalServices.length > 0
+                  ? `
+                <h2 class="section-title">Additional Services</h2>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Service</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${optionalServices
+                      .map(
+                        (service) => `
+                      <tr>
+                        <td>${service?.ServiceInfo?.["common_v52_0:Description"] || ""}</td>                       
+                      </tr>
+                    `,
+                      )
+                      .join("")}                   
+                  </tbody>
+                </table>
+              `
+                  : ""
+              }            
 
               <!-- Footer -->
               <div class="footer">
@@ -2162,7 +1755,7 @@ const CorperateImportPNRAddMarkUp = () => {
 
     const opt = {
       margin: 2,
-      filename: `pnr_confirmation_no_price_${username}_${locatorCode || "unknown"}.pdf`,
+      filename: `pnr_confirmation_${bookingTravelers[0]?.FirstName}_${locatorCode || "unknown"}.pdf`,
       image: { type: "jpeg", quality: 1 },
       html2canvas: { scale: 2 },
       jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
@@ -2184,6 +1777,7 @@ const CorperateImportPNRAddMarkUp = () => {
     try {
       const formData = new FormData();
       formData.append("image", file, `${locatorCode}_${file.name}`);
+      formData.append("locatorCode", locatorCode); // ✅ send locatorCode
 
       const res = await fetch("http://192.168.1.31:3000/api/upload", {
         method: "POST",
@@ -2192,9 +1786,24 @@ const CorperateImportPNRAddMarkUp = () => {
 
       const data = await res.json()
       console.log("Server response:", data);
-
+      
+      // if (data.success) {
+      //   setUploadedImages(prev => ({ ...prev, [locatorCode]: data.url })); // ✅ public URL
+      //   setSuccessMessage(`Image uploaded successfully for PNR ${locatorCode}!`);
+      //   setTimeout(() => setSuccessMessage(""), 3000);
+      // }
       if (data.success) {
-        setUploadedImages(prev => ({ ...prev, [locatorCode]: data.path }));
+        setUploadedImages(prev => ({ ...prev, [locatorCode]: data.url }));
+
+        // ✅ Also update recordData for consistency
+        setRecordData(prev => ({
+          ...prev,
+          [locatorCode]: {
+            ...prev[locatorCode],
+            UploadImageDocumentUrl: data.url,
+          }
+        }));
+
         setSuccessMessage(`Image uploaded successfully for PNR ${locatorCode}!`);
         setTimeout(() => setSuccessMessage(""), 3000);
       } else {
@@ -2704,7 +2313,7 @@ const CorperateImportPNRAddMarkUp = () => {
                       .map(
                         (service) => `
                       <tr>
-                        <td>${service?.["common_v52_0:ServiceInfo"]?.["common_v52_0:Description"] || ""}</td>
+                        <td>${service?.ServiceInfo?.["common_v52_0:Description"] || ""}</td>
                         <td>${service?.TotalPrice || ""}</td>
                       </tr>
                     `,
@@ -2760,9 +2369,7 @@ const CorperateImportPNRAddMarkUp = () => {
       toast.error("Staff information not found. Please log in again.");
       return;
     }
-
     console.log(pdfBlob)      
-    const email = "gayatri251101@gmail.com";
     try {
         const formData = new FormData();
         // Attach the PDF blob
@@ -2788,68 +2395,517 @@ const CorperateImportPNRAddMarkUp = () => {
 
 
         console.log("Email sent response:", response.data);
-      } catch (error) {
-        console.error("Error sending flight invoice PDF:", error.response?.data || error.message);
-      }      
+    } catch (error) {
+      console.error("Error sending flight invoice PDF:", error.response?.data || error.message);
+    }      
   };
 
-  // const MarkupInput = ({ Key, label, category, baseAmount, icon: Icon, locatorCode }) => {
-  //   const [inputError, setInputError] = useState("")
-    
-  //   const handleInputChange = (e) => {
-  //     const value = e.target.value
-  //     const numValue = Number.parseFloat(value.replace(/[^0-9.]/g, "")) || 0
-      
-  //     if (numValue < baseAmount) {
-  //       setInputError(`Sell price must be at least ₹${baseAmount.toLocaleString()}`)
-  //     } else {
-  //       setInputError("")
-  //     }
-      
-  //     handleMarkupChange(locatorCode, category, value)
-  //   }
+   const sendFlightInvoicePDFToClient = async (
+    recordData,
+    locatorCode,
+    bookingTravelers,
+    segments,
+    gdspnr,
+    airlinepnr,
+    optionalServices,
+  ) => {
+    // Generate HTML content (your existing code)
+   const htmlContent = `<!DOCTYPE html>
+        <html lang="en">
+        <head>
+          <meta charset="UTF-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <title>Flight Confirmation</title>
+          <style>
+            * {
+              box-sizing: border-box;
+            }
+            
+            body {
+              margin: 0;
+              padding: 0;
+              font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+              color: #1e293b;
+              background-color: #ffffff;
+              line-height: 1.5;
+            }
+            
+            .container {
+              width: 210mm;
+              min-height: 297mm;
+              margin: 0;
+              padding: 8mm;
+              background-color: #ffffff;
+            }
+            
+            .header {
+              background: #1e40af;
+              color: #ffffff;
+              padding: 16px 20px;
+              margin: -8mm -8mm 16px -8mm;
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              border-radius: 0 0 8px 8px;
+            }
+            
+            .header h1 {
+              font-size: 24px;
+              font-weight: 600;
+              margin: 0;
+              letter-spacing: -0.025em;
+            }
+            
+            .header p {
+              font-size: 14px;
+              opacity: 0.9;
+              margin: 4px 0 0 0;
+              font-weight: 400;
+            }
+            
+            .header img {
+              width: 80px;
+              height: auto;
+              background: #ffffff;
+              padding: 6px;
+              border-radius: 4px;
+            }
+            
+            .meta-info {
+              background: #f8fafc;
+              padding: 16px;
+              border-radius: 6px;
+              border-left: 3px solid #3b82f6;
+              margin-bottom: 20px;
+            }
+            
+            .meta-info .grid {
+              display: grid;
+              grid-template-columns: 1fr 1fr;
+              gap: 12px;
+            }
+            
+            .meta-info .grid div {
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              padding: 6px 0;
+              font-size: 13px;
+            }
+            
+            .meta-info .grid div span:first-child {
+              font-weight: 500;
+              color: #1e40af;
+            }
+            
+            .meta-info .grid div span:last-child {
+              font-weight: 600;
+              color: #0f172a;
+            }
+            
+            .content {
+              padding: 0;
+            }
+            
+            .billing-info {
+              display: grid;
+              grid-template-columns: 1fr 1fr;
+              gap: 16px;
+              margin-bottom: 24px;
+            }
+            
+            .billing-card {
+              background: #ffffff;
+              border: 1px solid #e2e8f0;
+              border-radius: 8px;
+              padding: 16px;
+              position: relative;
+              box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            }
+            
+            .billing-card::before {
+              content: '';
+              position: absolute;
+              top: 0;
+              left: 0;
+              width: 3px;
+              height: 100%;
+              background: #3b82f6;
+              border-radius: 3px 0 0 3px;
+            }
+            
+            .billing-card h3 {
+              font-size: 12px;
+              font-weight: 600;
+              color: #1e40af;
+              margin: 0 0 12px 0;
+              text-transform: uppercase;
+              letter-spacing: 0.05em;
+            }
+            
+            .billing-card p {
+              margin: 3px 0;
+              font-size: 13px;
+              color: #475569;
+            }
+            
+            .billing-card p strong {
+              color: #0f172a;
+              font-weight: 600;
+            }
+            
+            .section-title {
+              font-size: 14px;
+              font-weight: 600;
+              color: #1e40af;
+              margin: 24px 0 12px 0;
+              padding-bottom: 6px;
+              border-bottom: 2px solid #3b82f6;
+              text-transform: uppercase;
+              letter-spacing: 0.025em;
+            }
+            
+            table {
+              width: 100%;
+              border-collapse: collapse;
+              margin-bottom: 20px;
+              border-radius: 8px;
+              overflow: hidden;
+              box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+              border: 1px solid #e2e8f0;
+            }
+            
+            table thead tr {
+              background: #1e40af;
+              color: #ffffff;
+            }
+            
+            table th {
+              padding: 12px 16px;
+              text-align: left;
+              font-weight: 500;
+              font-size: 12px;
+              text-transform: uppercase;
+              letter-spacing: 0.025em;
+              border: none;
+            }
+            
+            table tbody tr {
+              background-color: #ffffff;
+              border-bottom: 1px solid #f1f5f9;
+            }
+            
+            table tbody tr:nth-child(even) {
+              background-color: #f8fafc;
+            }
+            
+            table tbody tr:hover {
+              background-color: #f1f5f9;
+            }
+            
+            table td {
+              padding: 12px 16px;
+              text-align: left;
+              font-size: 13px;
+              color: #475569;
+              border: none;
+            }
+            
+            .total-section {
+              background: #1e40af;
+              color: #ffffff;
+              padding: 16px;
+              border-radius: 8px;
+              margin-top: 16px;
+              box-shadow: 0 4px 6px rgba(30, 64, 175, 0.1);
+            }
+            
+            .total-section div {
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              font-size: 13px;
+              margin-bottom: 6px;
+              font-weight: 400;
+            }
+            
+            .total-section .grand-total {
+              font-size: 16px;
+              font-weight: 600;
+              border-top: 1px solid rgba(255, 255, 255, 0.2);
+              padding-top: 12px;
+              margin-top: 12px;
+              margin-bottom: 0;
+            }
+            
+            .footer {
+              background: #0f172a;
+              color: #e2e8f0;
+              padding: 16px;
+              font-size: 11px;
+              line-height: 1.6;
+              margin: 20px -8mm -8mm -8mm;
+              border-radius: 8px 8px 0 0;
+            }
+            
+            .footer .grid {
+              display: grid;
+              grid-template-columns: 1fr 1fr;
+              gap: 16px;
+            }
+            
+            .footer p {
+              margin: 4px 0;
+            }
+            
+            .footer p strong {
+              color: #60a5fa;
+              font-weight: 500;
+            }
+            
+            /* Modern spacing improvements */
+            .container > * + * {
+              margin-top: 16px;
+            }
+            
+            /* Responsive text sizing */
+            @media print {
+              .container {
+                padding: 4mm;
+              }
+              
+              .header {
+                margin: -4mm -4mm 12px -4mm;
+              }
+              
+              .footer {
+                margin: 16px -4mm -4mm -4mm;
+              }
+            }
+          </style>
+        </head>
+        <body>
+          <div class="container">
+            <!-- Header Section -->
+            <div class="header">
+              <div>
+                <h1>Flight Confirmation</h1>
+                <p>Urbane Travel LLP</p>
+              </div>
+              <img src="${urbaneLogo}" alt="Urbane Logo" />
+            </div>
 
-  //   return (
-  //     <div className="bg-white rounded-lg p-4 border border-gray-200">
-  //       <div className="flex items-center justify-between mb-3">
-  //         <div className="flex items-center">
-  //           <Icon className="w-5 h-5 text-blue-600 mr-2" />
-  //           <span className="font-medium text-gray-800">{label}</span>
-  //         </div>
-  //       </div>
+            <!-- Invoice Meta Information -->
+            <div class="meta-info">
+              <div class="grid">
+                <div>
+                  <span>GDS PNR:</span>
+                  <span>${gdspnr || ""}</span>
+                </div>
+                <div>
+                  <span>Airline PNR:</span>
+                  <span>${airlinepnr || ""}</span>
+                </div>
+              </div>
+            </div>
 
-  //       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-  //         <div>
-  //           <label className="block text-xs font-medium text-gray-700 mb-1">Purchase Price</label>
-  //           <div className="px-3 py-2 bg-blue-50 border border-blue-200 rounded-md text-sm font-medium text-blue-700">
-  //             ₹{baseAmount.toLocaleString()}
-  //           </div>
-  //         </div>
+            <!-- Billing Information -->
+            <div class="content">
+              <div class="billing-info">
+                <div class="billing-card">
+                  <h3>Billed By</h3>
+                  <div>
+                    <p><strong>URBANE TRAVEL LLP</strong></p>
+                    <p>Basement, N-2, DLF Phase-II</p>
+                    <p>Gurugram, Haryana, 122002</p>
+                    <p><strong>Email:</strong> accounts@urbanetravels.com</p>
+                    <p><strong>GST No:</strong> 06AAGFU7531C2B</p>
+                  </div>
+                </div>
+                <div class="billing-card">
+                  <h3>Billed To</h3>
+                  <div>
+                    <p><strong>${bookingTravelers[0]?.FirstName || ""} ${bookingTravelers[0]?.LastName || ""}</strong></p>
+                    <p><strong>Email:</strong> ${bookingTravelers[0]?.EmailID?.[0]?.EmailID|| ""}</p>
+                    <p><strong>Phone:</strong> ${bookingTravelers[0]?.PhoneNumber?.[0]?.PhoneNumber || ""}</p>
+                  </div>
+                </div>
+              </div>
 
-  //         <div>
-  //           <label className="block text-xs font-medium text-gray-700 mb-1">Sell Price</label>
-  //           <div className="relative">
-  //             <input
-  //               type="number"
-  //               min={baseAmount}
-  //               step="0.01"
-  //               value={markupData[locatorCode]?.[category] ?? ''}
-  //               placeholder={baseAmount.toLocaleString()}
-  //               onChange={handleInputChange}
-  //               disabled={isMarkupSaved[locatorCode]}
-  //               className={`w-full px-3 py-2 border ${inputError ? 'border-red-500' : 'border-gray-300'} rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${isMarkupSaved[locatorCode] ? 'bg-gray-100 cursor-not-allowed' : ''}`}
-  //             />
-  //             {inputError && (
-  //               <div className="absolute -bottom-6 text-xs text-red-500">{inputError}</div>
-  //             )}
-  //           </div>
-  //         </div>
-  //       </div>
-  //     </div>
-  //   )
-  // }
+              <!-- Passenger Details Table -->
+              <h2 class="section-title">Passenger Details</h2>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Phone</th>
+                    <th>Passenger Type</th>
+                  </tr>
+                </thead>
+                <tbody>
+                ${bookingTravelers
+                    .map(
+                      (traveler) => `
+                    <tr>
+                    <td>${traveler?.Prefix || ""} ${traveler?.FirstName || ""} ${traveler?.LastName || ""}</td>
+                    <td>${traveler?.EmailID?.[0]?.EmailID|| ""}</td>
+                    <td>${traveler?.PhoneNumber?.[0]?.PhoneNumber || ""}</td>
+                    <td>${traveler?.TravelerType || "Adult"}</td>
+                  </tr>
+                  `,
+                    )
+                    .join("")}            
+                </tbody>
+              </table>
 
-  const MarkupInput = ({ pricingKey, label, category, baseAmount, icon: Icon, locatorCode }) => {
+              <!-- Flight Itinerary Table -->
+              <h2 class="section-title">Flight Itinerary</h2>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Flight</th>
+                    <th>Seat</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${segments
+                    .map(
+                      (segment) => `
+                    <tr>
+                      <td>${segment?.Carrier || ""} ${segment?.FlightNumber || ""} (${segment?.Origin || ""} → ${segment?.Destination || ""})</td>
+                      <td>${getSeatForSegment(segment?.Key, recordData[locatorCode]?.freeSeats, recordData[locatorCode]?.optionalServices)}</td>
+                    </tr>
+                  `,
+                    )
+                    .join("")}
+                </tbody>
+              </table>
+
+              <!-- Flight Schedule Table -->
+              <h2 class="section-title">Flight Schedule</h2>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Flight</th>
+                    <th>Departure</th>
+                    <th>Arrival</th>
+                    <th>Duration</th>
+                    <th>Class</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${segments
+                    .map(
+                      (segment) => `
+                    <tr>
+                      <td>${segment?.Carrier || ""} ${segment?.FlightNumber || ""}</td>
+                      <td>${segment?.DepartureTime ? new Date(segment.DepartureTime).toLocaleString() : ""}</td>
+                      <td>${segment?.ArrivalTime ? new Date(segment.ArrivalTime).toLocaleString() : ""}</td>
+                      <td>${segment?.TravelTime || ""} min</td>
+                      <td>${segment?.CabinClass || ""}</td>
+                    </tr>
+                  `,
+                    )
+                    .join("")}
+                </tbody>
+              </table>             
+
+              <!-- Additional Services Table -->
+              ${
+                optionalServices.length > 0
+                  ? `
+                <h2 class="section-title">Additional Services</h2>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Service</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${optionalServices
+                      .map(
+                        (service) => `
+                      <tr>
+                        <td>${service?.ServiceInfo?.["common_v52_0:Description"] || ""}</td>                       
+                      </tr>
+                    `,
+                      )
+                      .join("")}                   
+                  </tbody>
+                </table>
+              `
+                  : ""
+              }            
+
+              <!-- Footer -->
+              <div class="footer">
+                <div class="grid">
+                  <div>
+                    <p><strong>For any enquiries, email us on:</strong> accounts@urbanetravels.com</p>
+                    <p><strong>Or call us on:</strong> +91 98765 43210</p>
+                  </div>
+                  <div>
+                    <p><strong>OUTSTANDINGS:</strong> We reserve the right to charge interest @ 24% per annum on all outstanding overdue accounts.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </body>
+        </html>`;
+ 
+    // Create a div element
+    const element = document.createElement("div");
+    element.innerHTML = htmlContent;
+
+    // Generate PDF as Blob
+    const pdfBlob = await html2pdf()
+      .set({
+        margin: 2,
+        filename: `pnr_confirmation_${bookingTravelers[0]?.FirstName}_${locatorCode || "unknown"}.pdf`,
+        image: { type: "jpeg", quality: 1 },
+        html2canvas: { scale: 2 },
+        jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+      })
+      .from(element)
+      .outputPdf("blob"); // <-- return Blob instead of saving
+
+    const staff = JSON.parse(localStorage.getItem("staffInfo") || "{}");
+    const userType = "staff"
+    const userId = staff.staffId;
+    if (!staff?.staffId) {
+      toast.error("Staff information not found. Please log in again.");
+      return;
+    }
+    console.log(pdfBlob)      
+    try {
+        const formData = new FormData();
+        // Attach the PDF blob
+        formData.append("pdf", pdfBlob, `flight_invoice_${bookingTravelers[0]?.FirstName}.pdf`);
+        // Attach email as a separate field
+        formData.append("email", email);
+        console.log("FormData keys:", [...formData.keys()]); // Debug to check
+        const url = `${API_URL}/bookings/staff/${staff?.staffId}/${email}/sendFlightInvoiceToClient`
+        console.log(`Sending request to: ${url}`)
+        const config = {
+          withCredentials: true,
+          headers: {
+            // "Content-Type": "multipart/form-data",
+            Authorization: `Bearer ${localStorage.getItem("accessToken") || ""}`,
+          },
+        };
+        console.log("Axios request config:", config)
+        const response = await axios.post(url, formData, config)
+        console.log("RESPONSE:", response.data)
+        setEmailModalOpen(false)
+        console.log("Email sent response:", response.data);
+    } catch (error) {
+      console.error("Error sending flight invoice PDF:", error.response?.data || error.message);
+    }      
+  };
+
+  const MarkupInput = ({ pricingKey, label, category, baseAmount, icon: Icon, locatorCode, sellPrice}) => {
     const [inputError, setInputError] = useState("");
 
     const handleInputChange = (e) => {
@@ -2895,7 +2951,7 @@ const CorperateImportPNRAddMarkUp = () => {
               type="number"
               min={baseAmount}
               step="0.01"
-              value={markupData[locatorCode]?.[category] ?? ""}
+              value={markupData[locatorCode]?.[category] ?? sellPrice}
               placeholder={baseAmount.toLocaleString()}
               onChange={handleInputChange}
               disabled={isMarkupSaved[locatorCode]?.[pricingKey] ?? false} // ✅ disable only after Save button
@@ -3000,7 +3056,6 @@ const CorperateImportPNRAddMarkUp = () => {
               const gdspnr = data.gdspnr || "";
               const airlinepnr = data.airlinepnr || "";
 
-              console.log("optionalServices ", data)
               let totalBase = 0;
               let totalTaxes = 0;
               let totalAmount = 0;
@@ -3024,7 +3079,7 @@ const CorperateImportPNRAddMarkUp = () => {
                 });
               });
 
-              return bookingTravelers.map((traveler, idx) => {
+              const bookingTravelerscard = bookingTravelers.map((traveler, idx) => {
                 const travelerType = traveler?.TravelerType || "ADT";
                 const travelerName =
                   typeof traveler.BookingTravelerName === "string"
@@ -3071,10 +3126,10 @@ const CorperateImportPNRAddMarkUp = () => {
                 const uniquePricing = [];
                 const pricingCounts = {};
                 const travelerPricingMap = {};
-                  travelerPricingMap[traveler.Key || `key_${recordIndex}`] = travelerPricing;
-                  if (!uniquePricing.find(up => up.Key === travelerPricing.Key)) {
-                    uniquePricing.push(travelerPricing);
-                  }
+                travelerPricingMap[traveler.Key || `key_${recordIndex}`] = travelerPricing;
+                if (!uniquePricing.find(up => up.Key === travelerPricing.Key)) {
+                  uniquePricing.push(travelerPricing);
+                }
             
                 const travelerTicketsMap = {};
                 (tickets[locatorCode] || []).forEach(ticket => {
@@ -3088,7 +3143,17 @@ const CorperateImportPNRAddMarkUp = () => {
 
                 const uploadedCount = Object.keys(uploadedImages).filter(k => k.startsWith(`${locatorCode}_`)).length;
                 const allUploaded = uploadedCount >= bookingTravelers.length;
-                
+
+                const travelerServices = optionalServices.filter(
+                  service => service?.ServiceData?.BookingTravelerRef === traveler?.Key
+                )                
+                const travelerServicesTotalValue = travelerServices.reduce((sum, s) => {
+                  const price = typeof s?.TotalPrice === "string"
+                    ? parseFloat(s.TotalPrice.replace("INR", "").trim()) || 0
+                    : 0;
+                  return sum + price;
+                }, 0);
+
                 return (        
                   <div key={idx} className="bg-white rounded-3xl shadow-xl mb-8 overflow-hidden border border-slate-200 print:shadow-none print:border-none print:mb-4" >                  
                   <div className="bg-gradient-to-r from-blue-600 to-indigo-700 p-8 text-white">
@@ -3289,7 +3354,7 @@ const CorperateImportPNRAddMarkUp = () => {
                                 <div className="bg-white rounded-lg px-4 py-2 border border-blue-200">
                                   <p className="text-sm text-slate-500">Seat</p>
                                   <p className="font-semibold text-slate-800">
-                                    {getSeatForSegment(segment?.Key, data.freeSeats, data.optionalServices)}
+                                    {getSeatForSegment(segment?.Key, data.freeSeats, travelerServices)}
                                   </p>
                                 </div>
                               </div>
@@ -3344,7 +3409,7 @@ const CorperateImportPNRAddMarkUp = () => {
                         </div>
                       </div>  
                                               
-                      {optionalServices.length > 0 && (
+                      {travelerServices.length > 0 && (
                         <div>
                           <div className="flex items-center gap-3 mb-6">
                             <div className="w-10 h-10 bg-purple-100 rounded-full flex items-center justify-center">
@@ -3362,7 +3427,7 @@ const CorperateImportPNRAddMarkUp = () => {
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-200">
-                                {optionalServices.map((service, idx) => (
+                                {travelerServices.map((service, idx) => (
                                   <tr key={idx} className="hover:bg-slate-50">
                                     <td className="px-6 py-4 text-slate-800">
                                       {service?.ServiceInfo?.["common_v52_0:Description"] || ""}
@@ -3375,7 +3440,7 @@ const CorperateImportPNRAddMarkUp = () => {
                                 <tr className="bg-slate-50 font-semibold">
                                   <td className="px-6 py-4 text-slate-800">Total Services</td>
                                   <td className="px-6 py-4 text-right text-slate-800">
-                                    {optionalServiceTotal?.TotalPrice || ""}
+                                    INR{travelerServicesTotalValue || ""}
                                   </td>
                                 </tr>
                               </tbody>
@@ -3383,9 +3448,17 @@ const CorperateImportPNRAddMarkUp = () => {
                           </div>
                         </div>
                       )} 
-                    </div>   
+                    </div>                        
+                  </div>
+                );
+              });
 
-                    <div className="bg-gradient-to-br from-purple-50 to-indigo-50 rounded-xl p-6 mx-8 border border-purple-100">
+              return (
+                <div key={locatorCode} className="mb-12">
+                  {/* show all traveler cards */}
+                  {bookingTravelerscard}
+                  <div className="bg-white rounded-3xl shadow-xl mb-8 overflow-hidden border border-slate-200 print:shadow-none print:border-none print:mb-4" >
+                    <div className="bg-gradient-to-br from-purple-50 to-indigo-50 rounded-xl p-6 m-8 border border-purple-100">
                       <div className="flex items-center gap-3 mb-6">
                         <div className="w-10 h-10 bg-purple-100 rounded-full flex items-center justify-center">
                           <Plus className="w-5 h-5 text-purple-600" />
@@ -3393,36 +3466,7 @@ const CorperateImportPNRAddMarkUp = () => {
                         <h3 className="text-2xl font-bold text-slate-800">Add Charges</h3>
                       </div>
 
-                      <div className="space-y-4">
-                         {/* <MarkupInput
-                          key={category}
-                          label={label}  
-                          category={category}
-                          baseAmount={baseAmount}
-                          icon={Plane}
-                          locatorCode={locatorCode}
-                         /> */}
-                        {/* {uniquePricing.map((p, pIdx) => {
-                          const type = p?.PassengerTypeList?.[0]?.Code || "ADT";                 
-                          const quantity = pricingCounts[type] || 1;
-                          const pricingKey = p.Key;
-                          const baseAmount = parseFloat(p.TotalPrice.replace("INR", "") || 0);
-                          const category = `flight_${pricingKey}`;
-                          const label = `Flight Price for ${type} (x${quantity})`;
-
-                          return (
-                            <MarkupInput
-                              key={pricingKey}
-                              pricingKey={pricingKey}
-                              label={label}
-                              category={category}
-                              baseAmount={baseAmount}
-                              icon={Plane}
-                              locatorCode={locatorCode}
-                            />
-                          );
-                        })} */}
-
+                      <div className="space-y-4">                        
                         {bookingTravelers.map((traveler, travelerIndex) => {
                         const travelerType = traveler?.TravelerType || "ADT"
                               
@@ -3439,7 +3483,7 @@ const CorperateImportPNRAddMarkUp = () => {
                           );
                           const baseAmount = parseFloat(travelerPricing?.TotalPrice?.replace("INR", "") || 0)
                           const label = `Flight Price for ${traveler?.FirstName || ""} ${traveler?.LastName || ""}`  
-                              
+                          const sellPrice =  travelerPricing?.SellPrice || 0
                         return (
                           <MarkupInput
                             key={category}
@@ -3448,15 +3492,17 @@ const CorperateImportPNRAddMarkUp = () => {
                             baseAmount={baseAmount}
                             icon={Plane}
                             locatorCode={locatorCode}
+                            sellPrice={sellPrice}
                           />
                         )
-                       })}
+                        })}
 
                         {optionalServices.map((service, idx) => {
-                          console.log(service)
                           const baseAmount = parseFloat(service.TotalPrice?.replace("INR", "") || 0)
                           const label = service?.ServiceInfo?.["common_v52_0:Description"] || "Additional Service"
                           const category = `optional_${service.Key || idx}`
+                          const sellPrice =  service?.SellPrice || 0
+
                           return (
                             <MarkupInput
                               key={category}
@@ -3465,6 +3511,7 @@ const CorperateImportPNRAddMarkUp = () => {
                               baseAmount={baseAmount}
                               icon={Gift}
                               locatorCode={locatorCode}
+                              sellPrice={sellPrice}
                             />
                           )
                         })}
@@ -3488,7 +3535,7 @@ const CorperateImportPNRAddMarkUp = () => {
                             <h4 className="text-lg font-semibold text-slate-800">Upload Supporting Document</h4>
                           </div>
                           <div className="flex flex-col md:flex-row gap-4">
-                            <input
+                            {/* <input
                               type="file"
                               accept="image/*"
                               onChange={(e) => handleImageChange(locatorCode, e)}
@@ -3505,7 +3552,25 @@ const CorperateImportPNRAddMarkUp = () => {
                               }`}
                             >
                               {isUploading[locatorCode] ? 'Uploading...' : 'Upload Image'}
-                            </button>
+                            </button> */}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) => handleImageChange(locatorCode, e)}
+                            className="flex-1 px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500"
+                          />
+
+                          <button
+                            onClick={() => handleUploadImage(locatorCode)}
+                            disabled={isUploading[locatorCode] || !imageFiles[locatorCode]}
+                            className={`px-6 py-2 text-white rounded-md transition ${
+                              isUploading[locatorCode] || !imageFiles[locatorCode]
+                                ? 'bg-gray-400 cursor-not-allowed'
+                                : 'bg-purple-600 hover:bg-purple-700'
+                            }`}
+                          >
+                            {isUploading[locatorCode] ? 'Uploading...' : 'Upload Image'}
+                          </button>
                           </div>
                           {/* {uploadedImages[locatorCode] && (
                             <div className="mt-4">
@@ -3521,7 +3586,22 @@ const CorperateImportPNRAddMarkUp = () => {
                                 }}
                               />
                             </div>
-                          )} */}
+                          )} */}                  
+                          {(uploadedImages[locatorCode] || recordData[locatorCode]?.UploadImageDocumentUrl) && (
+                            <div className="mt-4">
+                              <p className="text-sm text-green-600 mb-2">
+                                Image uploaded to: {uploadedImages[locatorCode] || recordData[locatorCode]?.UploadImageDocumentUrl}
+                              </p>
+                              <img
+                                src={uploadedImages[locatorCode] || recordData[locatorCode]?.UploadImageDocumentUrl}
+                                alt="Uploaded Document"
+                                className="max-w-full h-auto rounded-md border border-gray-200"
+                                onError={(e) => {
+                                  e.target.src = "/placeholder.svg?height=200&width=200&text=Image+Not+Found"
+                                }}
+                              />
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -3557,6 +3637,7 @@ const CorperateImportPNRAddMarkUp = () => {
                                 segments,
                                 gdspnr,
                                 airlinepnr,
+                                optionalServices,
                               )
                             }
                             disabled={!uploadedImages[locatorCode]}
@@ -3628,6 +3709,31 @@ const CorperateImportPNRAddMarkUp = () => {
                             <FileText className="w-5 h-5" />
                             Send PDF Email To Accounts
                         </button>
+
+                        <button
+                          onClick={() => {
+                            setModalData({
+                              recordData,
+                              locatorCode,
+                              bookingTravelers,
+                              segments,
+                              gdspnr,
+                              airlinepnr,
+                              optionalServices,
+                            })
+                            setEmailModalOpen(true)
+                          }}
+                          disabled={!uploadedImages[locatorCode]}
+                          className={`flex items-center gap-2 px-6 py-3 text-white rounded-xl transition-all duration-200 transform hover:scale-105 shadow-lg hover:shadow-xl ${
+                            !uploadedImages[locatorCode]
+                              ? "bg-slate-400 cursor-not-allowed"
+                              : "bg-teal-600 hover:bg-teal-700"
+                          }`}
+                        >
+                          <FileText className="w-5 h-5" />
+                          Send PDF Email To Client
+                        </button>
+
                         <div className="relative group">
                           <button
                             onClick={() => handleAirCancelTicketingReq(locatorCode)}
@@ -3654,10 +3760,10 @@ const CorperateImportPNRAddMarkUp = () => {
                           )}
                         </div>
                       </div>
-                    </div>    
+                    </div>  
                   </div>
-                );
-              });
+                </div>              
+              )
             })}
 
           <div className="text-center mt-12 print:hidden">
@@ -3671,10 +3777,64 @@ const CorperateImportPNRAddMarkUp = () => {
           </div>
         </div>
       </div>
+
+      {/* Send Email Modal */}
+      {emailModalOpen && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in duration-300">
+          <div className="bg-white/95 backdrop-blur-xl rounded-3xl max-w-md w-full p-8 shadow-2xl border border-indigo-100 transform animate-in zoom-in duration-300">
+            <div className="flex justify-between items-center mb-6">
+              <h2 className="text-2xl font-bold bg-gradient-to-r from-indigo-600 to-indigo-800 bg-clip-text text-transparent">
+                Send PDF via Email
+              </h2>
+              <button
+                onClick={() => setEmailModalOpen(false)}
+                className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 transition-colors duration-200"
+              >
+                <X className="w-5 h-5 text-slate-600" />
+              </button>
+            </div>
+            <div className="mb-6">
+              <label className="block text-sm font-semibold text-slate-700 mb-3">Email Address</label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full px-4 py-3 border border-indigo-200 rounded-2xl focus:outline-none focus:ring-4 focus:ring-indigo-200 focus:border-indigo-500 transition-all duration-300 bg-white/80"
+                placeholder="Enter email address"
+              />
+            </div>         
+            <div className="flex gap-4">
+              <button
+                onClick={() => setEmailModalOpen(false)}
+                className="flex-1 px-6 py-3 bg-slate-100 text-slate-700 rounded-2xl hover:bg-slate-200 transition-all duration-300 font-semibold"
+              >
+                Cancel
+              </button>
+             <button
+              onClick={() =>
+                sendFlightInvoicePDFToClient(
+                  modalData?.recordData,
+                  modalData?.locatorCode,
+                  modalData?.bookingTravelers,
+                  modalData?.segments,
+                  modalData?.gdspnr,
+                  modalData?.airlinepnr,
+                  modalData?.optionalServices
+                )
+              }
+              className="flex-1 flex items-center justify-center gap-2 bg-gradient-to-r from-indigo-600 to-indigo-700 text-white px-6 py-3 rounded-2xl hover:from-indigo-700 hover:to-indigo-800 transition-all duration-300 shadow-lg hover:shadow-xl transform hover:scale-105 font-semibold"
+            >
+              <Mail className="w-4 h-4" />
+              Send
+            </button>
+
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );}
 }
-
 
 const CorperateImportPNRAddMarkUps = () => {
   const { supplierLocatorCode, traceId } = location.state || {}

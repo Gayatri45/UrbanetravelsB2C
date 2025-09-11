@@ -51,6 +51,10 @@ const SearchRequest = agentsequelize.define('SearchRequest', {
     type: DataTypes.STRING,
     allowNull: true,
   }, 
+  UploadImageDocumentUrl: {
+    type: DataTypes.STRING,
+    allowNull: true,   
+  },
   orgName: DataTypes.STRING,
   adults: DataTypes.INTEGER,
   children: DataTypes.INTEGER,

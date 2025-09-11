@@ -180,6 +180,7 @@ const cookieParser = require("cookie-parser");
 const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
+const { Sequelize } = require("sequelize");
 
 // Routes
 const agentRoutes = require("./routes/agentroutes");
@@ -188,6 +189,14 @@ const visaRoutes = require("./Visa/Visaapp");
 const CooperateRoutes = require("./routes/CooperateRoutes");
 const FlightBookingRoute = require("./Flights/routes/FlightBookingRoute");
 const galieoapiroutes = require("./routes/galieoapiroutes");
+const { FlightBooking } = require("./models/FlightBooking");
+const { SearchRequest } = require("./models/SearchRequest");
+// const { Op } = require("sequelize");
+const { Op, literal } = require("sequelize");
+
+SearchRequest.findOne({
+  where: literal(`JSON_CONTAINS(gdsLocatorCodes, '"D62NJ8"')`)
+});
 
 const app = express();
 // const fileUpload = require('express-fileupload');
@@ -227,7 +236,7 @@ const uploadPath = path.join(
   process.env.HOME || process.env.USERPROFILE,
   "Documents/uploads"
 );
-
+app.use("/uploads", express.static(uploadPath));
 // Ensure upload dir exists
 if (!fs.existsSync(uploadPath)) {
   fs.mkdirSync(uploadPath, { recursive: true });
@@ -243,18 +252,62 @@ const upload = multer({ storage });
 /* -------------------------------
    🖼 Old API (image uploads)
 ---------------------------------*/
-app.post("/api/upload", upload.single("image"), (req, res) => {
+// app.post("/api/upload", upload.single("image"), (req, res) => {
+//   if (!req.file) {
+//     return res.status(400).json({ success: false, message: "No file uploaded" });
+//   }
+
+//   res.json({
+//     success: true,
+//     path: req.file.path, // absolute path in Documents/uploads
+//     filename: req.file.filename,
+//     mimetype: req.file.mimetype,
+//     size: req.file.size,
+//   });
+// });
+
+app.post("/api/upload", upload.single("image"), async (req, res) => {
   if (!req.file) {
     return res.status(400).json({ success: false, message: "No file uploaded" });
   }
 
-  res.json({
-    success: true,
-    path: req.file.path, // absolute path in Documents/uploads
-    filename: req.file.filename,
-    mimetype: req.file.mimetype,
-    size: req.file.size,
-  });
+  const { locatorCode } = req.body; // ✅ send this from frontend
+  const fileUrl = `http://192.168.1.31:3000/uploads/${req.file.filename}`;
+
+  try {
+    // Update the record in FlightBooking
+    if (locatorCode) {
+      const searchRequest = await SearchRequest.findOne({
+        where: literal(`JSON_CONTAINS(gdsLocatorCodes, '"${locatorCode}"')`)
+      });
+      
+      if (searchRequest) {
+        // Update SearchRequest with uploaded image URL
+        await searchRequest.update({ UploadImageDocumentUrl: fileUrl });
+
+        // 2️⃣ Get all related FlightBookings
+        const flightBookings = await FlightBooking.findAll({
+          where: { searchRequestId: searchRequest.searchRequestId },
+        });
+
+        // 3️⃣ Update each FlightBooking with the same image URL
+        for (const booking of flightBookings) {
+          await booking.update({ UploadImageDocumentUrl: fileUrl });
+        }
+      }
+    }
+
+    res.json({
+      success: true,
+      url: fileUrl,
+      filename: req.file.filename,
+      mimetype: req.file.mimetype,
+      size: req.file.size,
+    });
+  } catch (err) {
+    console.error("DB update error:", err);
+    res.status(500).json({ success: false, message: "Failed to save image in DB" });
+  }
 });
 
 /* -------------------------------
