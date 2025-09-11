@@ -6119,3 +6119,613 @@ const CorperateImportPNRAddMarkUps = () => {
 
   // tickets = your tickets array
 // travelers = bookingTravelers array from map
+
+const CorperateImportPNRAddMarkUps = () => {
+  const { supplierLocatorCode, traceId } = location.state || {}
+  const [universalRecords, setUniversalRecords] = useState([])
+  const [recordData, setRecordData] = useState({})
+  const [successMessage, setSuccessMessage] = useState("")
+  const [isGenerating, setIsGenerating] = useState({})
+  const [tickets, setTickets] = useState({})
+  const [markupData, setMarkupData] = useState({})
+  const [isMarkupSaved, setIsMarkupSaved] = useState({})
+  const [error, setError] = useState("")
+  const [isLoading, setIsLoading] = useState(false)
+  const [bookingContext, setBookingContext] = useState({})
+  const [imageFiles, setImageFiles] = useState({})
+  const [isUploading, setIsUploading] = useState({})
+  const [uploadedImages, setUploadedImages] = useState({})
+  const { searchRequestId } = useParams()
+  const navigate = useNavigate()
+  const [isUniversalRecord, setIsUniversalRecord] = useState(false)
+  const [productionInfo, setProductionInfo] = useState({name: ""})
+  const [projectInfo, setProjectInfo] = useState({name: ""})
+  const [gstInfo, setGstInfo] = useState({})
+  const [corporateStaff, setCorporateStaff] = useState({})
+
+  useEffect(() => {
+    console.log("searchRequestId: ", searchRequestId)
+    const staff = JSON.parse(localStorage.getItem("staffInfo") || "{}")
+    const key = staff.staffUniqueKey
+    const fetchFlightBookingBySearchId = async () => {
+      try {
+        const url = `${API_URL}/bookings/staff/${staff?.staffId}/${searchRequestId}`
+        console.log(`Sending request to: ${url}`)
+        const config = {
+          withCredentials: true,
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${localStorage.getItem("accessToken") || ""}`,
+          },
+        };
+        console.log("Axios request config:", config)
+        const response = await axios.get(url, config)
+        console.log("IMPORT PNR RESPONSE:", response.data)
+        const flightBookings = response.data?.searchRequests?.flightBookingList || [];
+        const newRecordData = {};
+        setTickets(response.data?.searchRequests?.flightBookingList?.[0]?.Tickets)        
+        flightBookings.forEach((booking, index) => {
+          const locatorCode =
+            booking?.ProviderReservationInfo?.LocatorCode || `unknown_${index}`;
+
+          const optionalServices = Array.isArray(booking?.OptionalServices)
+            ? booking.OptionalServices
+            : [];
+
+          const optionalServiceTotalValue = optionalServices.reduce((sum, s) => {
+            const price = typeof s?.TotalPrice === "string"
+              ? parseFloat(s.TotalPrice.replace("INR", "").trim()) || 0
+              : 0;
+            return sum + price;
+          }, 0);
+
+          newRecordData[locatorCode] = {
+            bookingTravelers: booking?.FlightTravelersList || [],
+            airSegments: booking?.AirSegmentList || [],
+            pricingInfo: booking?.AirPricingInfo || [],
+            optionalServices,
+            optionalServiceTotal: {
+              TotalPrice: optionalServiceTotalValue + "INR",
+            },
+            airReservations: [
+              {
+                "air:AirPricingInfo": booking?.AirPricingInfo || [],
+                "air:AirSegment": booking?.AirSegmentList || [],
+              },
+            ],
+            gdspnr: locatorCode,
+            airlinepnr:
+              response.data?.searchRequests?.airlineLocatorCodes?.[index] || "",
+            freeSeats: booking?.FreeSeats || [],
+            isCancelled: false,
+            isCancelling: false,
+          };
+        });
+        setRecordData(newRecordData);
+        setUniversalRecords(flightBookings);
+        setIsUniversalRecord(true)
+        const searchRequests = response.data?.searchRequests || {}
+        setCorporateStaff({
+          name: searchRequests?.staffId ? searchRequests?.StaffDetails?.name : "", 
+          email: searchRequests?.staffId ? searchRequests?.StaffDetails?.email : "",  
+        })
+        setProductionInfo( searchRequests?.ProductionId ? {
+          name: searchRequests?.ProductionId ? searchRequests?.Productions?.productionName : "" 
+        } : null)
+        setProjectInfo(searchRequests?.ProjectId ? {
+          name: searchRequests?.ProjectId ? searchRequests.Projects?.name : "" 
+        } : null)
+
+        if (searchRequests?.ProductionId && searchRequests?.Productions?.gstDetails) {
+          const { gstArea, gstCity, gstPostalCode, gstCompanyName, gstAddress, gstEmail, gstPhoneNumber } =
+            searchRequests?.Productions?.gstDetails;
+
+          const addressParts = [gstAddress, gstArea, gstCity, gstPostalCode].filter(Boolean).join(",  ");
+
+          setGstInfo({
+            number: addressParts || null,
+            companyName: gstCompanyName || null,
+            address: gstAddress || null,
+            email: gstEmail || null,
+            phone: gstPhoneNumber || null,
+          });
+        } else {
+          setGstInfo(null);
+        }
+        if (!response.data.Projects || response.data.Projects.length === 0) {
+          toast.error("No projects found for this production")
+        }
+      } catch (err) {
+        console.error("Error fetching projects:", err.message, err.response?.data)
+        const errorMsg = err.response?.data?.error || "Failed to load projects"
+        setError(errorMsg)
+        toast.error(errorMsg)
+        if (err.response?.status === 403 || err.response?.status === 404) {
+          navigate("/corporate/productions")
+        }
+      }
+    }
+    fetchFlightBookingBySearchId()    
+  }, [searchRequestId, navigate]);
+
+  const getSeatForSegment = (segmentKey, freeSeats, optionalServices, travelerKey) => {
+    const seatService = optionalServices.find(
+      service =>
+        service.Type === "PreReservedSeatAssignment" &&
+        service?.["common_v52_0:ServiceData"]?.AirSegmentRef === segmentKey &&
+        service.BookingTravelerRef === travelerKey
+    )
+
+    const free = Array.isArray(freeSeats) ? freeSeats : freeSeats ? [freeSeats] : []
+    const freeSeat = free.find(seat => seat.SegmentRef === segmentKey && seat.BookingTravelerRef === travelerKey)
+
+    return seatService?.["common_v52_0:ServiceData"]?.Data || freeSeat?.Seat || "Preferred Seats"
+  }
+
+  const handleMarkupChange = (locatorCode, category, value) => {
+    const cleanValue = value.replace(/[^0-9.]/g, '')
+    const parts = cleanValue.split('.')
+    const formattedValue = parts.length > 1 ? `${parts[0]}.${parts.slice(1).join('')}` : cleanValue
+    const numValue = Number.parseFloat(formattedValue) || 0
+    
+    setMarkupData(prev => ({
+      ...prev,
+      [locatorCode]: {
+        ...prev[locatorCode],
+        [category]: numValue
+      }
+    }))
+  }
+
+  const handleSaveMarkup = async (locatorCode) => {
+    setIsLoading(true)
+    try {
+      const data = recordData[locatorCode]
+      const bookingTravelers = data.bookingTravelers
+      const optionalServices = data.optionalServices
+      const airReservations = data.airReservations
+      let allAssigned = true
+
+      // Check flight markups
+      const pricingTypes = new Set(bookingTravelers.map(t => t.TravelerType || "ADT"));
+      pricingTypes.forEach(type => {
+        let pricingInfo = null
+        for (const reservation of airReservations) {
+          const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"]) ? reservation["air:AirPricingInfo"] : [reservation["air:AirPricingInfo"]]
+          pricingInfo = pricingInfos.find(p => p?.["air:PassengerType"]?.Code === type)
+          if (pricingInfo) break
+        }
+
+        const category = `flight_${pricingInfo?.Key}`
+        const base = parseFloat(pricingInfo?.TotalPrice.replace("INR", "") || 0)
+        const sell = markupData[locatorCode]?.[category] ?? base
+        if (sell < base) {
+          allAssigned = false
+          setError(`Sell price for type ${type} must be at least ₹${base.toLocaleString()}`)
+        }
+      })
+
+      // Check optional markups
+      optionalServices.forEach(service => {
+        const category = `optional_${service.Key}`
+        const base = parseFloat(service.TotalPrice.replace("INR", "") || 0)
+        const sell = markupData[locatorCode]?.[category] ?? base
+        if (sell < base) {
+          allAssigned = false
+          setError(`Sell price for ${service["common_v52_0:ServiceInfo"]?.["common_v52_0:Description"] || "Additional Service"} must be at least ₹${base.toLocaleString()}`)
+        }
+      })
+
+      if (!allAssigned) {
+        setTimeout(() => setError(""), 5000)
+        return
+      }
+      console.log(markupData[locatorCode])
+      console.log("Saving markup data:", markupData[locatorCode])
+
+      const flightKeys = [];
+      const optionalKeys = [];
+
+      for (const key of Object.keys(markupData[locatorCode] || {})) {
+        if (key.startsWith("flight_")) {
+          flightKeys.push(key);
+        } else if (key.startsWith("optional_")) {
+          optionalKeys.push(key);
+        }
+      }
+
+      const flightData = flightKeys.map(flightKey => ({
+        id: flightKey.split("flight_")[1],
+        value: markupData[locatorCode][flightKey],
+      }));
+
+      const optionalData = optionalKeys.length > 0
+        ? optionalKeys.map(optionalKey => ({
+            id: optionalKey.split("optional_")[1],
+            value: markupData[locatorCode][optionalKey],
+          }))
+        : null;
+      const respCreateReservation = JSON.parse(sessionStorage.getItem("respCreateReservation") || "{}")
+
+      const requestData = {
+        flights: flightData,
+        optionals: optionalData,
+        bookingContext,
+        respCreateReservation
+      };
+      const responseSellPrice = await saveCorporateSellPrice(requestData);
+
+      setSuccessMessage("Markup saved successfully!")
+      setIsMarkupSaved(prev => ({ ...prev, [locatorCode]: true }))
+      setTimeout(() => setSuccessMessage(""), 3000)
+    } catch (err) {
+      setError("Failed to save markup")
+      setTimeout(() => setError(""), 5000)
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const handleImageChange = (compositeKey, e) => {
+    const file = e.target.files[0]
+    if (file) {
+      setImageFiles(prev => ({ ...prev, [compositeKey]: file }))
+    }
+  }
+
+  const handleUploadImage = async (compositeKey) => {
+    const file = imageFiles[compositeKey];
+    if (!file) {
+      setError("No image selected");
+      setTimeout(() => setError(""), 3000);
+      return;
+    }
+
+    setIsUploading(prev => ({ ...prev, [compositeKey]: true }));
+
+    try {
+      const formData = new FormData();
+      formData.append("image", file, `${compositeKey}_${file.name}`);
+
+      const res = await fetch("http://192.168.1.31:3000/api/upload", {
+        method: "POST",
+        body: formData,
+      });
+
+      const data = await res.json()
+      console.log("Server response:", data);
+
+      if (data.success) {
+        setUploadedImages(prev => ({ ...prev, [compositeKey]: data.path }));
+        setSuccessMessage(`Image uploaded successfully!`);
+        setTimeout(() => setSuccessMessage(""), 3000);
+      } else {
+        throw new Error(data.message || "Upload failed");
+      }
+    } catch (err) {
+      setError(`Failed to upload image: ${err.message}`);
+      setTimeout(() => setError(""), 3000);
+    } finally {
+      setIsUploading(prev => ({ ...prev, [compositeKey]: false }));
+    }
+  };
+
+  const MarkupInput = ({ label, category, baseAmount, icon: Icon, locatorCode }) => {
+    const [inputError, setInputError] = useState("")
+    
+    const handleInputChange = (e) => {
+      const value = e.target.value
+      const numValue = Number.parseFloat(value.replace(/[^0-9.]/g, "")) || 0
+      
+      if (numValue < baseAmount) {
+        setInputError(`Sell price must be at least ₹${baseAmount.toLocaleString()}`)
+      } else {
+        setInputError("")
+      }
+      
+      handleMarkupChange(locatorCode, category, value)
+    }
+
+    return (
+      <div className="bg-white rounded-lg p-4 border border-gray-200">
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center">
+            <Icon className="w-5 h-5 text-blue-600 mr-2" />
+            <span className="font-medium text-gray-800">{label}</span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div>
+            <label className="block text-xs font-medium text-gray-700 mb-1">Purchase Price</label>
+            <div className="px-3 py-2 bg-blue-50 border border-blue-200 rounded-md text-sm font-medium text-blue-700">
+              ₹{baseAmount.toLocaleString()}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-gray-700 mb-1">Sell Price</label>
+            <div className="relative">
+              <input
+                type="number"
+                min={baseAmount}
+                step="0.01"
+                value={markupData[locatorCode]?.[category] ?? ''}
+                placeholder={baseAmount.toLocaleString()}
+                onChange={handleInputChange}
+                disabled={isMarkupSaved[locatorCode]}
+                className={`w-full px-3 py-2 border ${inputError ? 'border-red-500' : 'border-gray-300'} rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${isMarkupSaved[locatorCode] ? 'bg-gray-100 cursor-not-allowed' : ''}`}
+              />
+              {inputError && (
+                <div className="absolute -bottom-6 text-xs text-red-500">{inputError}</div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  function getTravelerTickets(travelerKey, tickets) {
+    return (tickets || []).filter(ticket => ticket.BookingTravelerRef === travelerKey);
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 pt-16 print:bg-white">
+    
+      <div className="container mx-auto px-4 py-8">
+        <div className="max-w-6xl mx-auto">
+  
+          {isUniversalRecord &&
+            universalRecords.map((record, recordIndex) => {
+              const locatorCode = record?.ProviderReservationInfo?.LocatorCode || `unknown_${recordIndex}`;
+              const data = recordData[locatorCode] || {};
+              const bookingTravelers = data.bookingTravelers || [];
+              const segments = data.airSegments || [];
+              const pricingInfo = data.pricingInfo || [];
+              const optionalServices = data.optionalServices || [];
+              const optionalServiceTotal = data.optionalServiceTotal || {};
+              const airReservations = data.airReservations || [];
+              const gdspnr = data.gdspnr || "";
+              const airlinepnr = data.airlinepnr || "";
+
+              let totalBase = 0;
+              let totalTaxes = 0;
+              let totalAmount = 0;
+
+              airReservations.forEach((reservation) => {
+                const pricingInfos = Array.isArray(reservation?.["air:AirPricingInfo"])
+                  ? reservation["air:AirPricingInfo"]
+                  : [reservation["air:AirPricingInfo"]];
+                pricingInfos.forEach((pricing) => {
+                  totalBase += parseFloat(pricing?.BasePrice?.replace("INR", "") || 0);
+                  totalTaxes += parseFloat(pricing?.Taxes?.replace("INR", "") || 0);
+                  totalAmount += parseFloat(pricing?.TotalPrice?.replace("INR", "") || 0);
+                });
+              });
+
+              const uniquePricing = [];
+              const pricingCounts = {};
+              const travelerPricingMap = {};
+              bookingTravelers.forEach(traveler => {
+                const type = traveler.TravelerType || "ADT";
+                pricingCounts[type] = (pricingCounts[type] || 0) + 1;
+                let travelerPricing = pricingInfo.find(p => p?.PassengerTypeList?.Code === type);
+                travelerPricingMap[traveler.Key || `key_${recordIndex}`] = travelerPricing;
+                if (!uniquePricing.find(up => up.Key === travelerPricing.Key)) {
+                  uniquePricing.push(travelerPricing);
+                }
+                console.log("traveler ", traveler);
+              });
+
+              const travelerTicketsMap = {};
+              (tickets[locatorCode] || []).forEach(ticket => {
+                if (ticket.BookingTravelerRef) {
+                  if (!travelerTicketsMap[ticket.BookingTravelerRef]) {
+                    travelerTicketsMap[ticket.BookingTravelerRef] = [];
+                  }
+                  travelerTicketsMap[ticket.BookingTravelerRef].push(ticket);
+                }
+              });
+
+              const uploadedCount = Object.keys(uploadedImages).filter(k => k.startsWith(`${locatorCode}_`)).length;
+              const allUploaded = uploadedCount >= bookingTravelers.length;
+
+              return (
+                <div key={recordIndex} className="bg-white rounded-3xl shadow-xl mb-8 overflow-hidden border border-slate-200 print:shadow-none print:border-none print:mb-4">            
+                
+                  <div className="bg-gradient-to-br from-purple-50 to-indigo-50 rounded-xl p-6 mx-8 border border-purple-100">
+                    <div className="flex items-center gap-3 mb-6">
+                      <div className="w-10 h-10 bg-purple-100 rounded-full flex items-center justify-center">
+                        <Plus className="w-5 h-5 text-purple-600" />
+                      </div>
+                      <h3 className="text-2xl font-bold text-slate-800">Add Charges</h3>
+                    </div>
+
+                    <div className="space-y-4">
+                      {uniquePricing.map((p, pIdx) => {
+                        console.log("pIdx ", p)
+                        const type = p?.["air:PassengerType"]?.Code || "ADT";
+                        const quantity = pricingCounts[type] || 1;
+                        const label = `Flight Price for ${type} (x${quantity})`;
+                        const category = `flight_${pIdx}`;
+                        const baseAmount = parseFloat(p.TotalPrice.replace("INR", "") || 0);
+                        return (
+                          <MarkupInput
+                            key={category}
+                            label={label}
+                            category={category}
+                            baseAmount={baseAmount}
+                            icon={Plane}
+                            locatorCode={locatorCode}
+                          />
+                        );
+                      })}
+
+                      {optionalServices.map((service, idx) => {
+                        const baseAmount = parseFloat(service.TotalPrice.replace("INR", "") || 0)
+                        const label = service["common_v52_0:ServiceInfo"]?.["common_v52_0:Description"] || "Additional Service"
+                        const category = `optional_${service.Key}`
+                        return (
+                          <MarkupInput
+                            key={category}
+                            label={label}
+                            category={category}
+                            baseAmount={baseAmount}
+                            icon={Gift}
+                            locatorCode={locatorCode}
+                          />
+                        )
+                      })}
+                    </div>
+
+                    <button
+                      onClick={() => handleSaveMarkup(locatorCode)}
+                      disabled={isLoading || isMarkupSaved[locatorCode]}
+                      className="w-full mt-4 bg-purple-600 hover:bg-purple-700 disabled:bg-purple-400 text-white font-medium py-3 rounded-lg transition duration-300 flex items-center justify-center"
+                    >
+                      <Save className="w-4 h-4 mr-2" />
+                      {isLoading ? "Saving..." : "Save Settings"}
+                    </button>
+
+                    {isMarkupSaved[locatorCode] && (
+                      bookingTravelers.map((traveler, idx) => {
+                        const travelerKey = traveler.Key || `key_${idx}`;
+                        const compositeKey = `${locatorCode}_${travelerKey}`;
+                        const travelerName = `${traveler?.["common_v52_0:BookingTravelerName"]?.Prefix || ""} ${traveler?.["common_v52_0:BookingTravelerName"]?.First || ""} ${traveler?.["common_v52_0:BookingTravelerName"]?.Last || ""}`;
+                        return (
+                          <div key={idx} className="mt-4 bg-white rounded-xl p-6 border border-purple-200">
+                            <div className="flex items-center gap-3 mb-4">
+                              <div className="w-8 h-8 bg-purple-100 rounded-full flex items-center justify-center">
+                                <Award className="w-4 h-4 text-purple-600" />
+                              </div>
+                              <h4 className="text-lg font-semibold text-slate-800">Upload Supporting Document for {travelerName}</h4>
+                            </div>
+                            <div className="flex flex-col md:flex-row gap-4">
+                              <input
+                                type="file"
+                                accept="image/*"
+                                onChange={(e) => handleImageChange(compositeKey, e)}
+                                disabled={!!uploadedImages[compositeKey]}
+                                className="flex-1 px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500"
+                              />
+                              <button
+                                onClick={() => handleUploadImage(compositeKey)}
+                                disabled={isUploading[compositeKey] || !imageFiles[compositeKey] || !!uploadedImages[compositeKey]}
+                                className={`px-6 py-2 text-white rounded-md transition ${
+                                  isUploading[compositeKey] || !imageFiles[compositeKey] || !!uploadedImages[compositeKey]
+                                    ? 'bg-gray-400 cursor-not-allowed'
+                                    : 'bg-purple-600 hover:bg-purple-700'
+                                }`}
+                              >
+                                {isUploading[compositeKey] ? 'Uploading...' : 'Upload Image'}
+                              </button>
+                            </div>
+                            {uploadedImages[compositeKey] && (
+                              <div className="mt-4 text-sm text-green-600">
+                                Image uploaded successfully for {travelerName}
+                              </div>
+                            )}
+                            <div className="mt-4 flex flex-wrap gap-4">
+                              <button
+                                onClick={() => generateFlightInvoicePDF(recordData, locatorCode, traveler, segments, gdspnr, airlinepnr, airReservations, optionalServices, optionalServiceTotal)}
+                                disabled={!uploadedImages[compositeKey]}
+                                className={`flex items-center gap-2 px-6 py-3 text-white rounded-xl transition-all duration-200 transform hover:scale-105 shadow-lg hover:shadow-xl ${!uploadedImages[compositeKey] ? "bg-slate-400 cursor-not-allowed" : "bg-blue-600 hover:bg-blue-700"}`}
+                              >
+                                <Download className="w-5 h-5" />
+                                Download PDF
+                              </button>
+                              <button
+                                onClick={() => generateFlightInvoicePDFNoPrice(locatorCode, traveler, segments, gdspnr, airlinepnr)}
+                                disabled={!uploadedImages[compositeKey]}
+                                className={`flex items-center gap-2 px-6 py-3 text-white rounded-xl transition-all duration-200 transform hover:scale-105 shadow-lg hover:shadow-xl ${!uploadedImages[compositeKey] ? "bg-slate-400 cursor-not-allowed" : "bg-teal-600 hover:bg-teal-700"}`}
+                              >
+                                <Download className="w-5 h-5" />
+                                Download PDF (No Price)
+                              </button>
+                              <button
+                                onClick={() => handleGenerateAccountantPDF(locatorCode, traveler)}
+                                disabled={!uploadedImages[compositeKey]}
+                                className={`flex items-center gap-2 px-6 py-3 text-white rounded-xl transition-all duration-200 transform hover:scale-105 shadow-lg hover:shadow-xl ${!uploadedImages[compositeKey] ? "bg-slate-400 cursor-not-allowed" : "bg-indigo-600 hover:bg-indigo-700"}`}
+                              >
+                                <Download className="w-5 h-5" />
+                                Download Accountant PDF
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  <div className="bg-slate-50 p-6 print:hidden mx-8 mb-8 rounded-xl">
+                    <div className="flex flex-wrap gap-4 justify-center">
+                      <button
+                        onClick={() => handleSendToWhatsAppGroup(locatorCode)}
+                        disabled={!allUploaded}
+                        className={`flex items-center gap-2 px-6 py-3 text-white rounded-xl transition-all duration-200 transform hover:scale-105 shadow-lg hover:shadow-xl ${!allUploaded ? "bg-slate-400 cursor-not-allowed" : "bg-green-600 hover:bg-green-700"}`}
+                      >
+                        <Share2 className="w-5 h-5" />
+                        Send to WhatsApp Group
+                      </button>
+
+                      <button
+                        onClick={handlePrintTicket}
+                        disabled={!allUploaded}
+                        className={`flex items-center gap-2 px-6 py-3 text-white rounded-xl transition-all duration-200 transform hover:scale-105 shadow-lg hover:shadow-xl ${!allUploaded ? "bg-slate-400 cursor-not-allowed" : "bg-slate-600 hover:bg-slate-700"}`}
+                      >
+                        <Printer className="w-5 h-5" />
+                        Print Ticket
+                      </button>
+
+                      <button
+                        onClick={() => handleAirTicketing(locatorCode)}
+                        disabled={isGenerating[locatorCode] || !allUploaded}
+                        className={`flex items-center gap-2 px-6 py-3 text-white rounded-xl transition-all duration-200 transform hover:scale-105 shadow-lg hover:shadow-xl ${
+                          isGenerating[locatorCode] || !allUploaded ? "bg-slate-400 cursor-not-allowed" : "bg-purple-600 hover:bg-purple-700"
+                        }`}
+                      >
+                        {isGenerating[locatorCode] ? (
+                          <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                        ) : (
+                          <Plane className="w-5 h-5" />
+                        )}
+                        {isGenerating[locatorCode] ? "Generating..." : "Generate Ticket"}
+                      </button>
+
+                      <div className="relative group">
+                        <button
+                          onClick={() => handleAirCancelTicketingReq(locatorCode)}
+                          disabled={data.isCancelled || data.isCancelling || !allUploaded}
+                          className={`flex items-center gap-2 px-6 py-3 text-white rounded-xl transition-all duration-200 transform hover:scale-105 shadow-lg hover:shadow-xl ${
+                            data.isCancelled || data.isCancelling || !allUploaded ? "bg-slate-400 cursor-not-allowed" : "bg-red-600 hover:bg-red-700"
+                          }`}
+                        >
+                          {data.isCancelling ? (
+                            <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                          ) : (
+                            <XCircle className="w-5 h-5" />
+                          )}
+                          {data.isCancelling ? "Cancelling..." : "Cancel Booking"}
+                        </button>
+
+                        {data.isCancelled && (
+                          <div className="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 hidden group-hover:block">
+                            <div className="bg-slate-800 text-white text-sm px-3 py-2 rounded-lg whitespace-nowrap">
+                              Booking already cancelled
+                              <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-slate-800"></div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>    
+                </div>
+              );
+            })}
+        
+        </div>
+      </div>
+    </div>
+  );
+}

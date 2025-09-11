@@ -163,7 +163,7 @@ const PaymentGatewayPage = () => {
           console.log("saved Create Reservation Response ", saveResponse)
           const flightBookings = saveResponse?.data?.flightBooking
           const flightBookingId = flightBookings?.flightBookingId
-          flightBookingIds.push(saveResponse?.data?.flightBookingId)
+          flightBookingIds.push(flightBookingId)
           const reservation = response.data?.AirCreateReservationRsp?.['universal:UniversalRecord'] || {}
           locatorCodes.push(reservation.LocatorCode)
           const locatorCode = reservation?.LocatorCode

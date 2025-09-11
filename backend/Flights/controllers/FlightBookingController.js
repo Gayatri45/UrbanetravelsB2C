@@ -1441,138 +1441,7 @@ const generateCsvData = async (userId, userType, searchRequestIds) => {
               OptionalServices: OptionalServiceData,
             };
           })
-      );        
-      
-      // if (flightBookingList && flightBookingList.length > 0) {
-      //   for (const booking of flightBookingList) {
-
-      //     // console.log("flightBookingList ", flightBookingList)
-      //     const bookingData = {
-      //       ...logData,
-      //       Booking_ID: booking.flightBookingId,
-      //       Booking_LocatorCode: booking.LocatorCode,
-      //       Booking_TransactionId: booking.TransactionId || 'N/A',
-      //       Booking_Status: booking.Status || 'N/A',
-      //       Booking_Name: booking[userType === 'agent' ? 'agentName' : 'staffName'] || 'N/A',          
-      //       Booking_ProviderReservationInfo: JSON.stringify(parseIfString(booking.ProviderReservationInfo, 'ProviderReservationInfo', booking.flightBookingId)),
-      //       Booking_AgencyInfo: JSON.stringify(parseIfString(booking.AgencyInfo, 'AgencyInfo', booking.flightBookingId)),
-      //       Booking_FormOfPayment: JSON.stringify(parseIfString(booking.FormOfPayment, 'FormOfPayment', booking.flightBookingId)),
-      //     };
-
-      //     if (booking.FlightTravelersList && booking.FlightTravelersList.length > 0) {
-      //       for (const traveler of booking.FlightTravelersList) {
-      //         // const travelerName = parseIfString(traveler.BookingTravelerName, 'BookingTravelerName', traveler.id);
-      //         // const travelerAddress = parseIfString(traveler.Address, 'Address', traveler.fightTravelersId);
-      //         // console.log('traveler ', traveler)
-      //         const csvRow = {
-      //           ...bookingData,
-      //           Traveler_ID: traveler.fightTravelersId,
-      //           Traveler_Type: traveler.TravelerType || 'ADT',
-      //           Traveler_Name: `${traveler.Prefix || ''} ${traveler.FirstName || ''} ${traveler.LastName || ''}`,
-      //           Traveler_Email: traveler.EmailID?.[0]?.EmailID || (Array.isArray(traveler.EmailID) ? traveler.EmailID?.[0]?.EmailID : 'N/A'),
-      //           Traveler_Phone: traveler.PhoneNumber?.[0]?.Number || (Array.isArray(traveler.PhoneNumber) ? traveler.PhoneNumber?.[0]?.Number : 'N/A'),
-      //           Traveler_Address: `${traveler.AddressName || ''} ${traveler.Street || ''} ${traveler.City || ''} ${traveler?.State || ''}  ${traveler?.Country || ''}  ${traveler?.PostalCode || ''}` || 'N/A',                          
-      //         };
-
-      //         if (booking.AirSegmentList && booking.AirSegmentList.length > 0) {
-      //           for (const segment of booking.AirSegmentList) {
-      //               const segmentRow = {
-      //                 ...csvRow,
-      //                 AirSegment_ID: segment.segmentId,
-      //                 AirSegment_Carrier: segment.Carrier || 'N/A',
-      //                 AirSegment_FlightNumber: segment.FlightNumber || 'N/A',
-      //                 AirSegment_Origin: segment.Origin || 'N/A',
-      //                 AirSegment_Destination: segment.Destination || 'N/A',
-      //                 AirSegment_DepartureTime: segment.DepartureTime || 'N/A',   // keep as string
-      //                 AirSegment_ArrivalTime: segment.ArrivalTime || 'N/A',
-      //                 AirSegment_CabinClass: segment.CabinClass || 'N/A',
-      //                 AirSegment_ClassOfService: segment.ClassOfService || 'N/A',
-      //                 AirSegment_Equipment: segment.Equipment || 'N/A',
-      //                 AirSegment_Status: segment.Status || 'N/A',
-      //                 AirSegment_ETicketability: segment.ETicketability || 'N/A',
-      //                 AirSegment_AvailabilitySource: segment.AvailabilitySource || 'N/A',
-      //                 AirSegment_ChangeOfPlane: segment.ChangeOfPlane || 'N/A',
-      //                 AirSegment_Group: segment.Group || 'N/A',
-      //                 AirSegment_Key: segment.Key || 'N/A',
-      //                 AirSegment_OriginTerminal: segment.OriginTerminal || 'N/A',
-      //                 AirSegment_DestinationTerminal: segment.DestinationTerminal || 'N/A',
-      //                 AirSegment_TravelTime: segment.TravelTime || 'N/A',
-      //                 AirSegment_FlightTime: segment.FlightTime || 'N/A',
-      //                 AirSegment_ProviderCode: segment.ProviderCode || 'N/A',
-      //                 AirSegment_ProviderReservationInfoRef: segment.ProviderReservationInfoRef || 'N/A',
-      //                 AirSegment_ProviderSegmentOrder: segment.ProviderSegmentOrder || 'N/A',
-      //                 AirSegment_OptionalServicesIndicator: segment.OptionalServicesIndicator || 'N/A',
-      //                 AirSegment_GuaranteedPaymentCarrier: segment.GuaranteedPaymentCarrier || 'N/A',
-      //                 AirSegment_MarriageGroup: segment.MarriageGroup || 'N/A',
-      //                 AirSegment_LinkAvailability: segment.LinkAvailability || 'N/A',
-      //                 AirSegment_ElStat: segment.ElStat || 'N/A',
-      //                 AirSegment_FlightDetailsElStat: segment.FlightDetailsElStat || 'N/A',
-      //                 AirSegment_AutomatedCheckin: segment.AutomatedCheckin ? 'Yes' : 'No',
-      //                 AirSegment_SellMessage: JSON.stringify(segment.SellMessage || {}),
-      //                 AirSegment_AirConnection: JSON.stringify(segment.airConnection || {}),
-      //                 AirSegment_CreatedAt: new Date(segment.createdAt).toISOString(),
-      //                 AirSegment_UpdatedAt: new Date(segment.updatedAt).toISOString(),
-      //               };
-
-      //             if (booking.AirPricingInfo && booking.AirPricingInfo.length > 0) {
-      //               for (const pricing of booking.AirPricingInfo) {                          
-      //                 const mergedPricing = {
-      //                   AirPricingInfo_ID: pricing.airPricingInfoId,
-      //                   AirPricingInfoGroup: pricing.AirPricingInfoGroup || 'N/A',
-      //                   AirPricingInfo_AirPricingModifiers: JSON.stringify(pricing.AirPricingModifiers || {}),
-      //                   AirPricingInfo_ApproximateBasePrice: pricing.ApproximateBasePrice || 'N/A',
-      //                   AirPricingInfo_ApproximateTotalPrice: pricing.ApproximateTotalPrice || 'N/A',
-      //                   AirPricingInfo_BasePrice: pricing.BasePrice || 'N/A',
-      //                   AirPricingInfo_TotalPrice: pricing.TotalPrice || 'N/A',
-      //                   AirPricingInfo_SellPrice: pricing.SellPrice || 'N/A',
-      //                   AirPricingInfo_Taxes: pricing.Taxes || 'N/A',
-      //                   AirPricingInfo_Refundable: pricing.Refundable || 'N/A',
-      //                   AirPricingInfo_Exchangeable: pricing.Exchangeable || 'N/A',
-      //                   AirPricingInfo_ETicketability: pricing.ETicketability || 'N/A',
-      //                   AirPricingInfo_IncludesVAT: pricing.IncludesVAT || 'N/A',
-      //                   AirPricingInfo_ElStat: pricing.ElStat || 'N/A',
-      //                   AirPricingInfo_Key: pricing.Key || 'N/A',
-      //                   AirPricingInfo_LatestTicketingTime: pricing.LatestTicketingTime || 'N/A',
-      //                   AirPricingInfo_TrueLastDateToTicket: pricing.TrueLastDateToTicket || 'N/A',
-      //                   AirPricingInfo_PlatingCarrier: pricing.PlatingCarrier || 'N/A',
-      //                   AirPricingInfo_PricingMethod: pricing.PricingMethod || 'N/A',
-      //                   AirPricingInfo_PricingType: pricing.PricingType || 'N/A',
-      //                   AirPricingInfo_ProviderCode: pricing.ProviderCode || 'N/A',
-      //                   AirPricingInfo_ProviderReservationInfoRef: pricing.ProviderReservationInfoRef || 'N/A',
-
-      //                   // JSON / array fields
-      //                   AirPricingInfo_BookingTravelerRef: JSON.stringify(pricing.BookingTravelerRef || []),
-      //                   AirPricingInfo_CancelPenalty: JSON.stringify(pricing.CancelPenalty || []),
-      //                   AirPricingInfo_ChangePenalty: JSON.stringify(pricing.ChangePenalty || []),
-      //                   AirPricingInfo_FareCalc: JSON.stringify(pricing.FareCalc || {}),
-      //                   AirPricingInfo_FareCalculationInd: pricing.FareCalculationInd || 'N/A',
-      //                   AirPricingInfo_TicketingModifiersRef: JSON.stringify(pricing.TicketingModifiersRef || []),
-      //                   AirPricingInfo_BookingInfoIds: JSON.stringify(pricing.BookingInfoIds || []),
-      //                   AirPricingInfo_PassengerTypeIds: JSON.stringify(pricing.PassengerTypeIds || []),
-      //                   AirPricingInfo_FareInfoIds: JSON.stringify(pricing.FareInfoIds || []),
-      //                   AirPricingInfo_TaxInfoIds: JSON.stringify(pricing.TaxInfoIds || []),
-      //                 };   
-      //                 const pricingRow = {
-      //                   ...segmentRow,
-      //                   AirPricingInfo: JSON.stringify(mergedPricing) // store all in one column
-      //                 };
-      //                 csvData.push(pricingRow);
-      //               }
-      //             } else {
-      //               csvData.push(segmentRow);
-      //             }
-      //           }
-      //         } else {
-      //           csvData.push(csvRow);
-      //         }
-      //       }
-      //     } else {
-      //       csvData.push(bookingData);
-      //     }
-      //   }
-      // } else {
-      //   csvData.push(logData);
-      // }
+      );             
 
       if (flightBookingList && flightBookingList.length > 0) {
         for (const booking of flightBookingList) {
@@ -2079,3 +1948,133 @@ module.exports = {
 };
 
 
+ // if (flightBookingList && flightBookingList.length > 0) {
+      //   for (const booking of flightBookingList) {
+
+      //     // console.log("flightBookingList ", flightBookingList)
+      //     const bookingData = {
+      //       ...logData,
+      //       Booking_ID: booking.flightBookingId,
+      //       Booking_LocatorCode: booking.LocatorCode,
+      //       Booking_TransactionId: booking.TransactionId || 'N/A',
+      //       Booking_Status: booking.Status || 'N/A',
+      //       Booking_Name: booking[userType === 'agent' ? 'agentName' : 'staffName'] || 'N/A',          
+      //       Booking_ProviderReservationInfo: JSON.stringify(parseIfString(booking.ProviderReservationInfo, 'ProviderReservationInfo', booking.flightBookingId)),
+      //       Booking_AgencyInfo: JSON.stringify(parseIfString(booking.AgencyInfo, 'AgencyInfo', booking.flightBookingId)),
+      //       Booking_FormOfPayment: JSON.stringify(parseIfString(booking.FormOfPayment, 'FormOfPayment', booking.flightBookingId)),
+      //     };
+
+      //     if (booking.FlightTravelersList && booking.FlightTravelersList.length > 0) {
+      //       for (const traveler of booking.FlightTravelersList) {
+      //         // const travelerName = parseIfString(traveler.BookingTravelerName, 'BookingTravelerName', traveler.id);
+      //         // const travelerAddress = parseIfString(traveler.Address, 'Address', traveler.fightTravelersId);
+      //         // console.log('traveler ', traveler)
+      //         const csvRow = {
+      //           ...bookingData,
+      //           Traveler_ID: traveler.fightTravelersId,
+      //           Traveler_Type: traveler.TravelerType || 'ADT',
+      //           Traveler_Name: `${traveler.Prefix || ''} ${traveler.FirstName || ''} ${traveler.LastName || ''}`,
+      //           Traveler_Email: traveler.EmailID?.[0]?.EmailID || (Array.isArray(traveler.EmailID) ? traveler.EmailID?.[0]?.EmailID : 'N/A'),
+      //           Traveler_Phone: traveler.PhoneNumber?.[0]?.Number || (Array.isArray(traveler.PhoneNumber) ? traveler.PhoneNumber?.[0]?.Number : 'N/A'),
+      //           Traveler_Address: `${traveler.AddressName || ''} ${traveler.Street || ''} ${traveler.City || ''} ${traveler?.State || ''}  ${traveler?.Country || ''}  ${traveler?.PostalCode || ''}` || 'N/A',                          
+      //         };
+
+      //         if (booking.AirSegmentList && booking.AirSegmentList.length > 0) {
+      //           for (const segment of booking.AirSegmentList) {
+      //               const segmentRow = {
+      //                 ...csvRow,
+      //                 AirSegment_ID: segment.segmentId,
+      //                 AirSegment_Carrier: segment.Carrier || 'N/A',
+      //                 AirSegment_FlightNumber: segment.FlightNumber || 'N/A',
+      //                 AirSegment_Origin: segment.Origin || 'N/A',
+      //                 AirSegment_Destination: segment.Destination || 'N/A',
+      //                 AirSegment_DepartureTime: segment.DepartureTime || 'N/A',   // keep as string
+      //                 AirSegment_ArrivalTime: segment.ArrivalTime || 'N/A',
+      //                 AirSegment_CabinClass: segment.CabinClass || 'N/A',
+      //                 AirSegment_ClassOfService: segment.ClassOfService || 'N/A',
+      //                 AirSegment_Equipment: segment.Equipment || 'N/A',
+      //                 AirSegment_Status: segment.Status || 'N/A',
+      //                 AirSegment_ETicketability: segment.ETicketability || 'N/A',
+      //                 AirSegment_AvailabilitySource: segment.AvailabilitySource || 'N/A',
+      //                 AirSegment_ChangeOfPlane: segment.ChangeOfPlane || 'N/A',
+      //                 AirSegment_Group: segment.Group || 'N/A',
+      //                 AirSegment_Key: segment.Key || 'N/A',
+      //                 AirSegment_OriginTerminal: segment.OriginTerminal || 'N/A',
+      //                 AirSegment_DestinationTerminal: segment.DestinationTerminal || 'N/A',
+      //                 AirSegment_TravelTime: segment.TravelTime || 'N/A',
+      //                 AirSegment_FlightTime: segment.FlightTime || 'N/A',
+      //                 AirSegment_ProviderCode: segment.ProviderCode || 'N/A',
+      //                 AirSegment_ProviderReservationInfoRef: segment.ProviderReservationInfoRef || 'N/A',
+      //                 AirSegment_ProviderSegmentOrder: segment.ProviderSegmentOrder || 'N/A',
+      //                 AirSegment_OptionalServicesIndicator: segment.OptionalServicesIndicator || 'N/A',
+      //                 AirSegment_GuaranteedPaymentCarrier: segment.GuaranteedPaymentCarrier || 'N/A',
+      //                 AirSegment_MarriageGroup: segment.MarriageGroup || 'N/A',
+      //                 AirSegment_LinkAvailability: segment.LinkAvailability || 'N/A',
+      //                 AirSegment_ElStat: segment.ElStat || 'N/A',
+      //                 AirSegment_FlightDetailsElStat: segment.FlightDetailsElStat || 'N/A',
+      //                 AirSegment_AutomatedCheckin: segment.AutomatedCheckin ? 'Yes' : 'No',
+      //                 AirSegment_SellMessage: JSON.stringify(segment.SellMessage || {}),
+      //                 AirSegment_AirConnection: JSON.stringify(segment.airConnection || {}),
+      //                 AirSegment_CreatedAt: new Date(segment.createdAt).toISOString(),
+      //                 AirSegment_UpdatedAt: new Date(segment.updatedAt).toISOString(),
+      //               };
+
+      //             if (booking.AirPricingInfo && booking.AirPricingInfo.length > 0) {
+      //               for (const pricing of booking.AirPricingInfo) {                          
+      //                 const mergedPricing = {
+      //                   AirPricingInfo_ID: pricing.airPricingInfoId,
+      //                   AirPricingInfoGroup: pricing.AirPricingInfoGroup || 'N/A',
+      //                   AirPricingInfo_AirPricingModifiers: JSON.stringify(pricing.AirPricingModifiers || {}),
+      //                   AirPricingInfo_ApproximateBasePrice: pricing.ApproximateBasePrice || 'N/A',
+      //                   AirPricingInfo_ApproximateTotalPrice: pricing.ApproximateTotalPrice || 'N/A',
+      //                   AirPricingInfo_BasePrice: pricing.BasePrice || 'N/A',
+      //                   AirPricingInfo_TotalPrice: pricing.TotalPrice || 'N/A',
+      //                   AirPricingInfo_SellPrice: pricing.SellPrice || 'N/A',
+      //                   AirPricingInfo_Taxes: pricing.Taxes || 'N/A',
+      //                   AirPricingInfo_Refundable: pricing.Refundable || 'N/A',
+      //                   AirPricingInfo_Exchangeable: pricing.Exchangeable || 'N/A',
+      //                   AirPricingInfo_ETicketability: pricing.ETicketability || 'N/A',
+      //                   AirPricingInfo_IncludesVAT: pricing.IncludesVAT || 'N/A',
+      //                   AirPricingInfo_ElStat: pricing.ElStat || 'N/A',
+      //                   AirPricingInfo_Key: pricing.Key || 'N/A',
+      //                   AirPricingInfo_LatestTicketingTime: pricing.LatestTicketingTime || 'N/A',
+      //                   AirPricingInfo_TrueLastDateToTicket: pricing.TrueLastDateToTicket || 'N/A',
+      //                   AirPricingInfo_PlatingCarrier: pricing.PlatingCarrier || 'N/A',
+      //                   AirPricingInfo_PricingMethod: pricing.PricingMethod || 'N/A',
+      //                   AirPricingInfo_PricingType: pricing.PricingType || 'N/A',
+      //                   AirPricingInfo_ProviderCode: pricing.ProviderCode || 'N/A',
+      //                   AirPricingInfo_ProviderReservationInfoRef: pricing.ProviderReservationInfoRef || 'N/A',
+
+      //                   // JSON / array fields
+      //                   AirPricingInfo_BookingTravelerRef: JSON.stringify(pricing.BookingTravelerRef || []),
+      //                   AirPricingInfo_CancelPenalty: JSON.stringify(pricing.CancelPenalty || []),
+      //                   AirPricingInfo_ChangePenalty: JSON.stringify(pricing.ChangePenalty || []),
+      //                   AirPricingInfo_FareCalc: JSON.stringify(pricing.FareCalc || {}),
+      //                   AirPricingInfo_FareCalculationInd: pricing.FareCalculationInd || 'N/A',
+      //                   AirPricingInfo_TicketingModifiersRef: JSON.stringify(pricing.TicketingModifiersRef || []),
+      //                   AirPricingInfo_BookingInfoIds: JSON.stringify(pricing.BookingInfoIds || []),
+      //                   AirPricingInfo_PassengerTypeIds: JSON.stringify(pricing.PassengerTypeIds || []),
+      //                   AirPricingInfo_FareInfoIds: JSON.stringify(pricing.FareInfoIds || []),
+      //                   AirPricingInfo_TaxInfoIds: JSON.stringify(pricing.TaxInfoIds || []),
+      //                 };   
+      //                 const pricingRow = {
+      //                   ...segmentRow,
+      //                   AirPricingInfo: JSON.stringify(mergedPricing) // store all in one column
+      //                 };
+      //                 csvData.push(pricingRow);
+      //               }
+      //             } else {
+      //               csvData.push(segmentRow);
+      //             }
+      //           }
+      //         } else {
+      //           csvData.push(csvRow);
+      //         }
+      //       }
+      //     } else {
+      //       csvData.push(bookingData);
+      //     }
+      //   }
+      // } else {
+      //   csvData.push(logData);
+      // }

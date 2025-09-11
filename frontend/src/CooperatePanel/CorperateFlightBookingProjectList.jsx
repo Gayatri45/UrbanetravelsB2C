@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react"
 import { Navigate, useNavigate } from "react-router-dom"
 import axios from "axios"
-import { BookOpen, AlertCircle, X, Info, User, MapPin, DollarSign, Plane, CreditCard, MessageSquare, ChevronDown, Download, EyeOff, Mail, PlaneTakeoff, Ticket, Hash, Eye, Sparkles, Clock, Users, Globe, FileText } from 'lucide-react'
+import { BookOpen, AlertCircle, X, Info, User, MapPin, DollarSign, Plane, CreditCard, MessageSquare, ChevronDown, Download, EyeOff, Mail, PlaneTakeoff, Ticket, Hash, Eye, Sparkles, Clock, Users, Globe, FileText, ArrowLeftToLine } from 'lucide-react'
 import { toast } from "react-hot-toast"
 import { API_URL } from "../api/api"
 
@@ -100,7 +100,7 @@ const CorperateFlightBookingProjectList = () => {
     try {
       const staff = JSON.parse(localStorage.getItem("staffInfo") || "{}")
       const response = await axios.post(
-        `${API_URL}/api/bookings/cooperate/${staff.staffId}/download-csv`,
+        `${API_URL}/bookings/staff/${staff.staffId}/download-csv`,
         { searchRequestIds: selectedLogs },
         {
           headers: { "Content-Type": "application/json" },
@@ -136,7 +136,7 @@ const CorperateFlightBookingProjectList = () => {
     try {
       const staff = JSON.parse(localStorage.getItem("staffInfo") || "{}")
       await axios.post(
-        `${API_URL}/api/bookings/cooperate/${staff.staffId}/send-csv-email`,
+        `${API_URL}/bookings/staff/${staff.staffId}/send-csv-email`,
         { searchRequestIds: selectedLogs, email },
         {
           headers: { "Content-Type": "application/json" },
@@ -153,6 +153,11 @@ const CorperateFlightBookingProjectList = () => {
     }
   }
 
+  const backToProject = () =>{
+    const projectdetails = JSON.parse(sessionStorage.getItem("projectdetails") || "{}")
+    navigate(`/corporate/projects/${projectdetails?.corperateProjectId}`)
+  }
+
   if (!localStorage.getItem("staffInfo")) {
     return <Navigate to="/corporate/login" replace />
   }
@@ -160,7 +165,7 @@ const CorperateFlightBookingProjectList = () => {
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-indigo-50">
       {/* Header */}
-      <header className="bg-white/80 backdrop-blur-xl shadow-xl border-b border-indigo-100 p-6 mb-8">
+      <header className="bg-white/80 backdrop-blur-xl shadow-md border-b border-indigo-100 p-4 mb-4">
         <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
           <div className="flex items-center gap-4">
             <div className="w-12 h-12 bg-gradient-to-r from-indigo-600 to-indigo-700 rounded-2xl flex items-center justify-center shadow-lg">
@@ -191,11 +196,11 @@ const CorperateFlightBookingProjectList = () => {
             >
               <Mail className="w-5 h-5" />
               <span className="font-semibold">Send Email</span>
-            </button>
-          </div>
+            </button>            
+          </div>          
         </div>
       </header>
-
+      
       <main className="p-6 max-w-full mx-auto">
         {error && (
           <div className="bg-red-100 border border-red-300 text-red-800 px-4 py-3 rounded-sm flex items-center gap-2 mb-6">
@@ -203,6 +208,15 @@ const CorperateFlightBookingProjectList = () => {
             <span className="text-sm">{error}</span>
           </div>
         )}
+        <div className="flex justify-end mb-4">
+          <button
+            onClick={backToProject}
+            className="flex items-center gap-1 bg-gradient-to-r from-indigo-600 to-indigo-700 text-white px-3 py-2 rounded-xl hover:from-indigo-700 hover:to-indigo-800 transition-all duration-300 shadow-lg hover:shadow-xl transform hover:scale-105"
+          >
+            <ArrowLeftToLine className="w-5 h-5" />
+            <span className="font-semibold">Back To Projects</span>
+          </button>
+        </div>
 
         <div className="bg-white rounded-sm border border-gray-300 overflow-hidden">
           <div className="overflow-x-auto">

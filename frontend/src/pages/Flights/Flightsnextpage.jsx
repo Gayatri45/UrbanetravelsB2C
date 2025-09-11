@@ -1549,9 +1549,9 @@ const FlightBookingPage = () => {
 
   const validateUniqueNames = (passengerDetails) => {
     const allPassengers = [
-      ...passengerDetails.adults.map((p, i) => ({ ...p, type: 'adult', index: i })),
-      ...passengerDetails.children.map((p, i) => ({ ...p, type: 'child', index: i })),
-      ...passengerDetails.infants.map((p, i) => ({ ...p, type: 'infant', index: i })),
+      ...passengerDetails.adults.map((p, i) => ({ ...p, type: 'adults', index: i })),
+      ...passengerDetails.children.map((p, i) => ({ ...p, type: 'children', index: i })),
+      ...passengerDetails.infants.map((p, i) => ({ ...p, type: 'infants', index: i })),
     ];
     const nameSet = new Set();
     const duplicates = [];
@@ -1662,9 +1662,25 @@ const FlightBookingPage = () => {
       else if (!validateEmail(localPassengerDetails.contact.gstEmail)) contactErrors.gstEmail = "Invalid GST email format";
     }
     newErrors.contact = contactErrors;
-
+    console.log(localPassengerDetails)
     const duplicates = validateUniqueNames(localPassengerDetails);
+    // duplicates.forEach(({ type, index }) => {
+    //   newErrors[type][index] = {
+    //     ...newErrors[type][index],
+    //     firstName: "This name is already used by another passenger",
+    //     lastName: "This name is already used by another passenger",
+    //   };
+    // });
+
+    // Assign duplicate errors safely
     duplicates.forEach(({ type, index }) => {
+      console.log(type)
+      console.log(index)
+      console.log(newErrors[type][index])
+      if (!newErrors[type][index]) {
+        newErrors[type][index] = {};
+      }
+
       newErrors[type][index] = {
         ...newErrors[type][index],
         firstName: "This name is already used by another passenger",
@@ -1672,6 +1688,27 @@ const FlightBookingPage = () => {
       };
     });
 
+    console.log(newErrors);
+
+    // duplicates.forEach(({ type, index }) => {
+    //   // Ensure the error array exists
+    //   if (!newErrors[type]) {
+    //     newErrors[type] = [];
+    //   }
+
+    //   // Ensure the specific index object exists
+    //   if (!newErrors[type][index]) {
+    //     newErrors[type][index] = {};
+    //   }
+
+    //   newErrors[type][index] = {
+    //     ...newErrors[type][index],
+    //     firstName: "This name is already used by another passenger",
+    //     lastName: "This name is already used by another passenger",
+    //   };
+    // });
+
+    console.log(newErrors)
     setErrors(newErrors);
     const hasErrors = [
       ...newErrors.adults,

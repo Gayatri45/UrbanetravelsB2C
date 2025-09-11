@@ -4092,7 +4092,7 @@ router.post('/updateSearchRequest', async (req, res) => {
 
     // const { agentInfo,  } = req.body;
     console.log(searchId)
-    console.log(flightBookingIds)
+    console.log("flightBookingIds ",flightBookingIds)
     console.log(locatorCodes)
     console.log(airlineLocatorCodes)
     console.log(gdsLocatorCodes)

@@ -271,12 +271,59 @@ app.post("/api/upload", upload.single("image"), async (req, res) => {
     return res.status(400).json({ success: false, message: "No file uploaded" });
   }
 
-  const { locatorCode } = req.body; // ✅ send this from frontend
+  const { locatorCode, searchId } = req.body; // ✅ send this from frontend
   const fileUrl = `http://192.168.1.31:3000/uploads/${req.file.filename}`;
 
+  console.log("locatorCode ", locatorCode)
   try {
     // Update the record in FlightBooking
-    if (locatorCode) {
+        // Update the record in FlightBooking
+    if (locatorCode && searchId) {
+      const request = await SearchRequest.findOne({
+        where: { searchRequestId: searchId },
+      });
+      console.log("request ", request)
+
+      if (!request) return;
+
+      const locatorCodes = request.locatorCodes || []
+      const gdsLocatorCodes = request.gdsLocatorCodes || []
+
+      console.log("locatorCodes ", locatorCodes)
+
+      // Find index of locatorCode in locatorCodes
+      const index = locatorCodes.findIndex(code => code === locatorCode)
+
+      if (index === -1) {
+        console.log("No matching locator code found")
+        return
+      }
+
+      const matchedlocatorCodes = locatorCodes[index]
+      console.log("locatorCodes ", matchedlocatorCodes)
+
+      // Now search using the correct GDS locator
+      const searchRequest = await SearchRequest.findOne({
+        where: literal(`JSON_CONTAINS(locatorCodes, '"${matchedlocatorCodes}"')`)
+      });
+      console.log("searchRequest ", searchRequest)
+
+      if (searchRequest) {
+        // Update SearchRequest with uploaded image URL
+        await searchRequest.update({ UploadImageDocumentUrl: fileUrl });
+
+        // Get all related FlightBookings
+        const flightBookings = await FlightBooking.findAll({
+          where: { searchRequestId: searchRequest.searchRequestId },
+        });
+
+        // Update each FlightBooking with same image URL
+        for (const booking of flightBookings) {
+          await booking.update({ UploadImageDocumentUrl: fileUrl });
+        }
+      }
+    }
+    else if (locatorCode) {
       const searchRequest = await SearchRequest.findOne({
         where: literal(`JSON_CONTAINS(gdsLocatorCodes, '"${locatorCode}"')`)
       });
