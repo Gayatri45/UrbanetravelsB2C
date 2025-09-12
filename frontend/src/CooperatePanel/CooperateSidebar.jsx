@@ -12,7 +12,7 @@ const corporateSidebar = ({ sidebarOpen, setSidebarOpen }) => {
   const [sidebarExpanded, setSidebarExpanded] = useState(
     storedSidebarExpanded === null ? false : storedSidebarExpanded === 'true'
   );
-
+  
   useEffect(() => {
     const clickHandler = ({ target }) => {
       if (!sidebar.current || !trigger.current) return;
@@ -46,10 +46,19 @@ const corporateSidebar = ({ sidebarOpen, setSidebarOpen }) => {
     }
   }, [sidebarExpanded]);
 
+  useEffect(() =>{
+    const staffInfo = JSON.parse(localStorage.getItem("staffInfo") || "{}");
+      const payload = {
+        staffInfo,
+      };
+      console.log(payload);
+      sessionStorage.setItem("bookingContext", JSON.stringify(payload));
+  })
+
   return (
     <aside
       ref={sidebar}
-      className={`fixed left-0 top-0 z-50 flex h-screen w-80 flex-col overflow-y-auto bg-white/95 backdrop-blur-xl duration-300 ease-in-out lg:static lg:translate-x-0 border-r border-indigo-100 shadow-2xl ${
+      className={`fixed left-0 top-0 z-50 flex h-screen w-80 flex-col overflow-y-auto bg-white/95 backdrop-blur-xl duration-300 ease-in-out lg:static lg:translate-x-0 border-r border-indigo-100 shadow-lg ${
         sidebarOpen ? 'translate-x-0' : '-translate-x-full'
       }`}
       style={{
@@ -214,6 +223,88 @@ const corporateSidebar = ({ sidebarOpen, setSidebarOpen }) => {
                   </React.Fragment>
                 )}
               </SidebarLinkGroup>
+              {/* Services Dropdown */}
+              {/* <SidebarLinkGroup
+                activeCondition={
+                  pathname.includes('/services') || pathname.includes('/agents/hotels') || pathname.includes('/agents/visa')
+                }
+              >
+                {(handleClick, open) => (
+                  <React.Fragment>
+                    <NavLink
+                      to="#"
+                      className={`group flex items-center gap-4 rounded-2xl py-4 px-5 font-semibold transition-all duration-300 ease-in-out transform hover:scale-[1.02] ${
+                        pathname.includes('/services') || pathname.includes('/agents/hotels') || pathname.includes('/agents/visa')
+                          ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white shadow-xl shadow-indigo-200'
+                          : 'text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 hover:shadow-lg'
+                      }`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setBookingContext(); // 🔥 set context when Services clicked
+                        sidebarExpanded ? handleClick() : setSidebarExpanded(true);
+                      }}
+                    >
+                      <div
+                        className={`p-2 rounded-xl transition-all duration-300 ${
+                          pathname.includes('/services') || pathname.includes('/agents/hotels') || pathname.includes('/agents/visa')
+                            ? 'bg-white/20'
+                            : 'bg-indigo-100 group-hover:bg-indigo-200'
+                        }`}
+                      >
+                        <Settings className="w-5 h-5" />
+                      </div>
+                      <span>Services</span>
+                      <ChevronDown
+                        className={`ml-auto w-4 h-4 transition-transform duration-300 ${open ? 'rotate-180' : ''}`}
+                      />
+                    </NavLink>
+                    <div className={`overflow-hidden transition-all duration-300 ${!open && 'hidden'}`}>
+                      <ul className="mt-3 ml-6 space-y-2">                   
+                        <li>
+                          <NavLink
+                            to="/agents/hotels/home"
+                            target="_blank"
+                            className="flex items-center gap-3 py-3 px-4 text-sm rounded-xl transition-all duration-200 text-slate-600 hover:text-indigo-700 hover:bg-indigo-50 hover:shadow-md transform hover:translate-x-1"
+                          >
+                            <div className="p-1.5 rounded-lg bg-indigo-100">
+                              <Hotel className="w-4 h-4 text-indigo-600" />
+                            </div>
+                            Hotels
+                          </NavLink>
+                        </li>
+
+                        <li>
+                          <NavLink
+                            to="/agents/visa"
+                            target="_blank"
+                            className="flex items-center gap-3 py-3 px-4 text-sm rounded-xl transition-all duration-200 text-slate-600 hover:text-indigo-700 hover:bg-indigo-50 hover:shadow-md transform hover:translate-x-1"
+                          >
+                            <div className="p-1.5 rounded-lg bg-indigo-100">
+                              <FileText className="w-4 h-4 text-indigo-600" />
+                            </div>
+                            Visa
+                          </NavLink>
+                        </li>
+
+                        <li>
+                          <NavLink
+                            to="/services/flights"
+                            target="_blank"
+                            onClick={setBookingContext} // 🔥 set context when Flights clicked
+                            className="flex items-center gap-3 py-3 px-4 text-sm rounded-xl transition-all duration-200 text-slate-600 hover:text-indigo-700 hover:bg-indigo-50 hover:shadow-md transform hover:translate-x-1"
+                          >
+                            <div className="p-1.5 rounded-lg bg-indigo-100">
+                              <Plane className="w-4 h-4 text-indigo-600" />
+                            </div>
+                            Flights
+                          </NavLink>
+                        </li>
+                      </ul>
+                    </div>
+                  </React.Fragment>
+                )}
+              </SidebarLinkGroup> */}
+
 
               {/* Bookings Dropdown */}
               <SidebarLinkGroup

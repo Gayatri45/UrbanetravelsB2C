@@ -126,8 +126,8 @@ function CooperateProjects() {
       return
     }
     if (!formData.staffUniqueKey) {
-      setError("Cooperate Unique Key is required")
-      toast.error("Cooperate Unique Key is required")
+      setError("staffUniqueKey Unique Key is required")
+      toast.error("staffUniqueKey Unique Key is required")
       navigate("/corporate/login")
       return
     }

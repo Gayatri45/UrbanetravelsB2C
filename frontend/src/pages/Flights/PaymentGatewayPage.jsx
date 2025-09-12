@@ -42,13 +42,19 @@ const PaymentGatewayPage = () => {
     alloptionalServicesBaggage,
     summaryData
   } = location.state || {}
-
   const [walletBalance, setWalletBalance] = useState(5000000) // Mock wallet balance (in INR)
   const [isProcessing, setIsProcessing] = useState(false)
   const [error, setError] = useState(null)
   const [showSuccessModal, setShowSuccessModal] = useState(false)
   const [successMessage, setSuccessMessage] = useState(null)
   const [showSuccessMessage, setShowSuccessMessage] = useState(false)
+  const [bookingContext, setBookingContext] = useState({})
+
+  useEffect(() => {
+    const context = JSON.parse(sessionStorage.getItem("bookingContext") || "{}")
+    console.log("Booking Context:", context)
+    setBookingContext(context)
+  }, [])
 
   const handleCreateReservation = async (searchId) => {
     setIsProcessing(true)
@@ -104,8 +110,11 @@ const PaymentGatewayPage = () => {
         const saveResponse = await saveCreateReservation(response.data)
         console.log("saved Create Reservation Response ", saveResponse)
 
-        const flightBookingId = saveResponse?.data?.flightBookingId
-        flightBookingIds.push(saveResponse?.data?.flightBookingId)
+        // const flightBookingId = saveResponse?.data?.flightBookingId
+        // flightBookingIds.push(saveResponse?.data?.flightBookingId)
+         const flightBookings = saveResponse?.data?.flightBooking
+          const flightBookingId = flightBookings?.flightBookingId
+          flightBookingIds.push(flightBookingId)
         const reservation = response.data?.AirCreateReservationRsp?.['universal:UniversalRecord'] || {}
         locatorCodes.push(reservation.LocatorCode)
         const locatorCode = reservation?.LocatorCode
@@ -483,6 +492,15 @@ const PaymentGatewayPage = () => {
     }
   }
 
+  const hasValidBookingContext = (context) => {
+    if (!context || typeof context !== "object") return false
+    // Check staffInfo exists and has a staffId
+    if (!context.staffInfo || !context.staffInfo.staffId) return false
+    // Optional: Check if project and productionInfo exist
+    if (!context.project || !context.productionInfo) return false
+    return true
+  }
+
   const handlePayment = async () => {
     setIsProcessing(true)
     setError(null)
@@ -494,11 +512,11 @@ const PaymentGatewayPage = () => {
         setWalletBalance((prev) => prev - totalPrice)
         await handleFinalBooking()
         setSuccessMessage("Booking completed successfully!")
-        navigate("/ticket-success", {
-          state: {
-            traceId,
-          },
-        })
+          // ✅ Check if bookingContext has data       
+        const isCorporateFlow = hasValidBookingContext(bookingContext)
+        navigate(isCorporateFlow ? "/ticketSuccess" : "/ticket-success", {
+          state: { traceId },
+        })  
       }
     } catch (err) {
       setError(err.message || "Payment failed. Please try again.")

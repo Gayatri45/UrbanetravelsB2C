@@ -6,7 +6,7 @@ const CooperateHeader = ({ sidebarOpen, setSidebarOpen }) => {
   const staffName = staff.name || "Corporate User"
 
   return (
-    <header className="bg-white/80 backdrop-blur-xl shadow-lg border-b border-indigo-100 p-6 flex justify-between items-center">
+    <header className="bg-white/80 backdrop-blur-xl shadow-md border-b border-indigo-100 p-6 flex justify-between items-center">
       <div className="flex items-center gap-6">
         <button
           onClick={() => setSidebarOpen(!sidebarOpen)}

@@ -19,12 +19,27 @@ export default function FlightSearchForm() {
   const [flights, setFlights] = useState([]);
   // const [isInternationalTrip, setIsInternationalTrip] = useState(false)
 
+  // useEffect(() => {
+  //   const bookingContext = JSON.parse(sessionStorage.getItem("bookingContext") || "{}")
+  //   console.log("Booking Context:", bookingContext)
+  //   // bookingContext.cooperateInfo
+  //   // bookingContext.projectId
+  // }, [])
+
   useEffect(() => {
-    const bookingContext = JSON.parse(sessionStorage.getItem("bookingContext") || "{}")
-    console.log("Booking Context:", bookingContext)
-    // bookingContext.cooperateInfo
-    // bookingContext.projectId
-  }, [])
+    const savedContext = JSON.parse(sessionStorage.getItem("bookingContext") || "{}");
+    const staffInfo = JSON.parse(localStorage.getItem("staffInfo") || "{}");
+    let updatedContext = { ...savedContext };
+    // ✅ Ensure staffInfo is always present
+    if (!updatedContext.staffInfo || Object.keys(updatedContext.staffInfo).length === 0) {
+      updatedContext.staffInfo = staffInfo;
+    }
+    console.log("Booking Context:", updatedContext);
+    // Update state
+    // setBookingContext(updatedContext);
+    // ✅ Save back to sessionStorage
+    sessionStorage.setItem("bookingContext", JSON.stringify(updatedContext));
+  }, []);
 
   // Initialize with current date
   const [dates, setDates] = useState({

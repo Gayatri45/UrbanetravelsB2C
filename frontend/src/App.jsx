@@ -33,6 +33,7 @@ import CooperateFlightsBookingPage from "./CooperatePanel/CooperateFlightsBookin
 import CorperateImportPNR from "./CooperatePanel/CorperateImportPNR";
 import CorperateFlightBookingProjectList from "./CooperatePanel/CorperateFlightBookingProjectList";
 import CorperateImportPNRAddMarkUp from "./CooperatePanel/CorperateImportPNRAddMarkUp";
+import TicketingSuccessforAgent from "./pages/TicketingSuccessforAgent";
 
 
 const DefaultLayout = lazy(() => import("./layout/DefaultLayout.jsx"));
@@ -73,6 +74,7 @@ function App() {
             <Route path="/corporate/projects/:corperateProjectId/bookings" element={<CorperateFlightBookingProjectList />} />
 
           </Route>
+          <Route path="/ticketSuccess" element={<TicketingSuccess />} />
           <Route path="/corporate/importPNR/addMarkUp/:searchRequestId" element={<CorperateImportPNRAddMarkUp />} />
 
           {/* <Route
@@ -156,7 +158,7 @@ function App() {
           {/* Protected Flight Routes */}
           <Route path="/flightsfilteration" element={<FlightsFilteration />} />
           <Route path="/exchange-ticket" element={<ExchangeTicket />} />
-          <Route path="/ticket-success" element={<TicketingSuccess />} />
+          <Route path="/ticket-success" element={<TicketingSuccessforAgent />} />
           <Route path="/cancel-ticket" element={<CancelTicket />} />
           <Route path="/change-ticket" element={<ChangeTicket />} />
 

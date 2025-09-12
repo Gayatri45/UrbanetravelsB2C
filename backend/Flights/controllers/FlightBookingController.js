@@ -997,17 +997,20 @@ const getProjectsBookings = async (req, res) => {
         const sectorIds = request?.sectorDetailsIds || [];
         const flightBookingIds = request?.flightBookingIds || [];
 
+        console.log("flightBookingIds ", flightBookingIds);
         // Fetch sector details
         const sectorDetailsList = await Promise.all(
           sectorIds.map((id) =>
             SectorDetails.findOne({ where: { sectorDetailsId: id } })
           )
         );
-
+        console.log("productionId ", productionId)
+        console.log("corperateProjectId ", corperateProjectId)
         // Fetch flight bookings
         const flightBookingList = await Promise.all(
           flightBookingIds.map(async (id) => {
-            const booking = await FlightBooking.findOne({ where: { flightBookingId: id, IsImportPNR: false, ProductionId: productionId, ProjectId: corperateProjectId, } });
+            const booking = await FlightBooking.findOne({ where: { flightBookingId: id, IsImportPNR: false, } }); // ProductionId: productionId, ProjectId: corperateProjectId,
+            console.log("booking ", booking)
             if (!booking) return null;
 
             const AirSegmentIds = booking?.AirSegmentIds || [];
@@ -1698,7 +1701,7 @@ const downloadCsv = async (req, res) => {
     const { userId, userType } = req.params;
     const { searchRequestIds } = req.body;
 
-    if (!userId || !userType || !['agent', 'cooperate'].includes(userType) || !searchRequestIds || !Array.isArray(searchRequestIds) || searchRequestIds.length === 0) {
+    if (!userId || !userType || !['agent', 'staff'].includes(userType) || !searchRequestIds || !Array.isArray(searchRequestIds) || searchRequestIds.length === 0) {
       return res.status(400).json({ error: 'User ID, valid user type (agent or cooperate), and searchRequestIds are required' });
     }
 
@@ -1795,7 +1798,7 @@ const sendFlightInvoicePDF = async (req, res) => {
     }
 
     const email = "gayatri251101@gmail.com";
-        console.log(email)
+    console.log(email)
     const userModel = userType === 'agent' ? Agents : Staff;
     let user;
     if(userType === 'agent'){
@@ -1851,12 +1854,13 @@ const sendFlightInvoicePDF = async (req, res) => {
           pass: process.env.EMAIL_PASS,
         },
       });
+      // console.log("user?.name ", user?.name)
 
     // Send email with attachment
     const mailOptions = {
       from: process.env.EMAIL_USER,
       to: email,
-      subject: `Flight Invoice for ${userType} ${userId}`,
+      subject: `Flight Invoice from ${userType} ${user?.name}`,
       text: "Attached is your flight invoice PDF.",
       attachments: [
         {
@@ -1899,10 +1903,7 @@ const sendFlightInvoicePDFToClient = async (req, res) => {
     if (!user) {
       return res.status(404).json({ error: `${userType.charAt(0).toUpperCase() + userType.slice(1)} not found` });
     }
-
-
      const pdfPath = req.file.path;
-
       // Setup transporter
       const transporter = nodemailer.createTransport({
         service: "gmail",
@@ -1911,12 +1912,11 @@ const sendFlightInvoicePDFToClient = async (req, res) => {
           pass: process.env.EMAIL_PASS,
         },
       });
-
     // Send email with attachment
     const mailOptions = {
       from: process.env.EMAIL_USER,
       to: email,
-      subject: `Flight Invoice for ${userType} ${userId}`,
+      subject: `Flight Invoice from ${userType} ${user?.name}`,
       text: "Attached is your flight invoice PDF.",
       attachments: [
         {
@@ -1926,7 +1926,6 @@ const sendFlightInvoicePDFToClient = async (req, res) => {
         },
       ],
     };
-
     await transporter.sendMail(mailOptions);
     
     res.status(200).json({ message: `Flight invoice PDF sent successfully to ${email}` });

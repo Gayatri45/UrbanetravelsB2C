@@ -90,7 +90,7 @@ const login = async (req, res) => {
     const payload = { staffId: staff.staffId, role: "staff" };
 
     // ✅ Short-lived access token (1h)
-    const accessToken = jwt.sign(payload, JWT_SECRET, { expiresIn: "1h" });
+    const accessToken = jwt.sign(payload, JWT_SECRET, { expiresIn: "12h" });
 
     // ✅ Long-lived refresh token (7d)
     const refreshToken = jwt.sign(payload, JWT_SECRET, { expiresIn: "7d" });
@@ -260,10 +260,10 @@ const getUrbaneGST = async (req, res) => {
 };
 
 const createProjectByCooperate = async (req, res) => {
-  const { name, imageUrl, productionId, cooperateUniqueKey } = req.body;
+  const { name, imageUrl, productionId, staffUniqueKey } = req.body;
   try {
-    if (!name || !productionId || !cooperateUniqueKey) {
-      return res.status(400).json({ error: 'Name, productionId, and cooperateUniqueKey are required' });
+    if (!name || !productionId || !staffUniqueKey) {
+      return res.status(400).json({ error: 'Name, productionId, and staffUniqueKey are required' });
     }
     if (name.length < 3) {
       return res.status(400).json({ error: 'Project name must be at least 3 characters' });
@@ -272,38 +272,33 @@ const createProjectByCooperate = async (req, res) => {
       return res.status(400).json({ error: 'Invalid image URL format' });
     }
 
-    const cooperate = await Cooperate.findOne({ where: { cooperateUniqueKey } });
-    if (!cooperate) {
-      return res.status(404).json({ error: 'Cooperate not found' });
+    const staff = await Staff.findOne({ where: { staffUniqueKey } });
+    if (!staff) {
+      return res.status(404).json({ error: 'staff not found' });
     }
 
-    const [production, b2bProduction] = await Promise.all([
-      CooperateProduction.findByPk(productionId),
-      B2BCooperateProduction.findByPk(productionId)
+    const production = await Promise.all([
+      CorperateProduction.findByPk(productionId)
     ]);
 
-    if (!production || !b2bProduction) {
+    if (!production) {
       return res.status(404).json({ error: 'Production not found' });
     }
 
-    const [cooperateProductionStaff, b2bCooperateProductionStaff] = await Promise.all([
-      CooperateProductionStaffs.findOne({ where: { productionId, cooperateId: cooperate.id } }),
-      B2BCooperateProductionStaffs.findOne({ where: { productionId, cooperateId: cooperate.id } })
+    const cooperateProductionStaff = await Promise.all([
+      CorperateProductionStaffs.findOne({ where: { productionId, staffId: staff.staffId } })
     ]);
 
-    if (!cooperateProductionStaff || !b2bCooperateProductionStaff) {
+    if (!cooperateProductionStaff) {
       return res.status(403).json({ error: 'Not authorized to add projects to this production' });
     }
 
-    let project, b2bProject;
-    await adminsequelize.transaction(async (t1) => {
-      await agentsequelize.transaction(async (t2) => {
-        project = await CooperateProject.create({ name, imageUrl, productionId }, { transaction: t1 });
-        b2bProject = await B2BCooperateProject.create({ id: project.id, name, imageUrl, productionId }, { transaction: t2 });
-      });
+    let project;
+    await agentsequelize.transaction(async (t1) => {
+        project = await CorperateProject.create({ name, imageUrl, productionId }, { transaction: t1 });
     });
 
-    console.log(`Created project: ${project.name} with ID: ${project.id} for production ID: ${productionId} by cooperateUniqueKey: ${cooperateUniqueKey}`);
+    console.log(`Created project: ${project.name} with ID: ${project.corperateProjectId} for production ID: ${productionId} by cooperateUniqueKey: ${staffUniqueKey}`);
     return res.status(201).json({ message: 'Project created successfully', project });
   } catch (error) {
     console.error('Create project error:', error);
@@ -313,10 +308,10 @@ const createProjectByCooperate = async (req, res) => {
 
 const updateProjectByCooperate = async (req, res) => {
   const { id } = req.params;
-  const { name, imageUrl, productionId, cooperateUniqueKey } = req.body;
+  const { name, imageUrl, productionId, staffUniqueKey } = req.body;
   try {
-    if (!name || !productionId || !cooperateUniqueKey) {
-      return res.status(400).json({ error: 'Name, productionId, and cooperateUniqueKey are required' });
+    if (!name || !productionId || !staffUniqueKey) {
+      return res.status(400).json({ error: 'Name, productionId, and staffUniqueKey are required' });
     }
     if (name.length < 3) {
       return res.status(400).json({ error: 'Project name must be at least 3 characters' });
@@ -325,37 +320,30 @@ const updateProjectByCooperate = async (req, res) => {
       return res.status(400).json({ error: 'Invalid image URL format' });
     }
 
-    const cooperate = await Cooperate.findOne({ where: { cooperateUniqueKey } });
-    if (!cooperate) {
+    const staff = await Staff.findOne({ where: { staffUniqueKey } });
+    if (!staff) {
       return res.status(404).json({ error: 'Cooperate not found' });
     }
 
-    const [project, b2bProject] = await Promise.all([
-      CooperateProject.findByPk(id),
-      B2BCooperateProject.findByPk(id)
-    ]);
-
-    if (!project || !b2bProject) {
+    const project = await CorperateProject.findByPk(id);
+    
+    if (!project) {
       return res.status(404).json({ error: 'Project not found' });
     }
 
-    const [cooperateProductionStaff, b2bCooperateProductionStaff] = await Promise.all([
-      CooperateProductionStaffs.findOne({ where: { productionId: project.productionId, cooperateId: cooperate.id } }),
-      B2BCooperateProductionStaffs.findOne({ where: { productionId: b2bProject.productionId, cooperateId: cooperate.id } })
+    const cooperateProductionStaff = await Promise.all([
+      CorperateProductionStaffs.findOne({ where: { productionId: project.productionId, staffId: staff.staffId } }),
     ]);
 
-    if (!cooperateProductionStaff || !b2bCooperateProductionStaff) {
+    if (!cooperateProductionStaff) {
       return res.status(403).json({ error: 'Not authorized to update this project' });
     }
 
-    await adminsequelize.transaction(async (t1) => {
-      await agentsequelize.transaction(async (t2) => {
-        await project.update({ name, imageUrl, productionId }, { transaction: t1 });
-        await b2bProject.update({ name, imageUrl, productionId }, { transaction: t2 });
-      });
+    await agentsequelize.transaction(async (t2) => {
+      await project.update({ name, imageUrl, productionId }, { transaction: t2 });
     });
 
-    console.log(`Updated project: ${project.name} with ID: ${id} for production ID: ${productionId} by cooperateUniqueKey: ${cooperateUniqueKey}`);
+    console.log(`Updated project: ${project.name} with ID: ${id} for production ID: ${productionId} by cooperateUniqueKey: ${staffUniqueKey}`);
     return res.status(200).json({ message: 'Project updated successfully', project });
   } catch (error) {
     console.error('Update project error:', error);

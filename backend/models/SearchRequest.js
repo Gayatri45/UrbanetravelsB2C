@@ -1,34 +1,3 @@
-// const { DataTypes } = require('sequelize');
-// const { agentsequelize } = require('../config/agentdb');
-
-// const SearchRequest = agentsequelize.define('SearchRequest', {
-//   agentId: DataTypes.INTEGER,
-//   agentUniqueKey: DataTypes.STRING,
-//   orgName: DataTypes.STRING,
-//   origin: DataTypes.STRING,
-//   destination: DataTypes.STRING,
-//   originAirport: DataTypes.TEXT,
-//   destinationAirport: DataTypes.TEXT,
-//   departureDate: DataTypes.DATE,
-//   returnDate: DataTypes.DATE,
-//   adults: DataTypes.INTEGER,
-//   children: DataTypes.INTEGER,
-//   infants: DataTypes.INTEGER,
-//   // directOnly: DataTypes.BOOLEAN,
-//   // connecting: DataTypes.BOOLEAN,
-//   bookingClass: DataTypes.STRING,
-//   tripType: DataTypes.STRING,
-//   isInternationalTrip: DataTypes.BOOLEAN,
-//   multiCity: DataTypes.TEXT,
-// }, {
-//   tableName: 'SearchRequest',
-//   timestamps: false,
-// });
-
-// module.exports = SearchRequest ;
-
-// models/SearchRequest.js
-
 const { DataTypes } = require('sequelize');
 const { agentsequelize } = require('../config/agentdb');
 const { Agents } = require('./Agents');

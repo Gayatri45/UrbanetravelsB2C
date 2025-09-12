@@ -38,7 +38,6 @@ import { AirCancelTicketingReq, AirTicketingReq, API_URL, saveCorporateSellPrice
 import html2pdf from "html2pdf.js"
 import { toast } from 'react-toastify';
 import axios from "axios"
-import ptBR from "date-fns/locale/pt-BR"
 
 const TicketingSuccess = () => {
   const location = useLocation()
@@ -62,6 +61,7 @@ const TicketingSuccess = () => {
   const [universalRecordsByDB, setUniversalRecordsByDB] = useState([])
   const [recordDataByDB, setRecordDataDB] = useState({})
   const [searchId, setSearchId] = useState();
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     const context = JSON.parse(sessionStorage.getItem("bookingContext") || "{}")
@@ -141,17 +141,19 @@ const TicketingSuccess = () => {
         const response = await axios.get(url, config)
         console.log("IMPORT PNR RESPONSE:", response.data)
         const flightBookings = response.data?.searchRequests?.flightBookingList || [];
+        // console.log(flightBookings)
+
         const newRecordDataByDB = {};
         setTickets(response.data?.searchRequests?.flightBookingList?.[0]?.Tickets)               
         const newUploadedImages = {};
         flightBookings.forEach((booking, index) => {
+          // console.log(booking?.AirPricingInfo)
           const locatorCode = booking?.ProviderReservationInfo?.LocatorCode || `unknown_${index}`;
           const optionalServicesByDB = Array.isArray(booking?.OptionalServices?.OptionalServiceList) ? booking.OptionalServices?.OptionalServiceList : [];
-          const optionalServiceTotalValue = booking?.OptionalServices?.OptionalServiceTotal ? booking?.OptionalServices?.OptionalServiceTotal : optionalServices.reduce((sum, s) => {
+          const optionalServiceTotalValue = booking?.OptionalServices?.OptionalServiceTotal ? booking?.OptionalServices?.OptionalServiceTotal : optionalServicesByDB.reduce((sum, s) => {
             const price = typeof s?.TotalPrice === "string" ? parseFloat(s.TotalPrice.replace("INR", "").trim()) || 0 : 0;
             return sum + price;
           }, 0);
-
           newRecordDataByDB[locatorCode] = {
             bookingTravelersByDB: booking?.FlightTravelersList || [],
             airSegmentsByDB: booking?.AirSegmentList || [],
@@ -178,6 +180,7 @@ const TicketingSuccess = () => {
         setUploadedImages(newUploadedImages);
         setRecordDataDB(newRecordDataByDB);
         setUniversalRecordsByDB(flightBookings);      
+        // console.log("flightBookings ",flightBookings)
       } catch (err) {
         console.error("Error fetching projects:", err.message, err.response?.data)
         const errorMsg = err.response?.data?.error || "Failed to load projects"
@@ -516,6 +519,10 @@ const TicketingSuccess = () => {
         }))
         setSuccessMessage(`PNR ${locatorCode} was already cancelled.`)
       } else {
+        setRecordData(prev => ({
+          ...prev,
+          [locatorCode]: { ...prev[locatorCode], isCancelled: true, isCancelling: false }
+        }))
         setSuccessMessage(`Failed to cancel PNR ${locatorCode}. Please try again.`)
       }
       setTimeout(() => setSuccessMessage(""), 3000)
@@ -710,6 +717,8 @@ const TicketingSuccess = () => {
       setSuccessMessage("Markup saved successfully!")
       setIsMarkupSaved(prev => ({ ...prev, [locatorCode]: true }))
       setTimeout(() => setSuccessMessage(""), 3000)
+      // fetchFlightBookingBySearchId()
+      // setRefreshKey((prev) => prev + 1);
     } catch (err) {
       setError("Failed to save markup")
       setTimeout(() => setError(""), 5000)
@@ -1320,390 +1329,6 @@ const TicketingSuccess = () => {
     airlinepnr,
     optionalServices,
   ) => {
-
-    // const htmlContent = `<!DOCTYPE html>
-    //   <html lang="en">
-    //   <head>
-    //     <meta charset="UTF-8">
-    //     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    //     <title>Flight Confirmation (No Price)</title>
-    //     <style>
-    //       * {
-    //         box-sizing: border-box;
-    //       }
-          
-    //       body {
-    //         margin: 0;
-    //         padding: 0;
-    //         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    //         color: #1e293b;
-    //         background-color: #ffffff;
-    //         line-height: 1.5;
-    //       }
-          
-    //       .container {
-    //         width: 210mm;
-    //         min-height: 297mm;
-    //         margin: 0;
-    //         padding: 8mm;
-    //         background-color: #ffffff;
-    //       }
-          
-    //       .header {
-    //         background: #1e40af;
-    //         color: #ffffff;
-    //         padding: 16px 20px;
-    //         margin: -8mm -8mm 16px -8mm;
-    //         display: flex;
-    //         justify-content: space-between;
-    //         align-items: center;
-    //         border-radius: 0 0 8px 8px;
-    //       }
-          
-    //       .header h1 {
-    //         font-size: 24px;
-    //         font-weight: 600;
-    //         margin: 0;
-    //         letter-spacing: -0.025em;
-    //       }
-          
-    //       .header p {
-    //         font-size: 14px;
-    //         opacity: 0.9;
-    //         margin: 4px 0 0 0;
-    //         font-weight: 400;
-    //       }
-          
-    //       .header img {
-    //         width: 80px;
-    //         height: auto;
-    //         background: #ffffff;
-    //         padding: 6px;
-    //         border-radius: 4px;
-    //       }
-          
-    //       .meta-info {
-    //         background: #f8fafc;
-    //         padding: 16px;
-    //         border-radius: 6px;
-    //         border-left: 3px solid #3b82f6;
-    //         margin-bottom: 20px;
-    //       }
-          
-    //       .meta-info .grid {
-    //         display: grid;
-    //         grid-template-columns: 1fr 1fr;
-    //         gap: 12px;
-    //       }
-          
-    //       .meta-info .grid div {
-    //         display: flex;
-    //         justify-content: space-between;
-    //         align-items: center;
-    //         padding: 6px 0;
-    //         font-size: 13px;
-    //       }
-          
-    //       .meta-info .grid div span:first-child {
-    //         font-weight: 500;
-    //         color: #1e40af;
-    //       }
-          
-    //       .meta-info .grid div span:last-child {
-    //         font-weight: 600;
-    //         color: #0f172a;
-    //       }
-          
-    //       .content {
-    //         padding: 0;
-    //       }
-          
-    //       .billing-info {
-    //         display: grid;
-    //         grid-template-columns: 1fr 1fr;
-    //         gap: 16px;
-    //         margin-bottom: 24px;
-    //       }
-          
-    //       .billing-card {
-    //         background: #ffffff;
-    //         border: 1px solid #e2e8f0;
-    //         border-radius: 8px;
-    //         padding: 16px;
-    //         position: relative;
-    //         box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-    //       }
-          
-    //       .billing-card::before {
-    //         content: '';
-    //         position: absolute;
-    //         top: 0;
-    //         left: 0;
-    //         width: 3px;
-    //         height: 100%;
-    //         background: #3b82f6;
-    //         border-radius: 3px 0 0 3px;
-    //       }
-          
-    //       .billing-card h3 {
-    //         font-size: 12px;
-    //         font-weight: 600;
-    //         color: #1e40af;
-    //         margin: 0 0 12px 0;
-    //         text-transform: uppercase;
-    //         letter-spacing: 0.05em;
-    //       }
-          
-    //       .billing-card p {
-    //         margin: 3px 0;
-    //         font-size: 13px;
-    //         color: #475569;
-    //       }
-          
-    //       .billing-card p strong {
-    //         color: #0f172a;
-    //         font-weight: 600;
-    //       }
-          
-    //       .section-title {
-    //         font-size: 14px;
-    //         font-weight: 600;
-    //         color: #1e40af;
-    //         margin: 24px 0 12px 0;
-    //         padding-bottom: 6px;
-    //         border-bottom: 2px solid #3b82f6;
-    //         text-transform: uppercase;
-    //         letter-spacing: 0.025em;
-    //       }
-          
-    //       table {
-    //         width: 100%;
-    //         border-collapse: collapse;
-    //         margin-bottom: 20px;
-    //         border-radius: 8px;
-    //         overflow: hidden;
-    //         box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-    //         border: 1px solid #e2e8f0;
-    //       }
-          
-    //       table thead tr {
-    //         background: #1e40af;
-    //         color: #ffffff;
-    //       }
-          
-    //       table th {
-    //         padding: 12px 16px;
-    //         text-align: left;
-    //         font-weight: 500;
-    //         font-size: 12px;
-    //         text-transform: uppercase;
-    //         letter-spacing: 0.025em;
-    //         border: none;
-    //       }
-          
-    //       table tbody tr {
-    //         background-color: #ffffff;
-    //         border-bottom: 1px solid #f1f5f9;
-    //       }
-          
-    //       table tbody tr:nth-child(even) {
-    //         background-color: #f8fafc;
-    //       }
-          
-    //       table tbody tr:hover {
-    //         background-color: #f1f5f9;
-    //       }
-          
-    //       table td {
-    //         padding: 12px 16px;
-    //         text-align: left;
-    //         font-size: 13px;
-    //         color: #475569;
-    //         border: none;
-    //       }
-          
-    //       .footer {
-    //         background: #0f172a;
-    //         color: #e2e8f0;
-    //         padding: 16px;
-    //         font-size: 11px;
-    //         line-height: 1.6;
-    //         margin: 20px -8mm -8mm -8mm;
-    //         border-radius: 8px 8px 0 0;
-    //       }
-          
-    //       .footer .grid {
-    //         display: grid;
-    //         grid-template-columns: 1fr 1fr;
-    //         gap: 16px;
-    //       }
-          
-    //       .footer p {
-    //         margin: 4px 0;
-    //       }
-          
-    //       .footer p strong {
-    //         color: #60a5fa;
-    //         font-weight: 500;
-    //       }
-          
-    //       /* Modern spacing improvements */
-    //       .container > * + * {
-    //         margin-top: 16px;
-    //       }
-          
-    //       /* Responsive text sizing */
-    //       @media print {
-    //         .container {
-    //           padding: 4mm;
-    //         }
-            
-    //         .header {
-    //           margin: -4mm -4mm 12px -4mm;
-    //         }
-            
-    //         .footer {
-    //           margin: 16px -4mm -4mm -4mm;
-    //         }
-    //       }
-    //     </style>
-    //   </head>
-    //   <body>
-    //     <div class="container">
-    //       <!-- Header Section -->
-    //       <div class="header">
-    //         <div>
-    //           <h1>Flight Confirmation</h1>
-    //           <p>Urbane Travel LLP</p>
-    //         </div>
-    //         <img src="${urbaneLogo}" alt="Urbane Logo" />
-    //       </div>
-
-    //       <!-- Invoice Meta Information -->
-    //       <div class="meta-info">
-    //         <div class="grid">
-    //           <div>
-    //             <span>GDS PNR:</span>
-    //             <span>${gdspnr || "N/A"}</span>
-    //           </div>
-    //           <div>
-    //             <span>Airline PNR:</span>
-    //             <span>${airlinepnr || "N/A"}</span>
-    //           </div>
-    //         </div>
-    //       </div>
-
-    //       <!-- Billing Information -->
-    //       <div class="content">
-    //         <div class="billing-info">
-    //           <div class="billing-card">
-    //             <h3>Billed By</h3>
-    //             <div>
-    //               <p><strong>URBANE TRAVEL LLP</strong></p>
-    //               <p>Basement, N-2, DLF Phase-II</p>
-    //               <p>Gurugram, Haryana, 122002</p>
-    //               <p><strong>Email:</strong> accounts@urbanetravels.com</p>
-    //               <p><strong>GST No:</strong> 06AAGFU7531C2B</p>
-    //             </div>
-    //           </div>
-    //           <div class="billing-card">
-    //             <h3>Billed To</h3>
-    //             <div>
-    //               <p><strong>${traveler?.["common_v52_0:BookingTravelerName"]?.First || "N/A"} ${traveler?.["common_v52_0:BookingTravelerName"]?.Last || "N/A"}</strong></p>
-    //               <p><strong>Email:</strong> ${traveler?.["common_v52_0:Email"]?.EmailID || "N/A"}</p>
-    //               <p><strong>Phone:</strong> ${traveler?.["common_v52_0:PhoneNumber"]?.Number || "N/A"}</p>
-    //             </div>
-    //           </div>
-    //         </div>
-
-    //         <!-- Passenger Details Table -->
-    //         <h2 class="section-title">Passenger Details</h2>
-    //         <table>
-    //           <thead>
-    //             <tr>
-    //               <th>Name</th>
-    //               <th>Email</th>
-    //               <th>Phone</th>
-    //               <th>Passenger Type</th>
-    //             </tr>
-    //           </thead>
-    //           <tbody>
-    //             <tr>
-    //               <td>${traveler?.["common_v52_0:BookingTravelerName"]?.Prefix || ""} ${traveler?.["common_v52_0:BookingTravelerName"]?.First || ""} ${traveler?.["common_v52_0:BookingTravelerName"]?.Last || ""}</td>
-    //               <td>${traveler?.["common_v52_0:Email"]?.EmailID || "N/A"}</td>
-    //               <td>${traveler?.["common_v52_0:PhoneNumber"]?.Number || "N/A"}</td>
-    //               <td>${traveler?.TravelerType || "N/A"}</td>
-    //             </tr>
-    //           </tbody>
-    //         </table>
-
-    //         <!-- Flight Itinerary Table -->
-    //         <h2 class="section-title">Flight Itinerary</h2>
-    //         <table>
-    //           <thead>
-    //             <tr>
-    //               <th>Flight</th>
-    //             </tr>
-    //           </thead>
-    //           <tbody>
-    //             ${segments
-    //               .map(
-    //                 (segment) => `
-    //               <tr>
-    //                 <td>${segment?.Carrier || "N/A"} ${segment?.FlightNumber || "N/A"} (${segment?.Origin || "N/A"} → ${segment?.Destination || "N/A"})</td>
-    //               </tr>
-    //             `,
-    //               )
-    //               .join("")}
-    //           </tbody>
-    //         </table>
-
-    //         <!-- Flight Schedule Table -->
-    //         <h2 class="section-title">Flight Schedule</h2>
-    //         <table>
-    //           <thead>
-    //             <tr>
-    //               <th>Flight</th>
-    //               <th>Departure</th>
-    //               <th>Arrival</th>
-    //               <th>Duration</th>
-    //               <th>Class</th>
-    //             </tr>
-    //           </thead>
-    //           <tbody>
-    //             ${segments
-    //               .map(
-    //                 (segment) => `
-    //               <tr>
-    //                 <td>${segment?.Carrier || "N/A"} ${segment?.FlightNumber || "N/A"}</td>
-    //                 <td>${segment?.DepartureTime ? new Date(segment.DepartureTime).toLocaleString() : "N/A"}</td>
-    //                 <td>${segment?.ArrivalTime ? new Date(segment.ArrivalTime).toLocaleString() : "N/A"}</td>
-    //                 <td>${segment?.TravelTime || "N/A"} min</td>
-    //                 <td>${segment?.CabinClass || "N/A"}</td>
-    //               </tr>
-    //             `,
-    //               )
-    //               .join("")}
-    //           </tbody>
-    //         </table>
-
-    //         <!-- Footer -->
-    //         <div class="footer">
-    //           <div class="grid">
-    //             <div>
-    //               <p><strong>For any enquiries, email us on:</strong> accounts@urbanetravels.com</p>
-    //               <p><strong>Or call us on:</strong> +91 98765 43210</p>
-    //             </div>
-    //             <div>
-    //               <p><strong>OUTSTANDINGS:</strong> We reserve the right to charge interest @ 24% per annum on all outstanding overdue accounts.</p>
-    //             </div>
-    //           </div>
-    //         </div>
-    //       </div>
-    //     </div>
-    //   </body>
-    //   </html>`
-
       const htmlContent = `<!DOCTYPE html>
       <html lang="en">
       <head>
@@ -2200,6 +1825,8 @@ const TicketingSuccess = () => {
 
         setSuccessMessage(`Image uploaded successfully for PNR ${locatorCode}!`);
         setTimeout(() => setSuccessMessage(""), 3000);
+        // fetchFlightBookingBySearchId()
+        // setRefreshKey((prev) => prev + 1);
       } else {
         throw new Error(data.message || "Upload failed");
       }
@@ -2245,7 +1872,7 @@ const TicketingSuccess = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">Sell Price</label>
+            <label className="block text-xs font-medium text-gray-700 mb-1">Selling Price</label>
             <div className="relative">
               <input
                 type="number"
@@ -2940,451 +2567,6 @@ const TicketingSuccess = () => {
     optionalServices,
   ) => {
     // Generate HTML content (your existing code)
-  //  const htmlContent = `<!DOCTYPE html>
-  //       <html lang="en">
-  //       <head>
-  //         <meta charset="UTF-8">
-  //         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  //         <title>Flight Confirmation</title>
-  //         <style>
-  //           * {
-  //             box-sizing: border-box;
-  //           }
-            
-  //           body {
-  //             margin: 0;
-  //             padding: 0;
-  //             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  //             color: #1e293b;
-  //             background-color: #ffffff;
-  //             line-height: 1.5;
-  //           }
-            
-  //           .container {
-  //             width: 210mm;
-  //             min-height: 297mm;
-  //             margin: 0;
-  //             padding: 8mm;
-  //             background-color: #ffffff;
-  //           }
-            
-  //           .header {
-  //             background: #1e40af;
-  //             color: #ffffff;
-  //             padding: 16px 20px;
-  //             margin: -8mm -8mm 16px -8mm;
-  //             display: flex;
-  //             justify-content: space-between;
-  //             align-items: center;
-  //             border-radius: 0 0 8px 8px;
-  //           }
-            
-  //           .header h1 {
-  //             font-size: 24px;
-  //             font-weight: 600;
-  //             margin: 0;
-  //             letter-spacing: -0.025em;
-  //           }
-            
-  //           .header p {
-  //             font-size: 14px;
-  //             opacity: 0.9;
-  //             margin: 4px 0 0 0;
-  //             font-weight: 400;
-  //           }
-            
-  //           .header img {
-  //             width: 80px;
-  //             height: auto;
-  //             background: #ffffff;
-  //             padding: 6px;
-  //             border-radius: 4px;
-  //           }
-            
-  //           .meta-info {
-  //             background: #f8fafc;
-  //             padding: 16px;
-  //             border-radius: 6px;
-  //             border-left: 3px solid #3b82f6;
-  //             margin-bottom: 20px;
-  //           }
-            
-  //           .meta-info .grid {
-  //             display: grid;
-  //             grid-template-columns: 1fr 1fr;
-  //             gap: 12px;
-  //           }
-            
-  //           .meta-info .grid div {
-  //             display: flex;
-  //             justify-content: space-between;
-  //             align-items: center;
-  //             padding: 6px 0;
-  //             font-size: 13px;
-  //           }
-            
-  //           .meta-info .grid div span:first-child {
-  //             font-weight: 500;
-  //             color: #1e40af;
-  //           }
-            
-  //           .meta-info .grid div span:last-child {
-  //             font-weight: 600;
-  //             color: #0f172a;
-  //           }
-            
-  //           .content {
-  //             padding: 0;
-  //           }
-            
-  //           .billing-info {
-  //             display: grid;
-  //             grid-template-columns: 1fr 1fr;
-  //             gap: 16px;
-  //             margin-bottom: 24px;
-  //           }
-            
-  //           .billing-card {
-  //             background: #ffffff;
-  //             border: 1px solid #e2e8f0;
-  //             border-radius: 8px;
-  //             padding: 16px;
-  //             position: relative;
-  //             box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-  //           }
-            
-  //           .billing-card::before {
-  //             content: '';
-  //             position: absolute;
-  //             top: 0;
-  //             left: 0;
-  //             width: 3px;
-  //             height: 100%;
-  //             background: #3b82f6;
-  //             border-radius: 3px 0 0 3px;
-  //           }
-            
-  //           .billing-card h3 {
-  //             font-size: 12px;
-  //             font-weight: 600;
-  //             color: #1e40af;
-  //             margin: 0 0 12px 0;
-  //             text-transform: uppercase;
-  //             letter-spacing: 0.05em;
-  //           }
-            
-  //           .billing-card p {
-  //             margin: 3px 0;
-  //             font-size: 13px;
-  //             color: #475569;
-  //           }
-            
-  //           .billing-card p strong {
-  //             color: #0f172a;
-  //             font-weight: 600;
-  //           }
-            
-  //           .section-title {
-  //             font-size: 14px;
-  //             font-weight: 600;
-  //             color: #1e40af;
-  //             margin: 24px 0 12px 0;
-  //             padding-bottom: 6px;
-  //             border-bottom: 2px solid #3b82f6;
-  //             text-transform: uppercase;
-  //             letter-spacing: 0.025em;
-  //           }
-            
-  //           table {
-  //             width: 100%;
-  //             border-collapse: collapse;
-  //             margin-bottom: 20px;
-  //             border-radius: 8px;
-  //             overflow: hidden;
-  //             box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-  //             border: 1px solid #e2e8f0;
-  //           }
-            
-  //           table thead tr {
-  //             background: #1e40af;
-  //             color: #ffffff;
-  //           }
-            
-  //           table th {
-  //             padding: 12px 16px;
-  //             text-align: left;
-  //             font-weight: 500;
-  //             font-size: 12px;
-  //             text-transform: uppercase;
-  //             letter-spacing: 0.025em;
-  //             border: none;
-  //           }
-            
-  //           table tbody tr {
-  //             background-color: #ffffff;
-  //             border-bottom: 1px solid #f1f5f9;
-  //           }
-            
-  //           table tbody tr:nth-child(even) {
-  //             background-color: #f8fafc;
-  //           }
-            
-  //           table tbody tr:hover {
-  //             background-color: #f1f5f9;
-  //           }
-            
-  //           table td {
-  //             padding: 12px 16px;
-  //             text-align: left;
-  //             font-size: 13px;
-  //             color: #475569;
-  //             border: none;
-  //           }
-            
-  //           .total-section {
-  //             background: #1e40af;
-  //             color: #ffffff;
-  //             padding: 16px;
-  //             border-radius: 8px;
-  //             margin-top: 16px;
-  //             box-shadow: 0 4px 6px rgba(30, 64, 175, 0.1);
-  //           }
-            
-  //           .total-section div {
-  //             display: flex;
-  //             justify-content: space-between;
-  //             align-items: center;
-  //             font-size: 13px;
-  //             margin-bottom: 6px;
-  //             font-weight: 400;
-  //           }
-            
-  //           .total-section .grand-total {
-  //             font-size: 16px;
-  //             font-weight: 600;
-  //             border-top: 1px solid rgba(255, 255, 255, 0.2);
-  //             padding-top: 12px;
-  //             margin-top: 12px;
-  //             margin-bottom: 0;
-  //           }
-            
-  //           .footer {
-  //             background: #0f172a;
-  //             color: #e2e8f0;
-  //             padding: 16px;
-  //             font-size: 11px;
-  //             line-height: 1.6;
-  //             margin: 20px -8mm -8mm -8mm;
-  //             border-radius: 8px 8px 0 0;
-  //           }
-            
-  //           .footer .grid {
-  //             display: grid;
-  //             grid-template-columns: 1fr 1fr;
-  //             gap: 16px;
-  //           }
-            
-  //           .footer p {
-  //             margin: 4px 0;
-  //           }
-            
-  //           .footer p strong {
-  //             color: #60a5fa;
-  //             font-weight: 500;
-  //           }
-            
-  //           /* Modern spacing improvements */
-  //           .container > * + * {
-  //             margin-top: 16px;
-  //           }
-            
-  //           /* Responsive text sizing */
-  //           @media print {
-  //             .container {
-  //               padding: 4mm;
-  //             }
-              
-  //             .header {
-  //               margin: -4mm -4mm 12px -4mm;
-  //             }
-              
-  //             .footer {
-  //               margin: 16px -4mm -4mm -4mm;
-  //             }
-  //           }
-  //         </style>
-  //       </head>
-  //       <body>
-  //         <div class="container">
-  //           <!-- Header Section -->
-  //           <div class="header">
-  //             <div>
-  //               <h1>Flight Confirmation</h1>
-  //               <p>Urbane Travel LLP</p>
-  //             </div>
-  //             <img src="${urbaneLogo}" alt="Urbane Logo" />
-  //           </div>
-
-  //           <!-- Invoice Meta Information -->
-  //           <div class="meta-info">
-  //             <div class="grid">
-  //               <div>
-  //                 <span>GDS PNR:</span>
-  //                 <span>${gdspnr || ""}</span>
-  //               </div>
-  //               <div>
-  //                 <span>Airline PNR:</span>
-  //                 <span>${airlinepnr || ""}</span>
-  //               </div>
-  //             </div>
-  //           </div>
-
-  //           <!-- Billing Information -->
-  //           <div class="content">
-  //             <div class="billing-info">
-  //               <div class="billing-card">
-  //                 <h3>Billed By</h3>
-  //                 <div>
-  //                   <p><strong>URBANE TRAVEL LLP</strong></p>
-  //                   <p>Basement, N-2, DLF Phase-II</p>
-  //                   <p>Gurugram, Haryana, 122002</p>
-  //                   <p><strong>Email:</strong> accounts@urbanetravels.com</p>
-  //                   <p><strong>GST No:</strong> 06AAGFU7531C2B</p>
-  //                 </div>
-  //               </div>
-  //               <div class="billing-card">
-  //                 <h3>Billed To</h3>
-  //                 <div>
-  //                   <p><strong>${bookingTravelers[0]?.FirstName || ""} ${bookingTravelers[0]?.LastName || ""}</strong></p>
-  //                   <p><strong>Email:</strong> ${bookingTravelers[0]?.EmailID?.[0]?.EmailID|| ""}</p>
-  //                   <p><strong>Phone:</strong> ${bookingTravelers[0]?.PhoneNumber?.[0]?.PhoneNumber || ""}</p>
-  //                 </div>
-  //               </div>
-  //             </div>
-
-  //             <!-- Passenger Details Table -->
-  //             <h2 class="section-title">Passenger Details</h2>
-  //             <table>
-  //               <thead>
-  //                 <tr>
-  //                   <th>Name</th>
-  //                   <th>Email</th>
-  //                   <th>Phone</th>
-  //                   <th>Passenger Type</th>
-  //                 </tr>
-  //               </thead>
-  //               <tbody>
-  //               ${bookingTravelers
-  //                   .map(
-  //                     (traveler) => `
-  //                   <tr>
-  //                   <td>${traveler?.Prefix || ""} ${traveler?.FirstName || ""} ${traveler?.LastName || ""}</td>
-  //                   <td>${traveler?.EmailID?.[0]?.EmailID|| ""}</td>
-  //                   <td>${traveler?.PhoneNumber?.[0]?.PhoneNumber || ""}</td>
-  //                   <td>${traveler?.TravelerType || "Adult"}</td>
-  //                 </tr>
-  //                 `,
-  //                   )
-  //                   .join("")}            
-  //               </tbody>
-  //             </table>
-
-  //             <!-- Flight Itinerary Table -->
-  //             <h2 class="section-title">Flight Itinerary</h2>
-  //             <table>
-  //               <thead>
-  //                 <tr>
-  //                   <th>Flight</th>
-  //                   <th>Seat</th>
-  //                 </tr>
-  //               </thead>
-  //               <tbody>
-  //                 ${segments
-  //                   .map(
-  //                     (segment) => `
-  //                   <tr>
-  //                     <td>${segment?.Carrier || ""} ${segment?.FlightNumber || ""} (${segment?.Origin || ""} → ${segment?.Destination || ""})</td>
-  //                     <td>${getSeatForSegment(segment?.Key, recordData[locatorCode]?.freeSeats, recordData[locatorCode]?.optionalServices)}</td>
-  //                   </tr>
-  //                 `,
-  //                   )
-  //                   .join("")}
-  //               </tbody>
-  //             </table>
-
-  //             <!-- Flight Schedule Table -->
-  //             <h2 class="section-title">Flight Schedule</h2>
-  //             <table>
-  //               <thead>
-  //                 <tr>
-  //                   <th>Flight</th>
-  //                   <th>Departure</th>
-  //                   <th>Arrival</th>
-  //                   <th>Duration</th>
-  //                   <th>Class</th>
-  //                 </tr>
-  //               </thead>
-  //               <tbody>
-  //                 ${segments
-  //                   .map(
-  //                     (segment) => `
-  //                   <tr>
-  //                     <td>${segment?.Carrier || ""} ${segment?.FlightNumber || ""}</td>
-  //                     <td>${segment?.DepartureTime ? new Date(segment.DepartureTime).toLocaleString() : ""}</td>
-  //                     <td>${segment?.ArrivalTime ? new Date(segment.ArrivalTime).toLocaleString() : ""}</td>
-  //                     <td>${segment?.TravelTime || ""} min</td>
-  //                     <td>${segment?.CabinClass || ""}</td>
-  //                   </tr>
-  //                 `,
-  //                   )
-  //                   .join("")}
-  //               </tbody>
-  //             </table>             
-
-  //             <!-- Additional Services Table -->
-  //             ${
-  //               optionalServices.length > 0
-  //                 ? `
-  //               <h2 class="section-title">Additional Services</h2>
-  //               <table>
-  //                 <thead>
-  //                   <tr>
-  //                     <th>Service</th>
-  //                   </tr>
-  //                 </thead>
-  //                 <tbody>
-  //                   ${optionalServices
-  //                     .map(
-  //                       (service) => `
-  //                     <tr>
-  //                       <td>${service?.ServiceInfo?.["common_v52_0:Description"] || ""}</td>                       
-  //                     </tr>
-  //                   `,
-  //                     )
-  //                     .join("")}                   
-  //                 </tbody>
-  //               </table>
-  //             `
-  //                 : ""
-  //             }            
-
-  //             <!-- Footer -->
-  //             <div class="footer">
-  //               <div class="grid">
-  //                 <div>
-  //                   <p><strong>For any enquiries, email us on:</strong> accounts@urbanetravels.com</p>
-  //                   <p><strong>Or call us on:</strong> +91 98765 43210</p>
-  //                 </div>
-  //                 <div>
-  //                   <p><strong>OUTSTANDINGS:</strong> We reserve the right to charge interest @ 24% per annum on all outstanding overdue accounts.</p>
-  //                 </div>
-  //               </div>
-  //             </div>
-  //           </div>
-  //         </div>
-  //       </body>
-  //       </html>`;
- 
       const htmlContent = `<!DOCTYPE html>
       <html lang="en">
       <head>
@@ -3932,7 +3114,7 @@ const TicketingSuccess = () => {
               isCancellingByDB  = false,
               UploadImageDocumentUrlByDB,
             } = dataByDB 
-            console.log("recordDataByDB[gdspnr]?.UploadImageDocumentUrl ",UploadImageDocumentUrlByDB)
+            // console.log("universalRecordsByDB",universalRecordsByDB)
             const segments = airReservations.reduce((acc, reservation) => {
                 const reservationSegments = Array.isArray(reservation?.["air:AirSegment"])
                   ? reservation["air:AirSegment"]
@@ -3983,8 +3165,6 @@ const TicketingSuccess = () => {
                             })
                           );
                         }, null);
-                      
-                        console.log(pricingInfo)
 
                 return (
                   <div
@@ -4403,10 +3583,12 @@ const TicketingSuccess = () => {
                             : reservation?.["air:AirPricingInfo"]
                               ? [reservation["air:AirPricingInfo"]]
                               : []
+               
+
                           return found || pricingInfos.find(p => p?.PassengerTypeList.find((pt) =>  pt?.Code === travelerType )) //&& pt.BookingTravelerRef === traveler?.Key
                         }, null)
-                        console.log("pricingInfoByDB ", pricingInfoByDB)
-                        console.log("airReservationsByDB ", airReservationsByDB)
+                        // console.log("pricingInfoByDB ", pricingInfoByDB)
+                        // console.log("airReservationsByDB ", airReservationsByDB)
                         const sellPrice = pricingInfoByDB?.SellPrice || 0
 
                         return (
@@ -4453,13 +3635,13 @@ const TicketingSuccess = () => {
 
                      {(uploadedImages[locatorCode] || recordDataByDB[gdspnr]?.UploadImageDocumentUrlByDB) && (
                       <div className="mt-4">
-                              <p className="text-sm text-green-600 mb-2">
+                        <p className="text-sm text-green-600 mb-2">
                                 Image uploaded to: {uploadedImages[locatorCode] || recordDataByDB[gdspnr]?.UploadImageDocumentUrlByDB}
                               </p>
                               <img
                                 src={uploadedImages[locatorCode] || recordDataByDB[gdspnr]?.UploadImageDocumentUrlByDB}
                                 alt="Uploaded Document"
-                                className="max-w-full h-auto rounded-md border border-gray-200"
+                                className="max-w-full h-[300px] rounded-md border border-gray-200"
                                 onError={(e) => {
                                   e.target.src = "/placeholder.svg?height=200&width=200&text=Image+Not+Found"
                                 }} />

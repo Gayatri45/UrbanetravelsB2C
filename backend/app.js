@@ -282,7 +282,7 @@ app.post("/api/upload", upload.single("image"), async (req, res) => {
       const request = await SearchRequest.findOne({
         where: { searchRequestId: searchId },
       });
-      console.log("request ", request)
+      // console.log("request ", request)
 
       if (!request) return;
 
@@ -306,21 +306,21 @@ app.post("/api/upload", upload.single("image"), async (req, res) => {
       const searchRequest = await SearchRequest.findOne({
         where: literal(`JSON_CONTAINS(locatorCodes, '"${matchedlocatorCodes}"')`)
       });
-      console.log("searchRequest ", searchRequest)
+      // console.log("searchRequest ", searchRequest)
 
       if (searchRequest) {
         // Update SearchRequest with uploaded image URL
         await searchRequest.update({ UploadImageDocumentUrl: fileUrl });
 
         // Get all related FlightBookings
-        const flightBookings = await FlightBooking.findAll({
-          where: { searchRequestId: searchRequest.searchRequestId },
+        const flightBooking = await FlightBooking.findOne({
+          where: { searchRequestId: searchRequest.searchRequestId, LocatorCode: matchedlocatorCodes},
         });
 
         // Update each FlightBooking with same image URL
-        for (const booking of flightBookings) {
-          await booking.update({ UploadImageDocumentUrl: fileUrl });
-        }
+        // for (const booking of flightBookings) {
+         const fb = await flightBooking.update({ UploadImageDocumentUrl: fileUrl });
+        // }
       }
     }
     else if (locatorCode) {
@@ -399,7 +399,6 @@ app.get("/health", (req, res) => res.status(200).json({ status: "OK" }));
    📌 Export App (for server.js)
 ---------------------------------*/
 module.exports = app;
-
 
 
 

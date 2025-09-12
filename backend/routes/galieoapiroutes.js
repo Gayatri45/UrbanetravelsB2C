@@ -969,6 +969,16 @@ router.post('/search-flights', async (req, res) => {
     const { origin, destination, departureDate, returnDate, adults, children, infants, bookingClass, tripType, multiCity, originAirport, destinationAirport, isInternationalTrip} = req.body;
     console.log('Received Search Request:', req.body);
     const traceId = `TRACE_${Date.now()}`;   
+    // Convert to Date object
+    const date = new Date(departureDate);
+    // Format into YYYY-MM-DD
+    const departureDateformatted = date.toISOString().split("T")[0];
+    console.log(departureDateformatted); // 2025-09-12
+        // Format into YYYY-MM-DD
+    const date1 = new Date(returnDate);
+    const returnDateformatted = date1.toISOString().split("T")[0];
+    console.log(returnDateformatted); // 2025-09-12
+
     // Determine if the flight is international
     // const isInternationalTrip = originAirport?.country !== 'IN' || destinationAirport?.country !== 'IN';
     // console.log(isInternationalTrip);
@@ -992,7 +1002,7 @@ router.post('/search-flights', async (req, res) => {
       searchLegsXML = `<air:SearchAirLeg>
           <air:SearchOrigin><com:CityOrAirport Code="${origin}" /></air:SearchOrigin>
           <air:SearchDestination><com:CityOrAirport Code="${destination}" /></air:SearchDestination>
-          <air:SearchDepTime PreferredTime="${departureDate}" />
+          <air:SearchDepTime PreferredTime="${departureDateformatted}" />
            <air:AirLegModifiers>
              <air:PreferredCabins>
               <com:CabinClass Type="${bookingClass}"/>
@@ -1004,7 +1014,7 @@ router.post('/search-flights', async (req, res) => {
         searchLegsXML += `<air:SearchAirLeg>
             <air:SearchOrigin><com:CityOrAirport Code="${destination}" /></air:SearchOrigin>
             <air:SearchDestination><com:CityOrAirport Code="${origin}" /></air:SearchDestination>
-            <air:SearchDepTime PreferredTime="${returnDate}" />
+            <air:SearchDepTime PreferredTime="${returnDateformatted}" />
              <air:AirLegModifiers>
              <air:PreferredCabins>
               <com:CabinClass Type="${bookingClass}"/>
