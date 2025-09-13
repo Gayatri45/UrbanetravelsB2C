@@ -351,70 +351,128 @@ const updateProjectByCooperate = async (req, res) => {
   }
 };
 
+// const getProjectsByProductionId = async (req, res) => {
+//   try {
+//     const { productionId, staffUniqueKey } = req.query;
+
+//     console.log(productionId)
+//     console.log(staffUniqueKey)
+//     if (!productionId || !staffUniqueKey) {
+//       return res.status(400).json({ error: 'productionId and staffUniqueKey are required' });
+//     }
+
+//     const staff = await Staff.findOne({ where: { staffUniqueKey } });
+//     if (!staff) {
+//       return res.status(404).json({ error: 'staff not found' });
+//     }
+
+//     const production = await Promise.all([
+//       CorperateProduction.findByPk(productionId, {
+//         attributes: ['productionId', 'productionName'],
+//         include: [
+//           {
+//             model: CorperateProject,
+//             as: 'Projects',
+//             attributes: ['corperateProjectId', 'name', 'imageUrl', 'productionId', 'createdAt', 'updatedAt'],
+//           },
+//         ],
+//       }),    
+//     ]);
+//     // const productions = await CorperateProduction.findOne({ where: {productionId: production?.productionId}})    
+
+//     if (!production) {
+//       console.log(`Production not found for ID: ${productionId}`);
+//       return res.status(404).json({ error: 'Production not found' });
+//     }
+
+//     const cooperateProductionStaff = await Promise.all([
+//       CorperateProductionStaffs.findOne({ where: { productionId, staffId: staff.staffId } }),
+//       // B2BCooperateProductionStaffs.findOne({ where: { productionId, cooperateId: cooperate.id } })
+//     ]);
+
+//     if (!cooperateProductionStaff) {
+//       return res.status(403).json({ error: 'Not authorized to view projects for this production' });
+//     }
+
+//     // if (production.Projects.length !== b2bProduction.Projects.length) {
+//     //   console.warn('Projects count mismatch between adminurbane and agenturbane');
+//     // }
+
+//         //   },
+//     console.log("production ", production)
+//     // console.log(`Fetched ${production.Projects.length} projects for production ID: ${productionId} from cooperateUniqueKey: ${staffUniqueKey}`);
+//     return res.status(200).json({
+//       productionName: production.productionName,
+//       Projects: production.Projects,
+//     });
+//   } catch (error) {
+//     console.error('Get projects error:', error);
+//     return res.status(500).json({ error: 'Internal server error' });
+//   }
+// };
+
 const getProjectsByProductionId = async (req, res) => {
   try {
     const { productionId, staffUniqueKey } = req.query;
 
-    console.log(productionId)
-    console.log(staffUniqueKey)
+    console.log("productionId:", productionId);
+    console.log("staffUniqueKey:", staffUniqueKey);
+
     if (!productionId || !staffUniqueKey) {
-      return res.status(400).json({ error: 'productionId and staffUniqueKey are required' });
+      return res.status(400).json({ error: "productionId and staffUniqueKey are required" });
     }
 
+    // Find staff
     const staff = await Staff.findOne({ where: { staffUniqueKey } });
     if (!staff) {
-      return res.status(404).json({ error: 'staff not found' });
+      return res.status(404).json({ error: "Staff not found" });
     }
 
-    const [production] = await Promise.all([
-      CorperateProduction.findByPk(productionId, {
-        attributes: ['productionId', 'productionName'],
-        include: [
-          {
-            model: CorperateProject,
-            as: 'Projects',
-            attributes: ['corperateProjectId', 'name', 'imageUrl', 'productionId', 'createdAt', 'updatedAt'],
-          },
-        ],
-      }),
-      // B2BCooperateProduction.findByPk(productionId, {
-      //   attributes: ['id', 'productionName'],
-      //   include: [
-      //     {
-      //       model: B2BCooperateProject,
-      //       as: 'Projects',
-      //       attributes: ['id', 'name', 'imageUrl', 'productionId', 'createdAt', 'updatedAt'],
-      //     },
-      //   ],
-      // })
-    ]);
+    // ✅ Don’t wrap this in Promise.all, it returns a single object
+    const production = await CorperateProduction.findByPk(productionId, {
+      attributes: ["productionId", "productionName"],
+      include: [
+        {
+          model: CorperateProject,
+          as: "Projects",
+          attributes: [
+            "corperateProjectId",
+            "name",
+            "imageUrl",
+            "productionId",
+            "createdAt",
+            "updatedAt",
+          ],
+        },
+      ],
+    });
 
     if (!production) {
       console.log(`Production not found for ID: ${productionId}`);
-      return res.status(404).json({ error: 'Production not found' });
+      return res.status(404).json({ error: "Production not found" });
     }
 
-    const [cooperateProductionStaff] = await Promise.all([
-      CorperateProductionStaffs.findOne({ where: { productionId, staffId: staff.staffId } }),
-      // B2BCooperateProductionStaffs.findOne({ where: { productionId, cooperateId: cooperate.id } })
-    ]);
+    // Check staff authorization
+    const cooperateProductionStaff = await CorperateProductionStaffs.findOne({
+      where: { productionId, staffId: staff.staffId },
+    });
 
     if (!cooperateProductionStaff) {
-      return res.status(403).json({ error: 'Not authorized to view projects for this production' });
+      return res
+        .status(403)
+        .json({ error: "Not authorized to view projects for this production" });
     }
 
-    // if (production.Projects.length !== b2bProduction.Projects.length) {
-    //   console.warn('Projects count mismatch between adminurbane and agenturbane');
-    // }
+    // ✅ Now production is an object, not array
+    console.log("Fetched production:", production.productionName);
 
-    console.log(`Fetched ${production.Projects.length} projects for production ID: ${productionId} from cooperateUniqueKey: ${staffUniqueKey}`);
     return res.status(200).json({
       productionName: production.productionName,
       Projects: production.Projects,
     });
   } catch (error) {
-    console.error('Get projects error:', error);
-    return res.status(500).json({ error: 'Internal server error' });
+    console.error("Get projects error:", error);
+    return res.status(500).json({ error: "Internal server error" });
   }
 };
 
@@ -428,6 +486,9 @@ const getProjects = async (req, res) => {
 
     const  Projects = await CorperateProject.findAll();
     console.log("Projects : ", Projects)
+
+    // const productions = await CorperateProduction.findOne({ where: {productionId: Projects[0]?.productionId}})    
+
     if (!Projects) {
       console.log(`Projects not found `);
       return res.status(404).json({ error: 'Projects not found' });

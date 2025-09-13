@@ -1239,7 +1239,6 @@ const CooperateFlightsBookingPage = () => {
 export default CooperateFlightsBookingPage
 
 
-
 const CooperateFlightsBookingPages = () => {
   const [searchRequests, setSearchRequests] = useState([])
   const [error, setError] = useState(null)

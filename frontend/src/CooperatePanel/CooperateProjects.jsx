@@ -46,7 +46,8 @@ function CooperateProjects() {
     if (!staffUniqueKey || !productionId) return
     const fetchProjects = async () => {
       try {
-        const url = `${API_URL}/corporate/projects?productionId=${productionId}&staffUniqueKey=${staffUniqueKey}`
+        // const url = `${API_URL}/corporate/projects?productionId=${productionId}&staffUniqueKey=${staffUniqueKey}`
+        const url = `${API_URL}/corporate/projectsByProductionId?productionId=${productionId}&staffUniqueKey=${staffUniqueKey}`
         console.log(`Fetching projects for production ID: ${productionId}, staffUniqueKey: ${staffUniqueKey}`)
         console.log(`Sending request to: ${url}`)
         // const config = {
@@ -65,7 +66,7 @@ function CooperateProjects() {
         };
         console.log("Axios request config:", config)
         const response = await axios.get(url, config)
-        console.log("Projects response:", response.data)
+        console.log("Projects response:", response)
         setProjects(response.data.Projects || [])
         setProductionName(response.data.productionName || "Unknown Production")
         if (!response.data.Projects || response.data.Projects.length === 0) {
